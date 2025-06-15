@@ -72,6 +72,8 @@ Route::group(['middleware' => 'checkStatus'], function () {
 
 // Hr
     require __DIR__ . '/hr/raise.php';
+    require __DIR__ . '/hr/leave.php';
+
 //profile routes
     require __DIR__ . '/profile.php';
 

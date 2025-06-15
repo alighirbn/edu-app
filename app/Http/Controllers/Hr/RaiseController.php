@@ -10,7 +10,6 @@ use Carbon\Carbon;
 
 class RaiseController extends Controller
 {
-
     public function create()
     {
         $start = now();

@@ -32,6 +32,7 @@ class DatabaseSeeder extends Seeder
           Department_Seeder::class,
           YesNo_Seeder::class,
           Amount_Type_Seeder::class,
+          Order_Type_Seeder::class,
           
           //Facility Seeders
           Main_Sections_Seeder::class,
