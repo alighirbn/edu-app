@@ -2,6 +2,7 @@
 
 namespace App\Models\Basic\Employee;
 
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
 class Document extends Model
@@ -13,6 +14,15 @@ class Document extends Model
         'file_type',
         'file_size',
         'description',
-        'user_id_create'
+        'user_id_create',
     ];
+
+     public function creator()
+    {
+        return $this->hasOne(User::class, 'id', 'user_id_create');
+    }
+    public function employee()
+    {
+        return $this->belongsTo(Employee::class);
+    }
 }

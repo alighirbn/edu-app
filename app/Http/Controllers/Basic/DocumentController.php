@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Basic;
 
 use App\Models\Basic\Employee\Document;
 use App\Http\Controllers\Controller;
+use App\Models\Basic\Employee\Employee;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -66,13 +67,12 @@ class DocumentController extends Controller
 
     public function index($url_address)
     {
-        $employee_id = \App\Models\Basic\Employee\Employee::where('url_address', $url_address)->value('id');
-        if (!$employee_id) {
+        $employee = Employee::where('url_address', $url_address)->first();
+        if (!$employee) {
             return redirect()->back()->withErrors(['error' => 'Employee not found']);
         }
 
-
-        $documents = Document::where('employee_id', $employee_id)->get();
-        return view('basic.employee.documents.index', compact('documents', 'employee_id'));
+        $documents = Document::where('employee_id', $employee->id)->with('creator')->get();
+        return view('basic.employee.documents.index', compact('documents', 'employee'));
     }
 }
