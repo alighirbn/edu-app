@@ -18,4 +18,9 @@
             </x-primary-button>
         </form>
     @endcan
+    @can('employee-show')
+        <a href="{{ route('employee.documents', $url_address) }}" class="my-1 mx-1 view btn btn-info">
+            {{ __('word.documents') }}
+        </a>
+    @endcan
 </div>

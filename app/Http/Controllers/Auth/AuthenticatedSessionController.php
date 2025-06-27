@@ -28,7 +28,7 @@ class AuthenticatedSessionController extends Controller
         $request->authenticate();
 
         $request->session()->regenerate();
-        
+
 
 
         return redirect()->intended(RouteServiceProvider::HOME);
@@ -46,5 +46,24 @@ class AuthenticatedSessionController extends Controller
         $request->session()->regenerateToken();
 
         return redirect('/');
+    }
+
+    public function apiscan(Request $request)
+    {
+        $credentials = $request->only('email', 'password');
+
+
+        if (Auth::attempt($credentials)) {
+
+            /** @var \App\Models\User $user */
+            $user = Auth::user();
+            // Make sure you have Laravel Sanctum installed and the HasApiTokens trait on your User model
+            $token = $user->createToken('auth_token')->plainTextToken;
+
+            return response()->json(['token' => $token], 200);
+        }
+
+
+        return response()->json(['error' => 'Unauthorized'], 401);
     }
 }

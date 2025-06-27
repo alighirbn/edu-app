@@ -1,25 +1,20 @@
 <?php
 
+use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\api\GuestController;
+use App\Http\Controllers\Basic\DocumentController;
+use App\Http\Controllers\Basic\EmployeeController;
 
-/*
-|--------------------------------------------------------------------------
-| API Routes
-|--------------------------------------------------------------------------
-|
-| Here is where you can register API routes for your application. These
-| routes are loaded by the RouteServiceProvider and all of them will
-| be assigned to the "api" middleware group. Make something great!
-|
-*/
 
-Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
-    return $request->user();
+Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/user', function (Request $request) {
+        return $request->user();
+    });
+
+    Route::get('/employees/search', [EmployeeController::class, 'search']);
+    Route::get('/employees/cache', [EmployeeController::class, 'cache']);
+    Route::post('/documents/upload', [DocumentController::class, 'upload']);
 });
 
-Route::post('employeelogin',[GuestController::class,'employeelogin']);
-Route::post('employeepassword',[GuestController::class,'employeepassword']);
-Route::post('employeeupdate',[GuestController::class,'employeeupdate']);
-
+Route::post('/login', [AuthenticatedSessionController::class, 'apiscan']);

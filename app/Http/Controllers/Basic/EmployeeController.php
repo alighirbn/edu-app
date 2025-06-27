@@ -26,13 +26,30 @@ use App\Models\User;
 use App\Models\YesNo;
 use App\Notifications\Employee\EmployeeCreatedNotify;
 use App\Notifications\Employee\EmployeeUpdateNotify;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Response;
 
 class EmployeeController extends Controller
 {
 
-   
+    public function search(Request $request)
+    {
+        $query = $request->input('query');
+        $employees = Employee::where('full_name', 'like', "%{$query}%")
+            ->orWhere('job_number', 'like', "%{$query}%")
+            ->orWhere('mother_full_name', 'like', "%{$query}%")
+            ->select('id', 'full_name', 'job_number', 'mother_full_name')
+            ->get();
+        return response()->json($employees);
+    }
+    public function cache()
+    {
+
+        $employees = Employee::select('id', 'full_name', 'job_number', 'mother_full_name')
+            ->get();
+        return response()->json($employees);
+    }
 
     /**
      * Display a listing of the resource.
@@ -41,6 +58,7 @@ class EmployeeController extends Controller
     {
         return $dataTable->render('basic.employee.index');
     }
+
 
     /**
      * Show the form for creating a new resource.
@@ -98,7 +116,6 @@ class EmployeeController extends Controller
             $ip = $this->getIPAddress();
             return view('basic.employee.accessdenied', ['ip' => $ip]);
         }
-
     }
 
     /**
@@ -130,12 +147,10 @@ class EmployeeController extends Controller
         $employee = Employee::where('url_address', '=', $url_address)->first();
         if (isset($employee)) {
             return view('basic.employee.edit', compact(['employee', 'children_counts', 'contract_types', 'employee_statuss', 'employment_types', 'assignment_types', 'nationalitys', 'mother_languages', 'genders', 'scientific_title_stages', 'job_titles', 'job_grades', 'career_stages', 'teaching_specializations', 'political_dismissal_types', 'marital_statuss', 'yesnos', 'academic_achievements']));
-
         } else {
             $ip = $this->getIPAddress();
             return view('basic.employee.accessdenied', ['ip' => $ip]);
         }
-
     }
 
     /**
@@ -151,7 +166,6 @@ class EmployeeController extends Controller
         //inform the user
         return redirect()->route('employee.index')
             ->with('success', 'تمت تعديل بيانات الموظف بنجاح ');
-
     }
 
     /**
@@ -223,5 +237,4 @@ class EmployeeController extends Controller
         }
         return $ip;
     }
-
 }
