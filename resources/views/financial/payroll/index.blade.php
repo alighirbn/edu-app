@@ -47,7 +47,9 @@
             </div>
         </div>
     </div>
-
+    <script>
+        $.fn.dataTable.ext.errMode = 'none';
+    </script>
     <script type="text/javascript">
         $(function() {
 
@@ -103,6 +105,5 @@
             });
         });
     </script>
-
 
 </x-app-layout>
