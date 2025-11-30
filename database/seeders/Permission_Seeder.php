@@ -76,6 +76,49 @@ class Permission_Seeder extends Seeder
             'financial_default-list',
             'financial_default-update',
 
+            // *********************** HR Permissions ***********************
+
+            // Appreciation Letters
+            'hr-appreciation-list',
+            'hr-appreciation-create-individual',
+            'hr-appreciation-create-collective',
+            'hr-appreciation-show',
+            'hr-appreciation-delete',
+            'hr-appreciation-employee-letters',
+
+            // Penalties
+            'hr-penalties-list',
+            'hr-penalties-create',
+            'hr-penalties-show',
+            'hr-penalties-cancel',
+            'hr-penalties-delete',
+            'hr-penalties-employee',
+
+            // Promotions & Allowances
+            'hr-promotions-dashboard',
+            'hr-promotions-employee-eligibility',
+            'hr-promotions-allowance-form',
+            'hr-promotions-allowance-execute',
+            'hr-promotions-promotion-form',
+            'hr-promotions-promotion-execute',
+            'hr-promotions-recalculate-form',
+            'hr-promotions-recalculate-execute',
+            'hr-promotions-recalculate-all',
+            'hr-promotions-process-eligible',
+            'hr-promotions-eligible-allowance',
+            'hr-promotions-eligible-promotion',
+            'hr-promotions-allowance-history',
+            'hr-promotions-promotion-history',
+
+            // Academic Placement
+            'hr-academic-placement-list',
+            'hr-academic-placement-rules',
+            'hr-academic-placement-check',
+            'hr-academic-placement-form',
+            'hr-academic-placement-execute',
+            'hr-academic-placement-record-update',
+            'hr-academic-placement-history',
+
             //**************************user******************************* */
 
             // user permissions
@@ -126,7 +169,6 @@ class Permission_Seeder extends Seeder
             'Status' => 'active',
         ]);
         $user->assignRole([$role]);
-
     }
 
     public function get_random_string($length)

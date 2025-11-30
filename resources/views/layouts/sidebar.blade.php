@@ -7,7 +7,6 @@
         background: #161616;
     }
 
-
     .item {
         color: #fff;
         text-align: center;
@@ -57,14 +56,10 @@
 <!-- Boxicons CSS -->
 <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
 
-
-
 <div id="sidebarmenu" class="py-2 " style="display: none">
     <div class="w-full h-auto p-2 flex justify-center bg-gray-800" style="height:100dvh;position: sticky;top:0px;">
         <img src="{{ URL('images/logo.png') }}" class="block h-9 w-auto fill-current text-gray-800">
     </div>
-
-
 
     <div class="item"><a class="sub-btn"> {{ __('word.info') }} <i class="bx bx-chevrons-down dropdown"></i> </a>
         <div class="flex flex-col   sub-menu" style="display: none;">
@@ -78,10 +73,9 @@
         </div>
     </div>
 
-    
-    <div class="item"><a class="sub-btn"> {{ __('word.Planning') }} <i class="bx bx-chevrons-down dropdown"></i> </a>
-        <div class="flex flex-col   sub-menu" style="display: none;">
-            <!--only temporarily-->
+    <div class="item"><a class="sub-btn"> {{ __('word.hr') }} <i class="bx bx-chevrons-down dropdown"></i> </a>
+        <div class="flex flex-col  sub-menu" style="display: none;">
+            @include('hr.nav.navigation')
         </div>
     </div>
 
@@ -97,16 +91,10 @@
         </div>
     </div>
 
-
-
     @can('tables-edit')
         <div class="item"><a href="{{ route('tables.all', 'show') }}" class="sub-btn"> {{ __('word.tables') }} </a>
         </div>
     @endcan
-
-
-
-
 
 </div>
 <script>

@@ -319,6 +319,13 @@ class Employee extends Model
         'is_scientific_title',
         'scientific_title_date',
 
+        // حسابات العلاوات والترفيعات
+        'next_allowance_date',
+        'next_promotion_date',
+        'promotion_credit_months',
+        'total_appreciation_months',
+        'total_penalty_months',
+
         //political_dismissal
         'political_dismissal_type_id',
 
@@ -336,5 +343,4 @@ class Employee extends Model
         'political_dismissal_ministerial_reappointment_date',
 
     ];
-
 }

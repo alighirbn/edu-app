@@ -36,9 +36,8 @@ class Employee_Seeder extends Seeder
         'contract_type_id' => 1,
         'employment_type_id' => 1,
         'assignment_type_id' => 1,
-        'job_title_id' => 1,
-        'job_grade_id' => 1,
-        'career_stage_id' => 1,
+        'job_title_id' => 1, // ثابت حالياً
+        // ❌️ حذفنا job_grade_id و career_stage_id من الـ defaults حتى نقرأها من CSV
         'academic_achievement_id' => 1,
         'teaching_specialization_id' => 1,
         'employee_password' => '00000000',
@@ -143,7 +142,7 @@ class Employee_Seeder extends Seeder
             throw new \RuntimeException("Empty or invalid CSV header.");
         }
 
-        // تنظيف شامل للأسماء
+        // تنظيف شامل للأسماء (إزالة فراغات زائدة + توحيد المسافات)
         $headers = array_map(function ($h) {
             if ($h === null) return null;
             $h = trim(preg_replace('/\s+/u', ' ', $h)); // Keep single spaces
@@ -173,6 +172,7 @@ class Employee_Seeder extends Seeder
 
         fclose($handle);
     }
+
     /**
      * Sanitize phone number to ensure it's a valid integer or null.
      */
@@ -189,6 +189,7 @@ class Employee_Seeder extends Seeder
         // Ensure it's a valid integer
         return (int) $phone;
     }
+
     public function run(): void
     {
         $csvPath = database_path('seeders/data.csv');
@@ -238,48 +239,82 @@ class Employee_Seeder extends Seeder
                 $processedJobNumbers[$cleanJobNumber] = true;
 
                 // Parse dates
-                $firstJoin = $this->parseDate($row['تاريخ اول مباشره'] ?? null);
-                $birthDate = $this->parseDate($row['تاريخ الولاده صح'] ?? null);
-                $nationalCardDate = $this->parseDate($row['تاريخ اصدار البطاقه الوطنيه'] ?? null);
-                $ministerialOrderDate = $this->parseDate($row['تاريخ الامر الوزاري'] ?? null);
+                $firstJoin             = $this->parseDate($row['تاريخ اول مباشره'] ?? null);
+                $birthDate             = $this->parseDate($row['تاريخ الولاده صح'] ?? null);
+                $nationalCardDate      = $this->parseDate($row['تاريخ اصدار البطاقه الوطنيه'] ?? null);
+                $ministerialOrderDate  = $this->parseDate($row['تاريخ الامر الوزاري'] ?? null);
                 $administrativeOrderDate = $this->parseDate($row['تاريخ امر التعيين الاداري'] ?? null);
+
+                // 🔹 قراءة الدرجة والمرحلة من CSV (مطابقة لعناوين ملفك)
+                $jobGradeFromCsv    = trim($row['الدرجه']   ?? '');
+                $careerStageFromCsv = trim($row['المرحله'] ?? '');
+
+                $jobGradeId    = $jobGradeFromCsv    !== '' ? (int) $jobGradeFromCsv    : 1;
+                $careerStageId = $careerStageFromCsv !== '' ? (int) $careerStageFromCsv : 1;
 
                 // Map CSV fields to database columns
                 $data = array_merge([
                     'url_address' => $this->randomUrlAddress(60),
                     'job_number' => $cleanJobNumber,
-                    'name' => trim($row['الاسم الاول'] ?? ''),
-                    'father_name' => trim($row['الاسم الثاني'] ?? ''),
-                    'grandfather_name' => trim($row['الاسم الثالث'] ?? ''),
+
+                    'name'                 => trim($row['الاسم الاول'] ?? ''),
+                    'father_name'          => trim($row['الاسم الثاني'] ?? ''),
+                    'grandfather_name'     => trim($row['الاسم الثالث'] ?? ''),
                     'fourth_grandfather_name' => trim($row['الاسم الرابع'] ?? ''),
-                    'surname' => trim($row['اللقب'] ?? ''),
-                    'full_name' => $fullName,
-                    'mother_full_name' => trim($row['اسم الام الكامل الصحيح'] ?? ''),
-                    'mother_name' => trim($row['اسم الام'] ?? ''),
-                    'mother_father_name' => trim($row['اب الام'] ?? ''),
-                    'mother_grandfather_name' => trim($row['جد الام'] ?? ''),
-                    'mother_surname' => trim($row['اللقب'] ?? ''), // Assuming same surname field
+                    'surname'              => trim($row['اللقب'] ?? ''),
+
+                    'full_name'            => $fullName,
+
+                    'mother_full_name'         => trim($row['اسم الام الكامل الصحيح'] ?? ''),
+                    'mother_name'              => trim($row['اسم الام'] ?? ''),
+                    'mother_father_name'       => trim($row['اب الام'] ?? ''),
+                    'mother_grandfather_name'  => trim($row['جد الام'] ?? ''),
+                    // ⚠️ ملاحظة: عندك عمودين بنفس الاسم "اللقب" في CSV (للموظف وللأم)
+                    // حالياً الإثنين حيتخزنون على نفس المفتاح في $row، فالأخير يغلب.
+                    // الأفضل تغيّر في ملف CSV الثاني إلى "لقب الام" مثلاً.
+                    'mother_surname'           => trim($row['اللقب'] ?? ''),
+
                     'first_husband_name' => trim($row['اسم الزوج/ه'] ?? ''),
-                    'gender_id' => ($row['الجنس'] === 'ذكر' ? 1 : ($row['الجنس'] === 'انثى' ? 2 : 1)), // Adjust based on gender table
+
+                    'gender_id' => ($row['الجنس'] === 'ذكر'
+                        ? 1
+                        : ($row['الجنس'] === 'انثى' ? 2 : 1)), // عدّل حسب جدول الجنس
+
                     'employee_phone_number' => $this->sanitizePhoneNumber($row['رقم الهاتف'] ?? ''),
+
                     'place_of_birth' => trim($row['مكان الولاده'] ?? ''),
-                    'date_of_birth' => $birthDate,
-                    'national_card_number' => trim($row['رقم البطاقه الوطنيه'] ?? ''),
+                    'date_of_birth'  => $birthDate,
+
+                    'national_card_number'            => trim($row['رقم البطاقه الوطنيه'] ?? ''),
                     'national_card_issuing_authority' => trim($row['مكان اصدار البطاقه الوطنيه صح'] ?? ''),
-                    'national_card_date_of_issue' => $nationalCardDate,
-                    'certificate_of_appointment_university_institute_school_name' => trim($row['اسم المدرسه'] ?? ''),
+                    'national_card_date_of_issue'     => $nationalCardDate,
+
+                    'certificate_of_appointment_university_institute_school_name'
+                    => trim($row['اسم المدرسه'] ?? ''),
+
                     'housing_card_governorate' => trim($row['القضاء'] ?? ''),
                     'housing_card_neighborhood' => trim($row['الحي'] ?? ''),
-                    'housing_card_number' => trim($row['رقم البطاقه التموينيه'] ?? ''),
+                    'housing_card_number'       => trim($row['رقم البطاقه التموينيه'] ?? ''),
                     'civil_status_registry_number' => trim($row['رقم المركز التمويني'] ?? ''),
+
                     'appointment_ministerial_order_number' => trim($row['رقم امر الوزاري'] ?? ''),
-                    'appointment_ministerial_order_date' => $ministerialOrderDate,
+                    'appointment_ministerial_order_date'   => $ministerialOrderDate,
+
                     'appointment_administrative_order_number' => trim($row['رقم امر التعيين الاداري'] ?? ''),
-                    'appointment_administrative_order_date' => $administrativeOrderDate,
-                    'certificate_of_appointment' => trim($row['الشهاده'] ?? ''),
-                    'certificate_of_appointment_major' => trim($row['التخصص الدقيق'] ?? ''),
-                    'job_title_id' => trim($row['العنوان الوظيفي'] ?? '') ? 1 : 1, // Adjust if mapping to job_title table
+                    'appointment_administrative_order_date'   => $administrativeOrderDate,
+
+                    'certificate_of_appointment'        => trim($row['الشهاده'] ?? ''),
+                    'certificate_of_appointment_major'  => trim($row['التخصص الدقيق'] ?? ''),
+
+                    // 🔹 الدرجة والمرحلة من CSV
+                    'job_grade_id'    => $jobGradeId,
+                    'career_stage_id' => $careerStageId,
+
+                    // العنوان الوظيفي حالياً ثابت = 1
+                    'job_title_id' => 1,
+
                     'appointment_first_initiation_date' => $firstJoin,
+
                     'created_at' => now(),
                     'updated_at' => now(),
                 ], $this->defaults);
@@ -321,7 +356,6 @@ class Employee_Seeder extends Seeder
                         try {
                             DB::table('employees')->insert($singleRecord);
                             $inserted++;
-                            $this->command->info("✅ أُدخل سجل فردي: {$singleRecord['job_number']}");
                         } catch (\Exception $singleError) {
                             $skipped++;
                             $this->command->error("❌ فشل إدخال سجل فردي {$singleRecord['job_number']}: " . $singleError->getMessage());
