@@ -17,6 +17,10 @@ class PromotionCalculationService
     /**
      * ✅ حساب تاريخ استحقاق الترفيع القادم - الطريقة الصحيحة
      * 
+     * يدعم حالتين:
+     * 1. وجود سجل ترفيعات → استخدام آخر ترفيع
+     * 2. عدم وجود سجل → استخدام job_grade_date
+     * 
      * مثال:
      * - بداية الدرجة: 1-1-2020
      * - المدة المطلوبة: 48 شهر (4 سنوات)
@@ -41,17 +45,8 @@ class PromotionCalculationService
             return null;
         }
 
-        // التحقق من استهلاك جميع العلاوات
-        $allowancesInGrade = AllowanceHistory::where('employee_id', $employee->id)
-            ->where('job_grade_id', $employee->job_grade_id)
-            ->count();
-
-        if ($allowancesInGrade < $gradeRule->max_allowances) {
-            return null; // لم يستهلك كل العلاوات بعد
-        }
-
-        // تاريخ بداية الدرجة الحالية
-        $gradeStartDate = Carbon::parse($employee->job_grade_date ?? $employee->hiring_date);
+        // ✅ تحديد تاريخ بداية الدرجة الحالية
+        $gradeStartDate = $this->determineGradeStartDate($employee);
 
         // المدة الأساسية المطلوبة للترفيع
         $requiredMonths = $gradeRule->required_months;
@@ -89,56 +84,90 @@ class PromotionCalculationService
     }
 
     /**
-     * ✅ التحقق من أهلية الموظف للترفيع - الطريقة الصحيحة
+     * ✅ تحديد تاريخ بداية الدرجة الحالية
+     * 
+     * الأولوية:
+     * 1. آخر ترفيع للدرجة الحالية
+     * 2. تاريخ بداية الدرجة (job_grade_date)
+     * 3. تاريخ التعيين (hiring_date)
      */
+    protected function determineGradeStartDate(Employee $employee): Carbon
+    {
+        // الحالة 1: البحث عن آخر ترفيع للدرجة الحالية
+        $lastPromotion = PromotionHistory::where('employee_id', $employee->id)
+            ->where('to_job_grade', $employee->job_grade_id)
+            ->orderBy('promotion_date', 'desc')
+            ->first();
+
+        if ($lastPromotion) {
+            return Carbon::parse($lastPromotion->promotion_date);
+        }
+
+        // الحالة 2: استخدام job_grade_date
+        if ($employee->job_grade_date) {
+            return Carbon::parse($employee->job_grade_date);
+        }
+
+        // الحالة 3: الملاذ الأخير - تاريخ التعيين
+        return Carbon::parse($employee->hiring_date);
+    }
+
+
     public function isEligibleForPromotion(Employee $employee): bool
     {
-        // التحقق من الدرجة
+
+
         if ($employee->job_grade_id <= 1) {
+
             return false;
         }
 
-        // الحصول على قاعدة الدرجة
         $gradeRule = JobGradeRule::forGrade($employee->job_grade_id);
 
-        if (!$gradeRule || !$gradeRule->can_promote) {
+        if (!$gradeRule) {
+
             return false;
         }
 
-        // شرط 1: يجب أن يكون استهلك كل العلاوات في الدرجة
-        $allowancesInGrade = AllowanceHistory::where('employee_id', $employee->id)
-            ->where('job_grade_id', $employee->job_grade_id)
-            ->count();
+        if (!$gradeRule->can_promote) {
 
-        if ($allowancesInGrade < $gradeRule->max_allowances) {
-            return false; // لم يستهلك كل العلاوات
+            return false;
         }
 
-        // ✅ شرط 2: حساب تاريخ الاستحقاق والتحقق منه
+
         $nextPromotionDate = $this->calculateNextPromotionDate($employee);
 
         if (!$nextPromotionDate) {
+
             return false;
         }
 
-        // ✅ التحقق: هل تاريخ الاستحقاق وصل أو مضى؟
-        return $nextPromotionDate->lte(now());
+
+
+
+        if ($nextPromotionDate->lte(now())) {
+
+            return true;
+        } else {
+
+            return false;
+        }
     }
+
 
     /**
      * تنفيذ الترفيع
      */
     public function executePromotion(
         Employee $employee,
-        string $type = 'regular',
         ?string $orderNumber = null,
         ?Carbon $orderDate = null
     ): array {
         try {
             DB::beginTransaction();
 
-            // التحقق من الأهلية للترفيع العادي
-            if ($type === 'regular' && !$this->isEligibleForPromotion($employee)) {
+            // التحقق من الأهلية
+            if (!$this->isEligibleForPromotion($employee)) {
                 throw new \Exception('الموظف غير مستحق للترفيع حالياً');
             }
 
@@ -168,8 +197,8 @@ class PromotionCalculationService
                 'job_grade_id' => $newJobGrade,
                 'career_stage_id' => $newCareerStage,
                 'nominal_salary' => $newSalary,
-                'job_grade_date' => now(), // ✨ تاريخ بداية الدرجة الجديدة
-                'carried_service_months' => 0, // ✨ تصفير الفترة المدورة (درجة جديدة)
+                'job_grade_date' => now(), // تاريخ بداية الدرجة الجديدة
+                'carried_service_months' => 0, // تصفير الفترة المدورة (درجة جديدة)
                 // ملاحظة: القدم الأكاديمي يبقى كما هو (لا يتصفر)
             ]);
 
@@ -183,10 +212,9 @@ class PromotionCalculationService
                 'old_salary' => $oldSalary,
                 'new_salary' => $newSalary,
                 'promotion_date' => now(),
-                'promotion_type' => $type,
                 'order_number' => $orderNumber,
                 'order_date' => $orderDate,
-                'notes' => $this->getPromotionNote($type),
+                'notes' => 'ترفيع دوري',
             ]);
 
             // إعادة حساب التواريخ
@@ -227,19 +255,6 @@ class PromotionCalculationService
     }
 
     /**
-     * الحصول على ملاحظة الترفيع حسب النوع
-     */
-    private function getPromotionNote(string $type): string
-    {
-        return match ($type) {
-            'regular' => 'ترفيع دوري',
-            'academic' => 'ترفيع بسبب الشهادة الدراسية',
-            'exceptional' => 'ترفيع استثنائي',
-            default => 'ترفيع',
-        };
-    }
-
-    /**
      * ✅ الحصول على تفاصيل حساب الترفيع (للعرض والتقارير)
      */
     public function getPromotionCalculationDetails(Employee $employee): array
@@ -252,7 +267,7 @@ class PromotionCalculationService
             ];
         }
 
-        $gradeStartDate = Carbon::parse($employee->job_grade_date ?? $employee->hiring_date);
+        $gradeStartDate = $this->determineGradeStartDate($employee);
 
         $requiredMonths = $gradeRule->required_months;
 
@@ -277,6 +292,7 @@ class PromotionCalculationService
 
         return [
             'grade_start_date' => $gradeStartDate->format('Y-m-d'),
+            'grade_start_date_source' => $this->getGradeStartDateSource($employee),
             'required_base_months' => $requiredMonths,
             'appreciation_credit_months' => $advancementMonths,
             'academic_credit_months' => $academicMonths,
@@ -292,6 +308,27 @@ class PromotionCalculationService
             'is_eligible' => $this->isEligibleForPromotion($employee),
             'calculation_formula' => "{$requiredMonths} - {$advancementMonths} - {$academicMonths} - {$carriedMonths} + {$delayMonths} = {$totalRequiredMonths} شهر",
         ];
+    }
+
+    /**
+     * معرفة مصدر تاريخ بداية الدرجة (للتوضيح في التقارير)
+     */
+    protected function getGradeStartDateSource(Employee $employee): string
+    {
+        $lastPromotion = PromotionHistory::where('employee_id', $employee->id)
+            ->where('to_job_grade', $employee->job_grade_id)
+            ->orderBy('promotion_date', 'desc')
+            ->first();
+
+        if ($lastPromotion) {
+            return 'آخر ترفيع في السجل';
+        }
+
+        if ($employee->job_grade_date) {
+            return 'تاريخ بداية الدرجة';
+        }
+
+        return 'تاريخ التعيين';
     }
 
     /**

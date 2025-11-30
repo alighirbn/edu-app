@@ -52,7 +52,7 @@ class PenaltyController extends Controller
     {
         $employeeId = $request->get('employee_id');
         $employee = $employeeId ? Employee::find($employeeId) : null;
-        
+
         $employees = Employee::select('id', 'full_name', 'job_number')->get();
         $penaltyTypes = PenaltyType::all();
 
@@ -83,6 +83,7 @@ class PenaltyController extends Controller
 
         $employee = Employee::findOrFail($request->employee_id);
 
+        // ✅ إضافة العقوبة (PenaltyService يقوم بإعادة الحساب تلقائياً)
         $penalty = $this->service->addPenalty(
             $employee,
             $request->penalty_type_id,
@@ -94,8 +95,8 @@ class PenaltyController extends Controller
             $request->notes
         );
 
-        return redirect()->route('penalties.index')
-            ->with('success', 'تم إضافة العقوبة بنجاح');
+        return redirect()->route('hr.penalties.index')
+            ->with('success', 'تم إضافة العقوبة بنجاح وإعادة حساب تواريخ الاستحقاق');
     }
 
     /**
@@ -113,7 +114,7 @@ class PenaltyController extends Controller
     public function cancelForm($id)
     {
         $penalty = EmployeePenalty::with(['employee', 'penaltyType'])->findOrFail($id);
-        
+
         if ($penalty->is_cancelled) {
             return redirect()->route('penalties.show', $id)
                 ->with('error', 'هذه العقوبة ملغاة بالفعل');
@@ -138,14 +139,15 @@ class PenaltyController extends Controller
                 ->withInput();
         }
 
+        // ✅ إلغاء العقوبة (PenaltyService يقوم بإعادة الحساب تلقائياً)
         $this->service->cancelPenalty(
             $id,
             $request->cancellation_order_number,
             $request->cancellation_date ? Carbon::parse($request->cancellation_date) : null
         );
 
-        return redirect()->route('penalties.index')
-            ->with('success', 'تم إلغاء العقوبة بنجاح');
+        return redirect()->route('hr.penalties.index')
+            ->with('success', 'تم إلغاء العقوبة بنجاح وإعادة حساب تواريخ الاستحقاق');
     }
 
     /**
@@ -157,12 +159,12 @@ class PenaltyController extends Controller
         $employeeId = $penalty->employee_id;
         $penalty->delete();
 
-        // إعادة حساب تواريخ الموظف
+        // ✅ إعادة حساب تواريخ الموظف
         $recalculationService = new \App\Services\EmployeeCalculation\EmployeeRecalculationService();
         $recalculationService->recalculateSingleEmployee($employeeId);
 
-        return redirect()->route('penalties.index')
-            ->with('success', 'تم حذف العقوبة بنجاح');
+        return redirect()->route('hr.penalties.index')
+            ->with('success', 'تم حذف العقوبة بنجاح وإعادة حساب تواريخ الاستحقاق');
     }
 
     /**
@@ -171,7 +173,7 @@ class PenaltyController extends Controller
     public function employeePenalties($employeeId, Request $request)
     {
         $employee = Employee::findOrFail($employeeId);
-        
+
         $activeOnly = $request->boolean('active_only', false);
         $penalties = $this->service->getEmployeePenalties($employee, $activeOnly);
         $statistics = $this->service->getPenaltyStatistics($employee);

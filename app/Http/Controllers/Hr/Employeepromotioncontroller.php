@@ -99,7 +99,7 @@ class EmployeePromotionController extends Controller
             ->orderBy('promotion_date', 'desc')
             ->get();
 
-        return view('hr.promotions.employee', compact(
+        return view('hr.promotions.employee_eligibility', compact(
             'employee',
             'eligibility',
             'allowanceHistory',
@@ -161,7 +161,7 @@ class EmployeePromotionController extends Controller
                 ]);
 
                 return redirect()
-                    ->route('hr.promotions.employee.show', $employeeId)
+                    ->route('hr.promotions.employee.eligibility', $employeeId)
                     ->with('success', "تم منح العلاوة بنجاح من المرحلة {$result['old_stage']} إلى {$result['new_stage']}");
             } else {
                 return redirect()
@@ -204,24 +204,22 @@ class EmployeePromotionController extends Controller
             $employee = Employee::findOrFail($employeeId);
 
             $validated = $request->validate([
-                'promotion_type' => 'required|in:regular,exceptional,academic',
                 'order_number' => 'nullable|string|max:255',
                 'order_date' => 'nullable|date',
             ]);
 
-            $type = $validated['promotion_type'];
             $orderNumber = $validated['order_number'] ?? null;
             $orderDate = isset($validated['order_date']) ? \Carbon\Carbon::parse($validated['order_date']) : null;
 
-            // التحقق من الأهلية (للترفيع العادي فقط)
-            if ($type === 'regular' && !$this->promotionService->isEligibleForPromotion($employee)) {
+            // التحقق من الأهلية
+            if (!$this->promotionService->isEligibleForPromotion($employee)) {
                 return redirect()
                     ->back()
                     ->with('error', 'الموظف غير مستحق للترفيع حالياً');
             }
 
             // تنفيذ الترفيع
-            $result = $this->promotionService->executePromotion($employee, $type, $orderNumber, $orderDate);
+            $result = $this->promotionService->executePromotion($employee, $orderNumber, $orderDate);
 
             if ($result['success']) {
                 // التحقق من أن السجل تم حفظه فعلاً
@@ -241,11 +239,10 @@ class EmployeePromotionController extends Controller
                     'history_id' => $savedRecord->id,
                     'from_grade' => $result['old_grade'],
                     'to_grade' => $result['new_grade'],
-                    'type' => $type,
                 ]);
 
                 return redirect()
-                    ->route('hr.promotions.employee.show', $employeeId)
+                    ->route('hr.promotions.employee.eligibility', $employeeId)
                     ->with('success', "تم الترفيع بنجاح من الدرجة {$result['old_grade']} إلى {$result['new_grade']}");
             } else {
                 return redirect()
@@ -370,8 +367,16 @@ class EmployeePromotionController extends Controller
             'with_next_promotion_date' => Employee::whereNotNull('next_promotion_date')->count(),
         ];
 
-        return view('hr.promotions.recalculate_all_form', compact('report', 'stats'));
+        // 👈 هذا المطلوب
+        $totalEmployees = $stats['total_employees'];
+
+        return view('hr.promotions.recalculate_all_form', compact(
+            'report',
+            'stats',
+            'totalEmployees'
+        ));
     }
+
 
     /**
      * إعادة حساب جميع الموظفين (في الخلفية)
@@ -379,12 +384,15 @@ class EmployeePromotionController extends Controller
     public function recalculateAll()
     {
         try {
-            // إرسال للـ Queue
-            \App\Jobs\RecalculateEmployeeJob::dispatch();
+            $employees = Employee::pluck('id');
+
+            foreach ($employees as $id) {
+                \App\Jobs\RecalculateEmployeeJob::dispatch($id);
+            }
 
             return redirect()
                 ->back()
-                ->with('success', 'تم إرسال عملية إعادة الحساب للمعالجة في الخلفية');
+                ->with('success', 'تم إرسال جميع الموظفين للمعالجة في الخلفية');
         } catch (\Exception $e) {
             Log::error('خطأ في إعادة حساب الكل: ' . $e->getMessage());
 
@@ -393,6 +401,7 @@ class EmployeePromotionController extends Controller
                 ->with('error', 'حدث خطأ');
         }
     }
+
 
     /**
      * ✅ عرض المستحقين للعلاوة - محدّث بطريقة فعّالة

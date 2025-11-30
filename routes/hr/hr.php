@@ -5,9 +5,28 @@ use App\Http\Controllers\HR\AppreciationLetterController;
 use App\Http\Controllers\HR\PenaltyController;
 use App\Http\Controllers\HR\EmployeePromotionController;
 use App\Http\Controllers\HR\AcademicPlacementController;
+use App\Http\Controllers\HR\EmployeeSearchAndDetailsController;
 use App\Http\Controllers\HR\EmployeeSearchController;
 
 Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
+
+        // ========== البحث الشامل عن الموظفين وعرض التفاصيل ==========
+        Route::prefix('employee-details')->name('employee-details.')->group(function () {
+                // صفحة البحث الرئيسية
+                Route::get('/', [EmployeeSearchAndDetailsController::class, 'index'])->name('index');
+
+                // البحث AJAX
+                Route::get('/search', [EmployeeSearchAndDetailsController::class, 'search'])->name('search');
+
+                // عرض تفاصيل موظف
+                Route::get('/{employeeId}', [EmployeeSearchAndDetailsController::class, 'show'])->name('show');
+
+                // طباعة تقرير الموظف
+                Route::get('/{employeeId}/print', [EmployeeSearchAndDetailsController::class, 'print'])->name('print');
+
+                // تصدير بيانات الموظف (JSON)
+                Route::get('/{employeeId}/export', [EmployeeSearchAndDetailsController::class, 'export'])->name('export');
+        });
 
         // ========== مسارات البحث عن الموظفين ==========
         Route::prefix('employees')->name('employees.')->group(function () {
@@ -34,67 +53,92 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
 
         // ========== العقوبات ==========
         Route::prefix('penalties')->name('penalties.')->group(function () {
-                Route::get('/',        [PenaltyController::class, 'index'])->name('index');            // hr.penalties.index
-                Route::get('/create',  [PenaltyController::class, 'create'])->name('create');          // hr.penalties.create
-                Route::post('/store',  [PenaltyController::class, 'store'])->name('store');            // hr.penalties.store
-                Route::get('/{id}',    [PenaltyController::class, 'show'])->name('show');              // hr.penalties.show
+                Route::get('/',        [PenaltyController::class, 'index'])->name('index');
+                Route::get('/create',  [PenaltyController::class, 'create'])->name('create');
+                Route::post('/store',  [PenaltyController::class, 'store'])->name('store');
+                Route::get('/{id}',    [PenaltyController::class, 'show'])->name('show');
 
                 // إلغاء
-                Route::get('/{id}/cancel-form', [PenaltyController::class, 'cancelForm'])->name('cancel.form'); // hr.penalties.cancel.form
-                Route::post('/{id}/cancel',     [PenaltyController::class, 'cancel'])->name('cancel');          // hr.penalties.cancel
+                Route::get('/{id}/cancel-form', [PenaltyController::class, 'cancelForm'])->name('cancel.form');
+                Route::post('/{id}/cancel',     [PenaltyController::class, 'cancel'])->name('cancel');
 
-                Route::delete('/{id}', [PenaltyController::class, 'destroy'])->name('destroy');        // hr.penalties.destroy
-                Route::get('/employee/{employeeId}', [PenaltyController::class, 'employeePenalties'])->name('employee'); // hr.penalties.employee
+                Route::delete('/{id}', [PenaltyController::class, 'destroy'])->name('destroy');
+                Route::get('/employee/{employeeId}', [PenaltyController::class, 'employeePenalties'])->name('employee');
         });
 
         // ========== العلاوات والترفيعات ==========
         Route::prefix('promotions')->name('promotions.')->group(function () {
                 // Dashboard
-                Route::get('/dashboard', [EmployeePromotionController::class, 'dashboard'])->name('dashboard'); // hr.promotions.dashboard
+                Route::get('/dashboard', [EmployeePromotionController::class, 'dashboard'])->name('dashboard');
 
-                // تفاصيل الموظف
-                Route::get('/employee/{employeeId}/eligibility', [EmployeePromotionController::class, 'employeeEligibility'])->name('employee.eligibility');
+                // ✅ تفاصيل الموظف - استحقاق العلاوة/الترفيع
+                Route::get('/employee/{employeeId}/eligibility', [EmployeePromotionController::class, 'employeeEligibility'])
+                        ->name('employee.eligibility');
+
 
                 // العلاوة
-                Route::get('/employee/{employeeId}/allowance-form',        [EmployeePromotionController::class, 'allowanceForm'])->name('allowance.form');
-                Route::post('/employee/{employeeId}/execute-allowance',    [EmployeePromotionController::class, 'executeAllowance'])->name('allowance.execute');
+                Route::get('/employee/{employeeId}/allowance-form', [EmployeePromotionController::class, 'showAllowanceForm'])
+                        ->name('allowance.form');
+
+                Route::post('/employee/{employeeId}/execute-allowance', [EmployeePromotionController::class, 'grantAllowance'])
+                        ->name('allowance.execute');
 
                 // الترفيع
-                Route::get('/employee/{employeeId}/promotion-form',        [EmployeePromotionController::class, 'promotionForm'])->name('promotion.form');
-                Route::post('/employee/{employeeId}/execute-promotion',    [EmployeePromotionController::class, 'executePromotion'])->name('promotion.execute');
+                Route::get('/employee/{employeeId}/promotion-form', [EmployeePromotionController::class, 'showPromotionForm'])
+                        ->name('promotion.form');
+
+                Route::post('/employee/{employeeId}/execute-promotion', [EmployeePromotionController::class, 'promoteEmployee'])
+                        ->name('promotion.execute');
 
                 // إعادة الحساب
-                Route::get('/employee/{employeeId}/recalculate-form',      [EmployeePromotionController::class, 'recalculateForm'])->name('recalculate.form');
-                Route::post('/employee/{employeeId}/recalculate',          [EmployeePromotionController::class, 'recalculateEmployee'])->name('recalculate.employee');
+                Route::get('/employee/{employeeId}/recalculate-form', [EmployeePromotionController::class, 'calculationDetails'])
+                        ->name('recalculate.form');
 
-                Route::get('/recalculate-all-form',                        [EmployeePromotionController::class, 'recalculateAllForm'])->name('recalculate.all.form');
-                Route::post('/recalculate-all',                            [EmployeePromotionController::class, 'recalculateAll'])->name('recalculate.all');
+                Route::post('/employee/{employeeId}/recalculate', [EmployeePromotionController::class, 'recalculateEmployee'])
+                        ->name('recalculate.employee');
 
-                // معالجة المستحقين
-                Route::get('/process-eligible-form',                       [EmployeePromotionController::class, 'processEligibleForm'])->name('process.eligible.form');
-                Route::post('/process-eligible',                           [EmployeePromotionController::class, 'processEligible'])->name('process.eligible');
+                // نموذج إعادة حساب الكل
+                Route::get('/recalculate-all-form', [EmployeePromotionController::class, 'recalculateAllForm'])
+                        ->name('recalculate.all.form');
+
+                // تنفيذ إعادة حساب الكل
+                Route::post('/recalculate-all', [EmployeePromotionController::class, 'recalculateAll'])
+                        ->name('recalculate.all');
+
+                // معالجة المستحقين (علاوات + ترفيعات أوتوماتيكياً)
+                Route::get('/process-eligible-form', [EmployeePromotionController::class, 'processEligibleForm'])
+                        ->name('process.eligible.form');
+
+                Route::post('/process-eligible', [EmployeePromotionController::class, 'processEligible'])
+                        ->name('process.eligible');
 
                 // قوائم المستحقين
-                Route::get('/eligible-for-allowance',                      [EmployeePromotionController::class, 'eligibleForAllowance'])->name('eligible.allowance');
-                Route::get('/eligible-for-promotion',                      [EmployeePromotionController::class, 'eligibleForPromotion'])->name('eligible.promotion');
+                Route::get('/eligible-for-allowance', [EmployeePromotionController::class, 'eligibleForAllowance'])
+                        ->name('eligible.allowance');
 
-                // السجلات
-                Route::get('/employee/{employeeId}/allowance-history',     [EmployeePromotionController::class, 'allowanceHistory'])->name('allowance.history');
-                Route::get('/employee/{employeeId}/promotion-history',     [EmployeePromotionController::class, 'promotionHistory'])->name('promotion.history');
+                Route::get('/eligible-for-promotion', [EmployeePromotionController::class, 'eligibleForPromotion'])
+                        ->name('eligible.promotion');
         });
 
         // ========== التسكين الأكاديمي ==========
         Route::prefix('academic-placement')->name('academic-placement.')->group(function () {
-                Route::get('/',                         [AcademicPlacementController::class, 'index'])->name('index');
-                Route::get('/rules',                    [AcademicPlacementController::class, 'rules'])->name('rules');
+                // ✅ تصحيح المسارات حسب الـ Controller
+                Route::get('/', [AcademicPlacementController::class, 'index'])->name('index');
 
-                Route::get('/check/{employeeId}',           [AcademicPlacementController::class, 'check'])->name('check');
-                Route::get('/placement-form/{employeeId}',  [AcademicPlacementController::class, 'placementForm'])->name('placement.form');
-                Route::post('/execute/{employeeId}',        [AcademicPlacementController::class, 'executePlacement'])->name('execute');
+                // نموذج التسكين
+                Route::get('/create', [AcademicPlacementController::class, 'create'])->name('create');
 
-                Route::get('/record-update-form/{employeeId}', [AcademicPlacementController::class, 'recordUpdateForm'])->name('record.update.form');
-                Route::post('/record-update/{employeeId}',     [AcademicPlacementController::class, 'recordUpdate'])->name('record.update');
+                // حفظ التسكين
+                Route::post('/store', [AcademicPlacementController::class, 'store'])->name('store');
 
-                Route::get('/history/{employeeId}',       [AcademicPlacementController::class, 'history'])->name('history');
+                // عرض تفاصيل تسكين موظف
+                Route::get('/{employeeId}/show', [AcademicPlacementController::class, 'show'])->name('show');
+
+                // سجل التسكينات
+                Route::get('/history', [AcademicPlacementController::class, 'history'])->name('history');
+
+                // AJAX endpoints
+                Route::get('/suggestions', [AcademicPlacementController::class, 'getSuggestions'])->name('suggestions');
+                Route::get('/check-eligibility', [AcademicPlacementController::class, 'checkEligibility'])->name('check.eligibility');
         });
 });

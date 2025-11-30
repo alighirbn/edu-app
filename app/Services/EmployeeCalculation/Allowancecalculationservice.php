@@ -16,6 +16,10 @@ class AllowanceCalculationService
      * حساب تاريخ استحقاق العلاوة القادمة
      * باستخدام النظام الصحيح
      * 
+     * يدعم حالتين:
+     * 1. وجود سجل تاريخي للعلاوات → الحساب من آخر علاوة
+     * 2. عدم وجود سجل تاريخي → الحساب من career_stage_date
+     * 
      * مثال:
      * - آخر علاوة: 1-10-2024
      * - كتب شكر: 3 (تعني -3 أشهر)
@@ -33,24 +37,30 @@ class AllowanceCalculationService
         // حساب عدد العلاوات في الدرجة الحالية
         $allowancesInGrade = $this->countAllowancesInCurrentGrade($employee);
 
-        // إذا وصل للحد الأقصى من العلاوات
-        if ($allowancesInGrade >= $gradeRule->max_allowances) {
-            return null; // لا علاوة، يحتاج ترفيع
-        }
-
-        // تحديد نقطة البداية للحساب
-        $lastAllowance = AllowanceHistory::where('employee_id', $employee->id)
-            ->where('job_grade_id', $employee->job_grade_id)
-            ->orderBy('effective_date', 'desc')
-            ->first();
-
-        if ($lastAllowance) {
-            // الحساب من تاريخ آخر علاوة
-            $startDate = Carbon::parse($lastAllowance->effective_date);
+        // التحقق من عدد العلاوات المتبقية
+        // إذا كان هناك سجل تاريخي، نستخدمه
+        // إذا لم يكن هناك سجل، نحسب بناءً على المرحلة الحالية
+        if ($allowancesInGrade > 0) {
+            // يوجد سجل تاريخي - التحقق من الحد الأقصى
+            if ($allowancesInGrade >= $gradeRule->max_allowances) {
+                return null; // لا علاوة، يحتاج ترفيع
+            }
         } else {
-            // الحساب من بداية الدرجة
-            $startDate = Carbon::parse($employee->job_grade_date ?? $employee->hiring_date);
+            // لا يوجد سجل تاريخي - التحقق بناءً على المرحلة الحالية
+            // إذا كان في المرحلة الأخيرة (11)، لا يستحق علاوة
+            if ($employee->career_stage_id >= 11) {
+                return null;
+            }
+
+            // إذا كانت المرحلة الحالية تساوي أو تزيد عن الحد الأقصى للعلاوات
+            // (مثلاً: الدرجة لها 10 علاوات، والموظف في المرحلة 11)
+            if ($employee->career_stage_id > $gradeRule->max_allowances) {
+                return null;
+            }
         }
+
+        // ✅ تحديد نقطة البداية للحساب
+        $startDate = $this->determineStartDateForAllowance($employee, $allowancesInGrade);
 
         // الأشهر الأساسية للعلاوة (12 شهر)
         $baseMonths = 12;
@@ -75,6 +85,44 @@ class AllowanceCalculationService
 
         // ✅ حساب تاريخ الاستحقاق
         return $startDate->copy()->addMonths($totalMonths);
+    }
+
+    /**
+     * ✅ تحديد نقطة البداية لحساب العلاوة
+     * 
+     * الأولوية:
+     * 1. آخر علاوة في السجل التاريخي
+     * 2. تاريخ المرحلة الحالية (career_stage_date)
+     * 3. تاريخ بداية الدرجة (job_grade_date)
+     * 4. تاريخ التعيين (hiring_date)
+     */
+    protected function determineStartDateForAllowance(Employee $employee, int $allowancesInGrade): Carbon
+    {
+        // الحالة 1: يوجد سجل تاريخي للعلاوات
+        if ($allowancesInGrade > 0) {
+            $lastAllowance = AllowanceHistory::where('employee_id', $employee->id)
+                ->where('job_grade_id', $employee->job_grade_id)
+                ->orderBy('effective_date', 'desc')
+                ->first();
+
+            if ($lastAllowance) {
+                return Carbon::parse($lastAllowance->effective_date);
+            }
+        }
+
+        // الحالة 2: لا يوجد سجل تاريخي - استخدام تاريخ المرحلة
+        // هذا يعني أن الموظف دخل هذه المرحلة في هذا التاريخ
+        if ($employee->career_stage_date) {
+            return Carbon::parse($employee->career_stage_date);
+        }
+
+        // الحالة 3: استخدام تاريخ بداية الدرجة
+        if ($employee->job_grade_date) {
+            return Carbon::parse($employee->job_grade_date);
+        }
+
+        // الحالة 4: الملاذ الأخير - تاريخ التعيين
+        return Carbon::parse($employee->hiring_date);
     }
 
     /**
@@ -230,14 +278,8 @@ class AllowanceCalculationService
      */
     public function getAllowanceCalculationDetails(Employee $employee): array
     {
-        $lastAllowance = AllowanceHistory::where('employee_id', $employee->id)
-            ->where('job_grade_id', $employee->job_grade_id)
-            ->orderBy('effective_date', 'desc')
-            ->first();
-
-        $startDate = $lastAllowance
-            ? Carbon::parse($lastAllowance->effective_date)
-            : Carbon::parse($employee->job_grade_date ?? $employee->hiring_date);
+        $allowancesInGrade = $this->countAllowancesInCurrentGrade($employee);
+        $startDate = $this->determineStartDateForAllowance($employee, $allowancesInGrade);
 
         $appreciationService = new AppreciationService();
         $advancementMonths = $appreciationService->calculateAdvancementMonths($employee, $startDate);
@@ -254,6 +296,7 @@ class AllowanceCalculationService
 
         return [
             'start_date' => $startDate->format('Y-m-d'),
+            'start_date_source' => $this->getStartDateSource($employee, $allowancesInGrade),
             'base_months' => $baseMonths,
             'advancement_months' => $advancementMonths,
             'delay_months' => $delayMonths,
@@ -263,6 +306,27 @@ class AllowanceCalculationService
             'next_allowance_date' => $nextAllowanceDate->format('Y-m-d'),
             'is_eligible' => $nextAllowanceDate->lte(now()),
             'calculation_formula' => "12 - {$advancementMonths} + {$delayMonths} = {$totalMonths} شهر",
+            'has_historical_data' => $allowancesInGrade > 0,
         ];
+    }
+
+    /**
+     * معرفة مصدر تاريخ البداية (للتوضيح في التقارير)
+     */
+    protected function getStartDateSource(Employee $employee, int $allowancesInGrade): string
+    {
+        if ($allowancesInGrade > 0) {
+            return 'آخر علاوة في السجل';
+        }
+
+        if ($employee->career_stage_date) {
+            return 'تاريخ المرحلة الحالية';
+        }
+
+        if ($employee->job_grade_date) {
+            return 'تاريخ بداية الدرجة';
+        }
+
+        return 'تاريخ التعيين';
     }
 }

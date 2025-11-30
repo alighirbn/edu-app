@@ -73,8 +73,14 @@ class AppreciationLetterController extends Controller
             $request->employee_ids
         );
 
-        return redirect()->route('appreciation-letters.index')
-            ->with('success', 'تم إضافة كتاب الشكر الفردي بنجاح');
+        // ✅ إعادة حساب تواريخ الاستحقاق للموظفين المتأثرين
+        $recalculationService = new \App\Services\EmployeeCalculation\EmployeeRecalculationService();
+        foreach ($request->employee_ids as $employeeId) {
+            $recalculationService->recalculateSingleEmployee($employeeId);
+        }
+
+        return redirect()->route('hr.appreciation-letters.index')
+            ->with('success', 'تم حفظ كتاب الشكر بنجاح وإعادة حساب تواريخ الاستحقاق للموظفين');
     }
 
     /**
@@ -126,8 +132,20 @@ class AppreciationLetterController extends Controller
             $request->criteria
         );
 
-        return redirect()->route('appreciation-letters.index')
-            ->with('success', 'تم إضافة كتاب الشكر الجماعي بنجاح');
+        // ✅ إعادة حساب تواريخ الاستحقاق لجميع الموظفين المتأثرين
+        // نظراً لأن كتاب الشكر جماعي، نحتاج لإعادة حساب جميع الموظفين
+        // أو يمكن تحديد الموظفين المتأثرين بناءً على المعايير
+        $recalculationService = new \App\Services\EmployeeCalculation\EmployeeRecalculationService();
+
+        // الخيار 1: إعادة حساب جميع الموظفين (للأمان)
+        // يمكن تشغيله في الخلفية إذا كان العدد كبير
+        $recalculationService->recalculateAllEmployees();
+
+        // الخيار 2 (أكثر كفاءة): إعادة حساب الموظفين المتأثرين فقط
+        // يمكن تفعيله لاحقاً بتحديد الموظفين بناءً على المعايير
+
+        return redirect()->route('hr.appreciation-letters.index')
+            ->with('success', 'تم إضافة كتاب الشكر الجماعي بنجاح وإعادة حساب تواريخ الاستحقاق');
     }
 
     /**
@@ -144,11 +162,35 @@ class AppreciationLetterController extends Controller
      */
     public function destroy($id)
     {
-        $letter = AppreciationLetter::findOrFail($id);
+        $letter = AppreciationLetter::with('employees')->findOrFail($id);
+
+        // حفظ معرفات الموظفين المتأثرين قبل الحذف
+        $affectedEmployeeIds = [];
+
+        if ($letter->type === 'individual') {
+            // كتاب فردي - نحصل على الموظفين المرتبطين مباشرة
+            $affectedEmployeeIds = $letter->employees->pluck('id')->toArray();
+        } else {
+            // كتاب جماعي - يجب إعادة حساب جميع الموظفين للأمان
+            // لأننا لا نعرف بالضبط من كان متأثراً
+            $affectedEmployeeIds = 'all';
+        }
+
         $letter->delete();
 
-        return redirect()->route('appreciation-letters.index')
-            ->with('success', 'تم حذف كتاب الشكر بنجاح');
+        // ✅ إعادة حساب تواريخ الاستحقاق للموظفين المتأثرين
+        $recalculationService = new \App\Services\EmployeeCalculation\EmployeeRecalculationService();
+
+        if ($affectedEmployeeIds === 'all') {
+            $recalculationService->recalculateAllEmployees();
+        } else {
+            foreach ($affectedEmployeeIds as $employeeId) {
+                $recalculationService->recalculateSingleEmployee($employeeId);
+            }
+        }
+
+        return redirect()->route('hr.appreciation-letters.index')
+            ->with('success', 'تم حذف كتاب الشكر بنجاح وإعادة حساب تواريخ الاستحقاق');
     }
 
     /**
@@ -157,7 +199,7 @@ class AppreciationLetterController extends Controller
     public function employeeLetters($employeeId, Request $request)
     {
         $employee = Employee::findOrFail($employeeId);
-        
+
         $year = $request->get('year', now()->year);
         $letters = $this->service->getEmployeeAppreciationLetters($employee, $year);
 
