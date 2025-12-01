@@ -5,11 +5,50 @@ use App\Http\Controllers\HR\AppreciationLetterController;
 use App\Http\Controllers\HR\PenaltyController;
 use App\Http\Controllers\HR\EmployeePromotionController;
 use App\Http\Controllers\HR\AcademicPlacementController;
+use App\Http\Controllers\HR\AdministrativeOrderController;
 use App\Http\Controllers\HR\EmployeeSearchAndDetailsController;
 use App\Http\Controllers\HR\EmployeeSearchController;
 
 Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
+        Route::prefix('administrative-orders')->name('administrative-orders.')->group(function () {
 
+                // عرض القوائم
+                Route::get('/', [AdministrativeOrderController::class, 'index'])->name('index');
+                Route::get('/{id}', [AdministrativeOrderController::class, 'show'])->name('show');
+
+                // ✅ إنشاء قوائم جديدة
+                Route::get('/allowances/create', [AdministrativeOrderController::class, 'createAllowanceList'])->name('allowances.create');
+                Route::post('/allowances/store', [AdministrativeOrderController::class, 'storeAllowanceList'])->name('allowances.store');
+
+                Route::get('/promotions/create', [AdministrativeOrderController::class, 'createPromotionList'])->name('promotions.create');
+                Route::post('/promotions/store', [AdministrativeOrderController::class, 'storePromotionList'])->name('promotions.store');
+
+                // ✅ طباعة القائمة
+                Route::get('/{id}/print', [AdministrativeOrderController::class, 'printList'])->name('print');
+
+                // ✅ إرسال للصادرة
+                Route::get('/{id}/send-pending', [AdministrativeOrderController::class, 'sendToPendingForm'])->name('send-pending-form');
+                Route::post('/{id}/send-pending', [AdministrativeOrderController::class, 'sendToPending'])->name('send-pending');
+
+                // ✅ إصدار الأمر (إضافة رقم وتاريخ)
+                Route::get('/{id}/issue', [AdministrativeOrderController::class, 'issueForm'])->name('issue-form');
+                Route::post('/{id}/issue', [AdministrativeOrderController::class, 'issue'])->name('issue');
+
+                // ✅ تنفيذ الأمر
+                Route::get('/{id}/execute', [AdministrativeOrderController::class, 'executeForm'])->name('execute-form');
+                Route::post('/{id}/execute', [AdministrativeOrderController::class, 'execute'])->name('execute');
+
+                // حذف
+                Route::delete('/{id}', [AdministrativeOrderController::class, 'destroy'])->name('destroy');
+
+                // ✅ البحث
+                Route::get('/search/allowances', [AdministrativeOrderController::class, 'searchAllowances'])->name('search.allowances');
+                Route::get('/search/promotions', [AdministrativeOrderController::class, 'searchPromotions'])->name('search.promotions');
+
+                // API للحصول على المستحقين
+                Route::get('/api/eligible-allowances', [AdministrativeOrderController::class, 'getEligibleForAllowance'])->name('api.eligible-allowances');
+                Route::get('/api/eligible-promotions', [AdministrativeOrderController::class, 'getEligibleForPromotion'])->name('api.eligible-promotions');
+        });
         // ========== البحث الشامل عن الموظفين وعرض التفاصيل ==========
         Route::prefix('employee-details')->name('employee-details.')->group(function () {
                 // صفحة البحث الرئيسية

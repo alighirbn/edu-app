@@ -51,11 +51,13 @@ class PromotionCalculationService
         // المدة الأساسية المطلوبة للترفيع
         $requiredMonths = $gradeRule->required_months;
 
-        // حساب القدم من كتب الشكر
+        // ✅ حساب القدم من كتب الشكر (مع التحقق من الاستخدام السابق)
         $appreciationService = new AppreciationService();
         $advancementMonths = $appreciationService->calculateAdvancementMonths(
             $employee,
-            $gradeStartDate
+            $gradeStartDate,
+            'promotion',  // ✅ نوع الاستخدام
+            true          // ✅ التحقق من الاستخدام السابق
         );
 
         // حساب القدم الأكاديمي (ماجستير: 6، دكتوراه: 12)
@@ -112,51 +114,41 @@ class PromotionCalculationService
         return Carbon::parse($employee->hiring_date);
     }
 
-
+    /**
+     * ✅ التحقق من أهلية الموظف للترفيع
+     */
     public function isEligibleForPromotion(Employee $employee): bool
     {
-
-
         if ($employee->job_grade_id <= 1) {
-
             return false;
         }
 
         $gradeRule = JobGradeRule::forGrade($employee->job_grade_id);
 
         if (!$gradeRule) {
-
             return false;
         }
 
         if (!$gradeRule->can_promote) {
-
             return false;
         }
-
 
         $nextPromotionDate = $this->calculateNextPromotionDate($employee);
 
         if (!$nextPromotionDate) {
-
             return false;
         }
 
-
-
-
         if ($nextPromotionDate->lte(now())) {
-
             return true;
         } else {
-
             return false;
         }
     }
 
-
     /**
-     * تنفيذ الترفيع
+     * ✅ تنفيذ الترفيع (للاستخدام الفردي - غير موصى به)
+     * ⚠️ يُفضل استخدام AdministrativeOrderService بدلاً من هذه الدالة
      */
     public function executePromotion(
         Employee $employee,
@@ -197,9 +189,9 @@ class PromotionCalculationService
                 'job_grade_id' => $newJobGrade,
                 'career_stage_id' => $newCareerStage,
                 'nominal_salary' => $newSalary,
-                'job_grade_date' => now(), // تاريخ بداية الدرجة الجديدة
+                'job_grade_date' => now(),
+                'career_stage_date' => now(),
                 'carried_service_months' => 0, // تصفير الفترة المدورة (درجة جديدة)
-                // ملاحظة: القدم الأكاديمي يبقى كما هو (لا يتصفر)
             ]);
 
             // تسجيل في سجل الترفيعات
@@ -243,9 +235,10 @@ class PromotionCalculationService
     }
 
     /**
-     * الحصول على الراتب من سلم الرواتب
+     * ✅ الحصول على الراتب من سلم الرواتب
+     * تم تغييرها من private إلى public للاستخدام من AdministrativeOrderService
      */
-    private function getSalaryFromScale(int $jobGradeId, int $careerStageId): ?float
+    public function getSalaryFromScale(int $jobGradeId, int $careerStageId): ?float
     {
         $salaryScale = Salary_Scale::where('job_grade_id', $jobGradeId)
             ->where('career_stage_id', $careerStageId)
@@ -272,7 +265,12 @@ class PromotionCalculationService
         $requiredMonths = $gradeRule->required_months;
 
         $appreciationService = new AppreciationService();
-        $advancementMonths = $appreciationService->calculateAdvancementMonths($employee, $gradeStartDate);
+        $advancementMonths = $appreciationService->calculateAdvancementMonths(
+            $employee,
+            $gradeStartDate,
+            'promotion',  // ✅ نوع الاستخدام
+            true          // ✅ التحقق من الاستخدام السابق
+        );
 
         $academicMonths = $employee->academic_credit_months ?? 0;
         $carriedMonths = $employee->carried_service_months ?? 0;

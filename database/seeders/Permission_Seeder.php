@@ -16,7 +16,8 @@ class Permission_Seeder extends Seeder
     {
         // add Permissions
         $permissions = [
-            //dashboard
+
+            // ************************ Dashboard ************************
             'dashboard-info',
             'dashboard-hr',
             'dashboard-ges',
@@ -24,40 +25,37 @@ class Permission_Seeder extends Seeder
             'dashboard-Planning',
             'dashboard-users',
             'dashboard-roles',
-
             'tables-edit',
 
-            //employee permissions
+            // ************************ Employees ************************
             'employee-list',
             'employee-show',
             'employee-create',
             'employee-update',
             'employee-delete',
 
-            //building permissions
+            // ************************ Buildings ************************
             'building-list',
             'building-show',
             'building-create',
             'building-update',
             'building-delete',
 
-            //facility permissions
+            // ************************ Facilities ************************
             'facility-list',
             'facility-show',
             'facility-create',
             'facility-update',
             'facility-delete',
 
-            //*************************financial****************************** */
 
-            //financial_accountant permissions
+            // ************************ Financial ************************
             'financial_accountant-list',
             'financial_accountant-show',
             'financial_accountant-create',
             'financial_accountant-update',
             'financial_accountant-delete',
 
-            //payroll permissions
             'payroll-list',
             'payroll-employees_list',
             'payroll-show',
@@ -65,20 +63,17 @@ class Permission_Seeder extends Seeder
             'payroll-update',
             'payroll-delete',
 
-            //payroll_date permissions
             'payroll_date-list',
             'payroll_date-show',
             'payroll_date-create',
             'payroll_date-update',
             'payroll_date-delete',
 
-            //financial_default permissions
             'financial_default-list',
             'financial_default-update',
 
-            // *********************** HR Permissions ***********************
 
-            // Appreciation Letters
+            // ************************ HR - Appreciation Letters ************************
             'hr-appreciation-list',
             'hr-appreciation-create-individual',
             'hr-appreciation-create-collective',
@@ -86,7 +81,8 @@ class Permission_Seeder extends Seeder
             'hr-appreciation-delete',
             'hr-appreciation-employee-letters',
 
-            // Penalties
+
+            // ************************ HR - Penalties ************************
             'hr-penalties-list',
             'hr-penalties-create',
             'hr-penalties-show',
@@ -94,7 +90,9 @@ class Permission_Seeder extends Seeder
             'hr-penalties-delete',
             'hr-penalties-employee',
 
-            // Promotions & Allowances
+
+            // ************************ HR - Promotions & Allowances ************************
+
             'hr-promotions-dashboard',
             'hr-promotions-employee-eligibility',
             'hr-promotions-allowance-form',
@@ -103,39 +101,73 @@ class Permission_Seeder extends Seeder
             'hr-promotions-promotion-execute',
             'hr-promotions-recalculate-form',
             'hr-promotions-recalculate-execute',
+            'hr-promotions-recalculate-all-form',
             'hr-promotions-recalculate-all',
+            'hr-promotions-process-eligible-form',
             'hr-promotions-process-eligible',
             'hr-promotions-eligible-allowance',
             'hr-promotions-eligible-promotion',
             'hr-promotions-allowance-history',
             'hr-promotions-promotion-history',
 
-            // Academic Placement
+
+            // ************************ HR - Administrative Orders (NEW + COMPLETE) ************************
+
+            'hr-administrative-orders-index',
+            'hr-administrative-orders-show',
+
+            'hr-administrative-orders-allowances-create',
+            'hr-administrative-orders-allowances-store',
+
+            'hr-administrative-orders-promotions-create',
+            'hr-administrative-orders-promotions-store',
+
+            'hr-administrative-orders-send-pending',
+            'hr-administrative-orders-issue',
+            'hr-administrative-orders-execute',
+            'hr-administrative-orders-delete',
+            'hr-administrative-orders-print',
+
+            'hr-administrative-orders-search-allowances',
+            'hr-administrative-orders-search-promotions',
+
+            'hr-administrative-orders-api-eligible-allowances',
+            'hr-administrative-orders-api-eligible-promotions',
+
+
+            // ************************ HR - Employee Search & Full Details ************************
+            'hr-employee-details-index',
+            'hr-employee-details-search',
+            'hr-employee-details-show',
+            'hr-employee-details-print',
+            'hr-employee-details-export',
+
+
+            // ************************ HR - Academic Placement ************************
             'hr-academic-placement-list',
-            'hr-academic-placement-rules',
-            'hr-academic-placement-check',
-            'hr-academic-placement-form',
-            'hr-academic-placement-execute',
-            'hr-academic-placement-record-update',
+            'hr-academic-placement-create',
+            'hr-academic-placement-store',
+            'hr-academic-placement-show',
             'hr-academic-placement-history',
+            'hr-academic-placement-suggestions',
+            'hr-academic-placement-check-eligibility',
 
-            //**************************user******************************* */
 
-            // user permissions
+            // ************************ Users ************************
             'user-list',
             'user-show',
             'user-create',
             'user-update',
             'user-delete',
 
-            // role permissions
+            // ************************ Roles ************************
             'role-list',
             'role-show',
             'role-create',
             'role-update',
             'role-delete',
-
         ];
+
 
         foreach ($permissions as $permission) {
             Permission::create(['name' => $permission]);

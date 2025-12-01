@@ -65,11 +65,13 @@ class AllowanceCalculationService
         // الأشهر الأساسية للعلاوة (12 شهر)
         $baseMonths = 12;
 
-        // حساب القدم من كتب الشكر
+        // ✅ حساب القدم من كتب الشكر (مع التحقق من الاستخدام السابق)
         $appreciationService = new AppreciationService();
         $advancementMonths = $appreciationService->calculateAdvancementMonths(
             $employee,
-            $startDate
+            $startDate,
+            'allowance',  // ✅ نوع الاستخدام
+            true          // ✅ التحقق من الاستخدام السابق
         );
 
         // حساب التأخير من العقوبات
@@ -169,7 +171,8 @@ class AllowanceCalculationService
     }
 
     /**
-     * ✅ تنفيذ العلاوة
+     * ✅ تنفيذ العلاوة (للاستخدام الفردي - غير موصى به)
+     * ⚠️ يُفضل استخدام AdministrativeOrderService بدلاً من هذه الدالة
      */
     public function executeAllowance(Employee $employee): array
     {
@@ -204,7 +207,7 @@ class AllowanceCalculationService
             $employee->update([
                 'career_stage_id' => $newCareerStage,
                 'nominal_salary' => $newSalary,
-                // لا نحدث job_grade_date لأنه لا يزال في نفس الدرجة
+                'career_stage_date' => now(),
             ]);
 
             // تسجيل في سجل العلاوات
@@ -246,9 +249,10 @@ class AllowanceCalculationService
     }
 
     /**
-     * الحصول على الراتب من سلم الرواتب
+     * ✅ الحصول على الراتب من سلم الرواتب
+     * تم تغييرها من private إلى public للاستخدام من AdministrativeOrderService
      */
-    private function getSalaryFromScale(int $jobGradeId, int $careerStageId): ?float
+    public function getSalaryFromScale(int $jobGradeId, int $careerStageId): ?float
     {
         $salaryScale = Salary_Scale::where('job_grade_id', $jobGradeId)
             ->where('career_stage_id', $careerStageId)
@@ -282,7 +286,12 @@ class AllowanceCalculationService
         $startDate = $this->determineStartDateForAllowance($employee, $allowancesInGrade);
 
         $appreciationService = new AppreciationService();
-        $advancementMonths = $appreciationService->calculateAdvancementMonths($employee, $startDate);
+        $advancementMonths = $appreciationService->calculateAdvancementMonths(
+            $employee,
+            $startDate,
+            'allowance',  // ✅ نوع الاستخدام
+            true          // ✅ التحقق من الاستخدام السابق
+        );
 
         $penaltyService = new PenaltyService();
         $delayMonths = $penaltyService->calculateDelayMonths($employee, $startDate, 'allowance');
