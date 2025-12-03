@@ -45,6 +45,28 @@
                                         :value="old('year', now()->year)" required min="2020" max="2100" />
                                     <x-input-error :messages="$errors->get('year')" class="mt-2" />
                                 </div>
+
+                                <!-- ⭐ جديد: نوع كتاب الشكر -->
+                                <div class="md:col-span-2">
+                                    <x-input-label for="letter_category" :value="__('نوع كتاب الشكر')" />
+                                    <select id="letter_category" name="letter_category"
+                                        class="block mt-1 w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                        required>
+                                        <option value="regular"
+                                            {{ old('letter_category', 'regular') == 'regular' ? 'selected' : '' }}>
+                                            {{ __('اعتيادي (قدم 1 شهر)') }}
+                                        </option>
+                                        <option value="prime_minister"
+                                            {{ old('letter_category') == 'prime_minister' ? 'selected' : '' }}>
+                                            {{ __('من رئيس الوزراء (قدم 6 أشهر)') }}
+                                        </option>
+                                    </select>
+                                    <p class="mt-1 text-sm text-gray-600">
+                                        <span class="font-medium">ملاحظة:</span> كتاب الشكر من رئيس الوزراء يمنح 6 أشهر
+                                        قدم ولا يمكن احتساب أكثر من كتاب واحد في السنة
+                                    </p>
+                                    <x-input-error :messages="$errors->get('letter_category')" class="mt-2" />
+                                </div>
                             </div>
 
                             <div class="mt-4">
@@ -57,30 +79,29 @@
 
                         <!-- اختيار الموظفين -->
                         <div class="mb-6">
-                            <h3 class="text-lg font-semibold mb-4">{{ __('الموظفون المستفيدون') }}</h3>
+                            <h3 class="text-lg font-semibold mb-4">{{ __('الموظفون المستلمون') }}</h3>
 
                             <div class="mb-4">
-                                <x-input-label for="employees" :value="__('اختر الموظفين')" />
-                                <select id="employees" name="employee_ids[]" multiple
-                                    class="block mt-1 w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm select2-employees">
-                                </select>
-                                <x-input-error :messages="$errors->get('employee_ids')" class="mt-2" />
-                                <p class="text-xs text-gray-500 mt-1">ابحث واختر موظفاً أو أكثر</p>
+                                <x-input-label for="employee_search" :value="__('البحث عن موظف')" />
+                                <div class="flex gap-2">
+                                    <input type="text" id="employee_search"
+                                        class="flex-1 border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                        placeholder="ابحث بالاسم أو الرقم الوظيفي...">
+                                    <button type="button" id="search_btn"
+                                        class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">
+                                        {{ __('بحث') }}
+                                    </button>
+                                </div>
+                                <div id="search_results"
+                                    class="mt-2 border border-gray-200 rounded-md max-h-60 overflow-y-auto hidden">
+                                </div>
                             </div>
 
-                            <!-- عداد الموظفين المحددين -->
-                            <div class="p-3 bg-blue-50 rounded-lg">
-                                <p class="text-sm text-blue-800">
-                                    <span class="font-semibold">عدد الموظفين المحددين:</span>
-                                    <span id="selected-count" class="text-lg font-bold">0</span>
-                                </p>
+                            <div id="selected_employees" class="space-y-2">
+                                <p class="text-sm text-gray-500">لم يتم اختيار أي موظف بعد</p>
                             </div>
 
-                            <!-- قائمة الموظفين المحددين -->
-                            <div id="selected-employees-list" class="mt-4 hidden">
-                                <h4 class="font-semibold mb-2 text-sm text-gray-700">الموظفون المحددون:</h4>
-                                <div id="employees-container" class="space-y-2 max-h-64 overflow-y-auto"></div>
-                            </div>
+                            <x-input-error :messages="$errors->get('employee_ids')" class="mt-2" />
                         </div>
 
                         <!-- أزرار -->
@@ -90,7 +111,7 @@
                                 {{ __('إلغاء') }}
                             </a>
 
-                            <x-primary-button id="submit-btn" disabled>
+                            <x-primary-button>
                                 {{ __('حفظ كتاب الشكر') }}
                             </x-primary-button>
                         </div>
@@ -101,148 +122,120 @@
         </div>
     </div>
 
-    <!-- Select2 CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
-
-    <!-- Select2 RTL CSS -->
-    <style>
-        .select2-container {
-            width: 100% !important;
-        }
-
-        .select2-container--default .select2-selection--multiple {
-            min-height: 42px;
-            border: 1px solid #d1d5db;
-            border-radius: 0.375rem;
-        }
-
-        .select2-dropdown {
-            border: 1px solid #d1d5db;
-            border-radius: 0.375rem;
-        }
-
-        .select2-results__option {
-            padding: 8px 12px;
-        }
-
-        .select2-selection__choice {
-            background-color: #3b82f6 !important;
-            border-color: #2563eb !important;
-            color: white !important;
-        }
-    </style>
-
-    <!-- jQuery -->
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-
-    <!-- Select2 JS -->
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
-
     <script>
-        $(document).ready(function() {
-            const selectedEmployees = new Map();
+        let selectedEmployees = [];
 
-            // تفعيل Select2 مع AJAX
-            $('.select2-employees').select2({
-                placeholder: 'ابحث عن الموظفين (الاسم أو رقم الوظيفة)...',
-                allowClear: true,
-                dir: 'rtl',
-                ajax: {
-                    url: '{{ route('hr.employees.search') }}',
-                    dataType: 'json',
-                    delay: 250,
-                    data: function(params) {
-                        return {
-                            q: params.term,
-                            page: params.page || 1
-                        };
-                    },
-                    processResults: function(data) {
-                        return {
-                            results: data
-                        };
-                    },
-                    cache: true
-                },
-                minimumInputLength: 2,
-                language: {
-                    inputTooShort: function() {
-                        return 'أدخل حرفين على الأقل للبحث';
-                    },
-                    searching: function() {
-                        return 'جاري البحث...';
-                    },
-                    noResults: function() {
-                        return 'لم يتم العثور على نتائج';
-                    }
-                }
-            });
+        document.addEventListener('DOMContentLoaded', function() {
+            const searchInput = document.getElementById('employee_search');
+            const searchBtn = document.getElementById('search_btn');
+            const searchResults = document.getElementById('search_results');
 
-            // عند اختيار/إلغاء موظفين
-            $('.select2-employees').on('change', function() {
-                const selectedIds = $(this).val() || [];
-                updateSelectedCount(selectedIds.length);
-
-                // تحديث قائمة الموظفين المحددين
-                updateSelectedEmployeesList(selectedIds);
-
-                // تفعيل/تعطيل زر الحفظ
-                document.getElementById('submit-btn').disabled = selectedIds.length === 0;
-            });
-
-            function updateSelectedCount(count) {
-                document.getElementById('selected-count').textContent = count;
-            }
-
-            function updateSelectedEmployeesList(selectedIds) {
-                const container = document.getElementById('employees-container');
-                const listDiv = document.getElementById('selected-employees-list');
-
-                if (selectedIds.length === 0) {
-                    listDiv.classList.add('hidden');
-                    container.innerHTML = '';
+            // البحث عن موظفين
+            searchBtn.addEventListener('click', function() {
+                const query = searchInput.value.trim();
+                if (query.length < 2) {
+                    alert('الرجاء إدخال حرفين على الأقل');
                     return;
                 }
 
-                listDiv.classList.remove('hidden');
+                fetch(`{{ route('hr.employees.search') }}?q=${encodeURIComponent(query)}`)
+                    .then(response => response.json())
+                    .then(data => {
+                        displaySearchResults(data);
+                    })
+                    .catch(error => {
+                        console.error('Error:', error);
+                        alert('حدث خطأ في البحث');
+                    });
+            });
 
-                // جلب بيانات الموظفين المحددين
-                selectedIds.forEach(id => {
-                    if (!selectedEmployees.has(id)) {
-                        fetch(`{{ url('hr/employees') }}/${id}`)
-                            .then(response => response.json())
-                            .then(data => {
-                                selectedEmployees.set(id, data);
-                                renderSelectedEmployees(selectedIds);
-                            });
-                    }
-                });
-
-                renderSelectedEmployees(selectedIds);
-            }
-
-            function renderSelectedEmployees(selectedIds) {
-                const container = document.getElementById('employees-container');
-                container.innerHTML = '';
-
-                selectedIds.forEach(id => {
-                    const emp = selectedEmployees.get(id);
-                    if (emp) {
-                        const div = document.createElement('div');
-                        div.className =
-                            'flex items-center justify-between p-2 bg-gray-50 rounded border border-gray-200';
-                        div.innerHTML = `
-                            <div class="flex-1">
-                                <p class="font-medium text-sm">${emp.full_name}</p>
-                                <p class="text-xs text-gray-500">
-                                    ${emp.job_number} • ${emp.job_title || '-'} • ${emp.job_grade || '-'}
-                                </p>
-                            </div>
-                        `;
-                        container.appendChild(div);
-                    }
-                });
-            }
+            // Enter key للبحث
+            searchInput.addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    searchBtn.click();
+                }
+            });
         });
+
+        function displaySearchResults(employees) {
+            const resultsDiv = document.getElementById('search_results');
+
+            if (employees.length === 0) {
+                resultsDiv.innerHTML = '<p class="p-4 text-gray-500">لا توجد نتائج</p>';
+                resultsDiv.classList.remove('hidden');
+                return;
+            }
+
+            let html = '<div class="divide-y divide-gray-200">';
+            employees.forEach(emp => {
+                const isSelected = selectedEmployees.some(e => e.id === emp.id);
+                html += `
+                    <div class="p-3 hover:bg-gray-50 cursor-pointer flex justify-between items-center"
+                         onclick="addEmployee(${emp.id}, '${emp.full_name}', '${emp.job_number}', '${emp.job_title || ''}')">
+                        <div>
+                            <div class="font-medium">${emp.full_name}</div>
+                            <div class="text-sm text-gray-500">${emp.job_number} - ${emp.job_title || 'غير محدد'}</div>
+                        </div>
+                        ${isSelected ? '<span class="text-green-600 text-sm">✓ محدد</span>' : ''}
+                    </div>
+                `;
+            });
+            html += '</div>';
+
+            resultsDiv.innerHTML = html;
+            resultsDiv.classList.remove('hidden');
+        }
+
+        function addEmployee(id, name, jobNumber, jobTitle) {
+            if (selectedEmployees.some(e => e.id === id)) {
+                alert('هذا الموظف محدد مسبقاً');
+                return;
+            }
+
+            selectedEmployees.push({
+                id,
+                name,
+                jobNumber,
+                jobTitle
+            });
+            updateSelectedEmployees();
+        }
+
+        function removeEmployee(id) {
+            selectedEmployees = selectedEmployees.filter(e => e.id !== id);
+            updateSelectedEmployees();
+        }
+
+        function updateSelectedEmployees() {
+            const container = document.getElementById('selected_employees');
+
+            if (selectedEmployees.length === 0) {
+                container.innerHTML = '<p class="text-sm text-gray-500">لم يتم اختيار أي موظف بعد</p>';
+                return;
+            }
+
+            let html = '<div class="space-y-2">';
+            selectedEmployees.forEach(emp => {
+                html += `
+                    <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                        <div>
+                            <div class="font-medium">${emp.name}</div>
+                            <div class="text-sm text-gray-500">${emp.jobNumber} - ${emp.jobTitle}</div>
+                        </div>
+                        <button type="button" onclick="removeEmployee(${emp.id})"
+                                class="text-red-600 hover:text-red-900">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                            </svg>
+                        </button>
+                        <input type="hidden" name="employee_ids[]" value="${emp.id}">
+                    </div>
+                `;
+            });
+            html += '</div>';
+
+            container.innerHTML = html;
+        }
     </script>
 </x-app-layout>

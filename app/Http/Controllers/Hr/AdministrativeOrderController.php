@@ -10,6 +10,7 @@ use App\Services\EmployeeCalculation\PromotionCalculationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Log;
 
 class AdministrativeOrderController extends Controller
 {
@@ -186,10 +187,10 @@ class AdministrativeOrderController extends Controller
     public function issue(Request $request, $id)
     {
         $validator = Validator::make($request->all(), [
-            'order_number' => 'required|string|max:100|unique:administrative_orders,order_number',
-            'order_date' => 'required|date',
+            'administrative_order_number' => 'required|string|max:100|unique:administrative_orders,administrative_order_number',
+            'administrative_order_date' => 'required|date',
         ], [
-            'order_number.unique' => 'رقم الأمر موجود مسبقاً',
+            'administrative_order_number.unique' => 'رقم الأمر موجود مسبقاً',
         ]);
 
         if ($validator->fails()) {
@@ -200,8 +201,8 @@ class AdministrativeOrderController extends Controller
 
         $result = $this->service->issueOrder(
             $id,
-            $request->order_number,
-            Carbon::parse($request->order_date)
+            $request->administrative_order_number,
+            Carbon::parse($request->administrative_order_date)
         );
 
         if ($result['success']) {
@@ -213,6 +214,7 @@ class AdministrativeOrderController extends Controller
             ->with('error', $result['message'])
             ->withInput();
     }
+
 
     /**
      * ✅ صفحة تنفيذ الأمر
@@ -281,18 +283,37 @@ class AdministrativeOrderController extends Controller
             ->with('error', $result['message']);
     }
 
-    /**
-     * ✅ API: الحصول على الموظفين المستحقين للعلاوة (للعرض فقط - بدون حفظ)
-     */
+
     public function getEligibleForAllowance(Request $request)
     {
         try {
             $employeeIds = $request->input('employee_ids');
+
+            // 📌 Log أولي — IDs المستلمة
+            Log::info('Allowance Check: Received employee IDs', [
+                'employee_ids' => $employeeIds,
+            ]);
+
             $eligibleEmployees = $this->service->getEligibleEmployeesForAllowance($employeeIds);
+
+            // 📌 Log — عدد الموظفين المستحقين
+            Log::info('Allowance Check: Eligible employees count', [
+                'count' => $eligibleEmployees->count(),
+            ]);
 
             $employees = $eligibleEmployees->map(function ($employee) {
                 $calculationDetails = app(AllowanceCalculationService::class)
                     ->getAllowanceCalculationDetails($employee);
+
+                // 📌 Log — تفاصيل الموظف قبل الإرجاع
+                Log::info('Allowance Check: Processed employee', [
+                    'employee_id'     => $employee->id,
+                    'full_name'       => $employee->full_name,
+                    'job_number'      => $employee->job_number,
+                    'next_allowance'  => $calculationDetails['next_allowance_date'] ?? null,
+                    'old_salary'      => $employee->nominal_salary,
+                    'new_salary'      => $calculationDetails['new_salary'] ?? 0,
+                ]);
 
                 return [
                     'id' => $employee->id,
@@ -306,12 +327,23 @@ class AdministrativeOrderController extends Controller
                 ];
             });
 
+            Log::info('Allowance Check: Final response sent', [
+                'employees_count' => $employees->count()
+            ]);
+
             return response()->json([
                 'success' => true,
                 'employees' => $employees,
                 'employees_count' => $employees->count(),
             ]);
         } catch (\Exception $e) {
+
+            // ❌ Log — الخطأ بالتفصيل
+            Log::error('Allowance Check: Exception occurred', [
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
             return response()->json([
                 'success' => false,
                 'message' => $e->getMessage(),
@@ -319,6 +351,7 @@ class AdministrativeOrderController extends Controller
             ]);
         }
     }
+
 
     /**
      * ✅ API: الحصول على الموظفين المستحقين للترفيع (للعرض فقط - بدون حفظ)

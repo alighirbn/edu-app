@@ -7,8 +7,8 @@
         <title>{{ $order->title }}</title>
         <style>
             @page {
-                size: A4;
-                margin: 2cm;
+                size: A4 landscape;
+                margin: 1.5cm;
             }
 
             body {
@@ -17,93 +17,121 @@
                 text-align: right;
                 line-height: 1.6;
                 color: #333;
+                font-size: 13px;
             }
 
             .header {
                 text-align: center;
-                margin-bottom: 30px;
-                border-bottom: 3px solid #000;
-                padding-bottom: 20px;
+                margin-bottom: 25px;
+                border-bottom: 2px solid #000;
+                padding-bottom: 10px;
             }
 
             .header h1 {
                 margin: 0;
-                font-size: 20px;
+                font-size: 18px;
                 font-weight: bold;
             }
 
             .header h2 {
-                margin: 10px 0;
-                font-size: 18px;
+                margin: 8px 0;
+                font-size: 16px;
+            }
+
+            .header h3 {
+                margin: 4px 0;
+                font-size: 14px;
+                font-weight: normal;
+            }
+
+            .order-title {
+                text-align: center;
+                margin: 10px 0 5px 0;
+                font-size: 15px;
+                font-weight: bold;
+                text-decoration: underline;
             }
 
             .order-info {
-                margin: 20px 0;
+                margin: 15px 0 10px 0;
                 background: #f5f5f5;
-                padding: 15px;
+                padding: 12px 15px;
                 border-radius: 5px;
+                border: 1px solid #ddd;
             }
 
             .order-info-row {
                 display: flex;
                 justify-content: space-between;
-                margin: 5px 0;
+                margin: 3px 0;
             }
 
             .order-info-row strong {
-                width: 150px;
+                min-width: 150px;
+                display: inline-block;
             }
 
             table {
                 width: 100%;
                 border-collapse: collapse;
-                margin: 20px 0;
+                margin: 15px 0;
+                page-break-inside: auto;
             }
 
             table th,
             table td {
                 border: 1px solid #000;
-                padding: 8px;
+                padding: 5px 4px;
                 text-align: center;
+                vertical-align: middle;
             }
 
             table th {
-                background-color: #333;
-                color: white;
+                background-color: #e0e0e0;
                 font-weight: bold;
+                font-size: 12px;
             }
 
-            table tr:nth-child(even) {
+            table td {
+                font-size: 12px;
+            }
+
+            table tr:nth-child(even) td {
                 background-color: #f9f9f9;
             }
 
+            table tfoot th {
+                background-color: #f0f0f0;
+            }
+
             .footer {
-                margin-top: 50px;
-                border-top: 2px solid #000;
-                padding-top: 20px;
+                margin-top: 35px;
+                border-top: 1px solid #000;
+                padding-top: 15px;
             }
 
             .signature-section {
                 display: flex;
                 justify-content: space-between;
-                margin-top: 30px;
+                margin-top: 25px;
             }
 
             .signature-box {
                 width: 45%;
                 text-align: center;
+                font-size: 13px;
             }
 
             .signature-line {
                 border-top: 1px solid #000;
-                margin-top: 60px;
-                padding-top: 10px;
+                margin-top: 50px;
+                padding-top: 8px;
             }
 
             .print-date {
                 text-align: center;
-                margin-top: 20px;
-                font-size: 12px;
+                margin-top: 15px;
+                font-size: 11px;
                 color: #666;
             }
 
@@ -124,12 +152,13 @@
                 left: 20px;
                 background: #4CAF50;
                 color: white;
-                padding: 10px 20px;
+                padding: 8px 18px;
                 border-radius: 5px;
                 cursor: pointer;
                 border: none;
-                font-size: 16px;
+                font-size: 14px;
                 box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
+                z-index: 999;
             }
 
             .no-print:hover {
@@ -144,8 +173,16 @@
         <div class="header">
             <h1>الجمهورية العراقية</h1>
             <h1>وزارة التربية</h1>
-            <h2>{{ $order->order_type === 'allowance' ? 'قائمة بأسماء المستحقين للعلاوة' : 'قائمة بأسماء المستحقين للترفيع' }}
-            </h2>
+            {{-- تقدر تضيف هنا اسم المديرية / القسم إذا حاب --}}
+            {{-- <h3>المديرية العامة لتربية ....</h3> --}}
+        </div>
+
+        <div class="order-title">
+            {{ $order->title }}
+        </div>
+
+        <div style="text-align: center; font-size: 14px; margin-bottom: 10px;">
+            {{ $order->order_type === 'allowance' ? 'قائمة بأسماء المستحقين للعلاوة' : 'قائمة بأسماء المستحقين للترفيع' }}
         </div>
 
         <div class="order-info">
@@ -203,11 +240,13 @@
                         <td>{{ $detail->employee->facility->name ?? '-' }}</td>
                         <td>{{ $detail->employee->jobGrade->name ?? $detail->from_job_grade }}</td>
                         <td>{{ $detail->from_career_stage }}</td>
+
                         @if ($order->order_type === 'allowance')
                             <td>{{ $detail->to_career_stage }}</td>
                         @else
                             <td>{{ $detail->to_job_grade }}</td>
                         @endif
+
                         <td>{{ number_format($detail->old_salary, 0) }}</td>
                         <td>{{ number_format($detail->new_salary, 0) }}</td>
                         <td>{{ number_format($detail->salary_difference, 0) }}</td>

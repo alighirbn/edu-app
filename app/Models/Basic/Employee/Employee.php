@@ -15,6 +15,26 @@ class Employee extends Model
     use HasFactory;
 
     protected $table = 'employees';
+
+    public function facility()
+    {
+        return $this->belongsTo(Facility::class, 'facility_id');
+    }
+
+    public function jobGrade()
+    {
+        return $this->belongsTo(Job_Grade::class, 'job_grade_id');
+    }
+
+    public function careerStage()
+    {
+        return $this->belongsTo(Career_Stage::class, 'career_stage_id');
+    }
+    public function jobTitle()
+    {
+        return $this->belongsTo(Job_Title::class, 'job_title_id');
+    }
+
     public function get_work_address()
     {
         return $this->hasone(Facility::class, 'id', 'facility_id');

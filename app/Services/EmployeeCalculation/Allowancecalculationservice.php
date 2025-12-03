@@ -10,8 +10,20 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
+use App\Services\EmployeeCalculation\LeaveService; // ✅ إضافة
+
 class AllowanceCalculationService
 {
+    /**
+     * ✅ خدمة الإجازات
+     */
+    protected LeaveService $leaveService;
+
+    public function __construct()
+    {
+        $this->leaveService = new LeaveService();
+    }
+
     /**
      * حساب تاريخ استحقاق العلاوة القادمة
      * باستخدام النظام الصحيح
@@ -38,8 +50,6 @@ class AllowanceCalculationService
         $allowancesInGrade = $this->countAllowancesInCurrentGrade($employee);
 
         // التحقق من عدد العلاوات المتبقية
-        // إذا كان هناك سجل تاريخي، نستخدمه
-        // إذا لم يكن هناك سجل، نحسب بناءً على المرحلة الحالية
         if ($allowancesInGrade > 0) {
             // يوجد سجل تاريخي - التحقق من الحد الأقصى
             if ($allowancesInGrade >= $gradeRule->max_allowances) {
@@ -53,7 +63,6 @@ class AllowanceCalculationService
             }
 
             // إذا كانت المرحلة الحالية تساوي أو تزيد عن الحد الأقصى للعلاوات
-            // (مثلاً: الدرجة لها 10 علاوات، والموظف في المرحلة 11)
             if ($employee->career_stage_id > $gradeRule->max_allowances) {
                 return null;
             }
@@ -85,8 +94,18 @@ class AllowanceCalculationService
         // ✅ المعادلة الصحيحة
         $totalMonths = $baseMonths - $advancementMonths + $delayMonths;
 
-        // ✅ حساب تاريخ الاستحقاق
-        return $startDate->copy()->addMonths($totalMonths);
+        // ✅ حساب تاريخ الاستحقاق (قبل احتساب الإجازات)
+        $nextAllowanceDate = $startDate->copy()->addMonths($totalMonths);
+
+        // ✅ تعديل تاريخ الاستحقاق بسبب الإجازات المؤثرة على العلاوة
+        // مثال: سنة إجازة بدون راتب → يتأخر التاريخ سنة تقريباً
+        $nextAllowanceDate = $this->leaveService->adjustDateForLeaves(
+            $nextAllowanceDate,
+            $employee,
+            'allowance'
+        );
+
+        return $nextAllowanceDate;
     }
 
     /**
@@ -113,7 +132,6 @@ class AllowanceCalculationService
         }
 
         // الحالة 2: لا يوجد سجل تاريخي - استخدام تاريخ المرحلة
-        // هذا يعني أن الموظف دخل هذه المرحلة في هذا التاريخ
         if ($employee->career_stage_date) {
             return Carbon::parse($employee->career_stage_date);
         }
@@ -141,8 +159,9 @@ class AllowanceCalculationService
      * ✅ التحقق من أهلية الموظف للعلاوة - الطريقة الصحيحة
      * 
      * المنطق الصحيح:
-     * 1. احسب تاريخ الاستحقاق (مع احتساب القدم والتأخير)
+     * 1. احسب تاريخ الاستحقاق (مع احتساب القدم والتأخير + الإجازات)
      * 2. إذا تاريخ الاستحقاق <= اليوم → مستحق
+     * 3. أثناء وجود إجازة مؤثرة فعّالة → غير مستحق حتى لو التاريخ وصل
      */
     public function isEligibleForAllowance(Employee $employee): bool
     {
@@ -159,7 +178,13 @@ class AllowanceCalculationService
             return false;
         }
 
-        // ✅ حساب تاريخ الاستحقاق
+        // ✅ منع العلاوة أثناء وجود إجازة فعّالة تؤثر على العلاوة
+        if ($this->leaveService->hasActiveAffectingLeave($employee, 'allowance')) {
+            // Log::info('الموظف لديه إجازة مؤثرة فعّالة، غير مستحق للعلاوة', ['id' => $employee->id]);
+            return false;
+        }
+
+        // ✅ حساب تاريخ الاستحقاق (مع احتساب الإجازات)
         $nextAllowanceDate = $this->calculateNextAllowanceDate($employee);
 
         if (!$nextAllowanceDate) {
@@ -184,43 +209,48 @@ class AllowanceCalculationService
                 throw new \Exception('الموظف غير مستحق للعلاوة حالياً');
             }
 
-            // الحصول على البيانات القديمة
+            // المرحلة القديمة
             $oldCareerStage = $employee->career_stage_id;
-            $oldSalary = $employee->nominal_salary;
+
+            // الراتب القديم من سلم الرواتب
+            $oldSalary = Salary_Scale::where('job_grade_id', $employee->job_grade_id)
+                ->where('career_stage_id', $oldCareerStage)
+                ->value('salary') ?? 0;
 
             // المرحلة الجديدة
             $newCareerStage = $oldCareerStage + 1;
 
-            // التحقق من عدم تجاوز الحد الأقصى للمراحل
             if ($newCareerStage > 11) {
                 throw new \Exception('الموظف وصل للمرحلة الأخيرة في الدرجة');
             }
 
             // الراتب الجديد من سلم الرواتب
-            $newSalary = $this->getSalaryFromScale($employee->job_grade_id, $newCareerStage);
+            $newSalary = Salary_Scale::where('job_grade_id', $employee->job_grade_id)
+                ->where('career_stage_id', $newCareerStage)
+                ->value('salary') ?? 0;
 
-            if (!$newSalary) {
-                throw new \Exception('لم يتم العثور على راتب في سلم الرواتب');
+            if ($newSalary == 0) {
+                throw new \Exception('لم يتم العثور على راتب في سلم الرواتب.');
             }
 
             // تحديث بيانات الموظف
             $employee->update([
                 'career_stage_id' => $newCareerStage,
-                'nominal_salary' => $newSalary,
+                'nominal_salary'  => $newSalary,
                 'career_stage_date' => now(),
             ]);
 
-            // تسجيل في سجل العلاوات
+            // تسجيل التاريخ في السجل
             AllowanceHistory::create([
-                'employee_id' => $employee->id,
-                'from_career_stage' => $oldCareerStage,
-                'to_career_stage' => $newCareerStage,
-                'job_grade_id' => $employee->job_grade_id,
-                'old_salary' => $oldSalary,
-                'new_salary' => $newSalary,
-                'allowance_date' => now(),
-                'effective_date' => now(),
-                'notes' => 'علاوة سنوية',
+                'employee_id'        => $employee->id,
+                'from_career_stage'  => $oldCareerStage,
+                'to_career_stage'    => $newCareerStage,
+                'job_grade_id'       => $employee->job_grade_id,
+                'old_salary'         => $oldSalary,
+                'new_salary'         => $newSalary,
+                'allowance_date'     => now(),
+                'effective_date'     => now(),
+                'notes'              => 'علاوة سنوية',
             ]);
 
             // إعادة حساب تاريخ العلاوة القادمة
@@ -230,12 +260,12 @@ class AllowanceCalculationService
             DB::commit();
 
             return [
-                'success' => true,
-                'message' => 'تم منح العلاوة بنجاح',
-                'old_stage' => $oldCareerStage,
-                'new_stage' => $newCareerStage,
-                'old_salary' => $oldSalary,
-                'new_salary' => $newSalary,
+                'success'      => true,
+                'message'      => 'تم منح العلاوة بنجاح',
+                'old_stage'    => $oldCareerStage,
+                'new_stage'    => $newCareerStage,
+                'old_salary'   => $oldSalary,
+                'new_salary'   => $newSalary,
             ];
         } catch (\Exception $e) {
             DB::rollBack();
@@ -247,6 +277,7 @@ class AllowanceCalculationService
             ];
         }
     }
+
 
     /**
      * ✅ الحصول على الراتب من سلم الرواتب
@@ -299,9 +330,24 @@ class AllowanceCalculationService
         $baseMonths = 12;
         $totalMonths = $baseMonths - $advancementMonths + $delayMonths;
 
-        $nextAllowanceDate = $startDate->copy()->addMonths($totalMonths);
+        // التاريخ النظري بدون احتساب الإجازات
+        $rawNextAllowanceDate = $startDate->copy()->addMonths($totalMonths);
+
+        // ✅ تطبيق تأثير الإجازات المؤثرة على العلاوة
+        $adjustedNextAllowanceDate = $this->leaveService->adjustDateForLeaves(
+            $rawNextAllowanceDate,
+            $employee,
+            'allowance'
+        );
+
+        // كم شهر تقريباً أضافته الإجازات؟
+        $leaveExcludedMonths = max(
+            0,
+            $rawNextAllowanceDate->diffInMonths($adjustedNextAllowanceDate, false)
+        );
+
         $monthsPassed = $startDate->diffInMonths(now());
-        $monthsRemaining = max(0, $nextAllowanceDate->diffInMonths(now(), false));
+        $monthsRemaining = max(0, $adjustedNextAllowanceDate->diffInMonths(now(), false));
 
         return [
             'start_date' => $startDate->format('Y-m-d'),
@@ -310,11 +356,13 @@ class AllowanceCalculationService
             'advancement_months' => $advancementMonths,
             'delay_months' => $delayMonths,
             'total_required_months' => $totalMonths,
+            'raw_next_allowance_date' => $rawNextAllowanceDate->format('Y-m-d'), // قبل الإجازات
+            'leave_excluded_months' => $leaveExcludedMonths,                     // من الإجازات
             'months_passed' => $monthsPassed,
             'months_remaining' => $monthsRemaining,
-            'next_allowance_date' => $nextAllowanceDate->format('Y-m-d'),
-            'is_eligible' => $nextAllowanceDate->lte(now()),
-            'calculation_formula' => "12 - {$advancementMonths} + {$delayMonths} = {$totalMonths} شهر",
+            'next_allowance_date' => $adjustedNextAllowanceDate->format('Y-m-d'), // بعد الإجازات
+            'is_eligible' => $adjustedNextAllowanceDate->lte(now()),
+            'calculation_formula' => "12 - {$advancementMonths} + {$delayMonths} = {$totalMonths} شهر (قبل احتساب الإجازات)",
             'has_historical_data' => $allowancesInGrade > 0,
         ];
     }

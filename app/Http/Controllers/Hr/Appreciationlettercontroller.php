@@ -53,13 +53,14 @@ class AppreciationLetterController extends Controller
     public function storeIndividual(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'title' => 'required|string|max:255',
-            'letter_number' => 'required|string|max:100',
-            'letter_date' => 'required|date',
-            'year' => 'required|integer',
-            'employee_ids' => 'required|array|min:1',
-            'employee_ids.*' => 'exists:employees,id',
-            'notes' => 'nullable|string',
+            'title'           => 'required|string|max:255',
+            'letter_number'   => 'required|string|max:100',
+            'letter_date'     => 'required|date',
+            'year'            => 'required|integer',
+            'letter_category' => 'required|in:regular,prime_minister', // ✅ مهم
+            'employee_ids'    => 'required|array|min:1',
+            'employee_ids.*'  => 'exists:employees,id',
+            'notes'           => 'nullable|string',
         ]);
 
         if ($validator->fails()) {
@@ -69,7 +70,7 @@ class AppreciationLetterController extends Controller
         }
 
         $letter = $this->service->createIndividualLetter(
-            $request->only(['title', 'letter_number', 'letter_date', 'year', 'notes']),
+            $request->only(['title', 'letter_number', 'letter_date', 'year', 'letter_category', 'notes']),
             $request->employee_ids
         );
 
@@ -88,12 +89,12 @@ class AppreciationLetterController extends Controller
      */
     public function createCollective()
     {
-        $job_titles = \App\Models\Basic\Employee\Job_Title::all();
-        $facilities = \App\Models\Basic\Facility\Facility::all();
+        $job_titles       = \App\Models\Basic\Employee\Job_Title::all();
+        $facilities       = \App\Models\Basic\Facility\Facility::all();
         $employment_types = \App\Models\Basic\Employee\Employment_Type::all();
-        $job_grades = \App\Models\Basic\Employee\Job_Grade::all();
-        $genders = \App\Models\Basic\Employee\Gender::all();
-        $contract_types = \App\Models\Basic\Employee\Contract_Type::all();
+        $job_grades       = \App\Models\Basic\Employee\Job_Grade::all();
+        $genders          = \App\Models\Basic\Employee\Gender::all();
+        $contract_types   = \App\Models\Basic\Employee\Contract_Type::all();
 
         return view('hr.appreciation_letters.create_collective', compact(
             'job_titles',
@@ -111,14 +112,15 @@ class AppreciationLetterController extends Controller
     public function storeCollective(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'title' => 'required|string|max:255',
-            'letter_number' => 'required|string|max:100',
-            'letter_date' => 'required|date',
-            'year' => 'required|integer',
-            'criteria' => 'required|array|min:1',
+            'title'           => 'required|string|max:255',
+            'letter_number'   => 'required|string|max:100',
+            'letter_date'     => 'required|date',
+            'year'            => 'required|integer',
+            'letter_category' => 'required|in:regular,prime_minister', // ✅ مهم
+            'criteria'        => 'required|array|min:1',
             'criteria.*.type' => 'required|in:all,job_title,facility,employment_type,job_grade,gender,contract_type',
             'criteria.*.value' => 'nullable',
-            'notes' => 'nullable|string',
+            'notes'           => 'nullable|string',
         ]);
 
         if ($validator->fails()) {
@@ -128,21 +130,13 @@ class AppreciationLetterController extends Controller
         }
 
         $letter = $this->service->createCollectiveLetter(
-            $request->only(['title', 'letter_number', 'letter_date', 'year', 'notes']),
+            $request->only(['title', 'letter_number', 'letter_date', 'year', 'letter_category', 'notes']),
             $request->criteria
         );
 
         // ✅ إعادة حساب تواريخ الاستحقاق لجميع الموظفين المتأثرين
-        // نظراً لأن كتاب الشكر جماعي، نحتاج لإعادة حساب جميع الموظفين
-        // أو يمكن تحديد الموظفين المتأثرين بناءً على المعايير
         $recalculationService = new \App\Services\EmployeeCalculation\EmployeeRecalculationService();
-
-        // الخيار 1: إعادة حساب جميع الموظفين (للأمان)
-        // يمكن تشغيله في الخلفية إذا كان العدد كبير
         $recalculationService->recalculateAllEmployees();
-
-        // الخيار 2 (أكثر كفاءة): إعادة حساب الموظفين المتأثرين فقط
-        // يمكن تفعيله لاحقاً بتحديد الموظفين بناءً على المعايير
 
         return redirect()->route('hr.appreciation-letters.index')
             ->with('success', 'تم إضافة كتاب الشكر الجماعي بنجاح وإعادة حساب تواريخ الاستحقاق');
@@ -172,7 +166,6 @@ class AppreciationLetterController extends Controller
             $affectedEmployeeIds = $letter->employees->pluck('id')->toArray();
         } else {
             // كتاب جماعي - يجب إعادة حساب جميع الموظفين للأمان
-            // لأننا لا نعرف بالضبط من كان متأثراً
             $affectedEmployeeIds = 'all';
         }
 
@@ -200,10 +193,19 @@ class AppreciationLetterController extends Controller
     {
         $employee = Employee::findOrFail($employeeId);
 
-        $year = $request->get('year', now()->year);
-        $letters = $this->service->getEmployeeAppreciationLetters($employee, $year);
+        $year    = $request->get('year', now()->year);
+        $purpose = $request->get('purpose', 'allowance'); // علاوة افتراضياً
 
-        $effectiveMonths = min(count($letters), 3);
+        // كتب الشكر مع معلومات الاستخدام
+        $letters = $this->service->getEmployeeAppreciationLetters($employee, $year, $purpose);
+
+        // ✅ حساب القدم حسب القواعد (PM = 6 أشهر، حد أعلى... إلخ)
+        $effectiveMonths = $this->service->calculateAdvancementMonthsForYear(
+            $employee,
+            $year,
+            $purpose,
+            true // مع مراعاة الكتب المستخدمة مسبقاً لهذا الغرض
+        );
 
         return view('hr.appreciation_letters.employee_letters', compact(
             'employee',

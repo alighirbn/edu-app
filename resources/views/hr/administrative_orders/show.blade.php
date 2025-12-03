@@ -1,124 +1,225 @@
 <x-app-layout>
     <x-slot name="header">
         <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-            {{ __('الاوامر الادارية') }}
+            الأوامر الإدارية
         </h2>
     </x-slot>
-    <div class="container-fluid">
-        <div class="row mb-4">
-            <div class="col-12">
-                <div class="d-flex justify-content-between align-items-center">
-                    <h2>{{ $order->title }}</h2>
-                    <a href="{{ route('hr.administrative-orders.index') }}" class="btn btn-secondary">
-                        <i class="fas fa-arrow-right"></i> العودة للقائمة
-                    </a>
+
+    <div class="py-12" dir="rtl">
+        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
+
+            {{-- العنوان + زر العودة --}}
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-2xl font-bold text-gray-800">
+                    {{ $order->title }}
+                </h2>
+
+                <a href="{{ route('hr.administrative-orders.index') }}"
+                    class="inline-flex items-center px-4 py-2 bg-gray-600 border border-transparent rounded-md font-semibold text-xs text-white tracking-widest hover:bg-gray-700 active:bg-gray-800 focus:outline-none focus:ring ring-gray-300 transition">
+                    <i class="fas fa-arrow-right ml-2"></i>
+                    العودة للقائمة
+                </a>
+            </div>
+
+            {{-- بانر علوي بنفس ستايل الاستحقاق --}}
+            <div
+                class="bg-gradient-to-r from-blue-50 to-green-50 border-l-4 border-blue-500 p-6 mb-6 rounded-lg shadow">
+                <h3 class="text-lg font-semibold mb-2 flex items-center">
+                    <svg class="w-6 h-6 ml-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    معلومات عامة عن الأمر الإداري
+                </h3>
+                <div class="flex flex-wrap items-center gap-3 text-sm text-gray-700">
+                    {{-- النوع --}}
+                    <div class="flex items-center">
+                        <span class="text-gray-600 ml-1">النوع:</span>
+                        @if ($order->order_type === 'allowance')
+                            <span
+                                class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                                علاوات
+                            </span>
+                        @else
+                            <span
+                                class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
+                                ترفيعات
+                            </span>
+                        @endif
+                    </div>
+
+                    {{-- الحالة --}}
+                    <div class="flex items-center">
+                        <span class="text-gray-600 ml-1">الحالة:</span>
+                        @if ($order->isDraft())
+                            <span
+                                class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-gray-200 text-gray-800">
+                                مسودة
+                            </span>
+                        @elseif($order->isPending())
+                            <span
+                                class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-800">
+                                معلق (في الصادرة)
+                            </span>
+                        @elseif($order->isIssued())
+                            <span
+                                class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                                صادر
+                            </span>
+                        @else
+                            <span
+                                class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
+                                منفذ
+                            </span>
+                        @endif
+                    </div>
+
+                    <div class="flex items-center">
+                        <span class="text-gray-600 ml-1">عدد الموظفين:</span>
+                        <span class="font-bold text-gray-800">{{ $order->employee_count }}</span>
+                    </div>
                 </div>
             </div>
-        </div>
 
-        {{-- معلومات الأمر --}}
-        <div class="row mb-4">
-            <div class="col-md-6">
-                <div class="card">
-                    <div class="card-header bg-primary text-white">
-                        <h5 class="mb-0">معلومات الأمر</h5>
-                    </div>
-                    <div class="card-body">
-                        <table class="table table-borderless">
-                            <tr>
-                                <th width="40%">النوع:</th>
-                                <td>
-                                    <span
-                                        class="badge badge-{{ $order->order_type === 'allowance' ? 'info' : 'success' }}">
-                                        {{ $order->order_type === 'allowance' ? 'علاوات' : 'ترفيعات' }}
-                                    </span>
-                                </td>
-                            </tr>
-                            <tr>
-                                <th>الحالة:</th>
-                                <td>
-                                    @if ($order->isDraft())
-                                        <span class="badge badge-secondary">مسودة</span>
-                                    @elseif($order->isPending())
-                                        <span class="badge badge-warning">معلق (في الصادرة)</span>
-                                    @elseif($order->isIssued())
-                                        <span class="badge badge-info">صادر</span>
+            {{-- الصف الأول: معلومات الأمر + الإجراءات المتاحة --}}
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                {{-- معلومات الأمر --}}
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <h3 class="text-lg font-semibold mb-4 border-b pb-2">
+                            📋 معلومات الأمر
+                        </h3>
+
+                        <div class="space-y-3 text-sm">
+                            {{-- النوع --}}
+                            <div class="flex justify-between">
+                                <span class="text-gray-600">النوع:</span>
+                                <div>
+                                    @if ($order->order_type === 'allowance')
+                                        <span
+                                            class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                                            علاوات
+                                        </span>
                                     @else
-                                        <span class="badge badge-success">منفذ</span>
+                                        <span
+                                            class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
+                                            ترفيعات
+                                        </span>
                                     @endif
-                                </td>
-                            </tr>
-                            <tr>
-                                <th>تاريخ الإنشاء:</th>
-                                <td>{{ $order->created_date->format('Y-m-d') }}</td>
-                            </tr>
-                            @if ($order->order_number)
-                                <tr>
-                                    <th>رقم الأمر:</th>
-                                    <td><strong>{{ $order->order_number }}</strong></td>
-                                </tr>
+                                </div>
+                            </div>
+
+                            {{-- الحالة --}}
+                            <div class="flex justify-between">
+                                <span class="text-gray-600">الحالة:</span>
+                                <div>
+                                    @if ($order->isDraft())
+                                        <span
+                                            class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-gray-200 text-gray-800">
+                                            مسودة
+                                        </span>
+                                    @elseif($order->isPending())
+                                        <span
+                                            class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-800">
+                                            معلق (في الصادرة)
+                                        </span>
+                                    @elseif($order->isIssued())
+                                        <span
+                                            class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                                            صادر
+                                        </span>
+                                    @else
+                                        <span
+                                            class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
+                                            منفذ
+                                        </span>
+                                    @endif
+                                </div>
+                            </div>
+
+                            {{-- تواريخ --}}
+                            <div class="flex justify-between">
+                                <span class="text-gray-600">تاريخ الإنشاء:</span>
+                                <span class="font-medium">{{ $order->created_date->format('Y-m-d') }}</span>
+                            </div>
+
+                            @if ($order->administrative_order_number)
+                                <div class="flex justify-between">
+                                    <span class="text-gray-600">رقم الأمر:</span>
+                                    <span
+                                        class="font-bold text-gray-800">{{ $order->administrative_order_number }}</span>
+                                </div>
                             @endif
+
                             @if ($order->order_date)
-                                <tr>
-                                    <th>تاريخ الأمر:</th>
-                                    <td>{{ $order->order_date->format('Y-m-d') }}</td>
-                                </tr>
+                                <div class="flex justify-between">
+                                    <span class="text-gray-600">تاريخ الأمر:</span>
+                                    <span class="font-medium">{{ $order->order_date->format('Y-m-d') }}</span>
+                                </div>
                             @endif
+
                             @if ($order->execution_date)
-                                <tr>
-                                    <th>تاريخ التنفيذ:</th>
-                                    <td>{{ $order->execution_date->format('Y-m-d') }}</td>
-                                </tr>
+                                <div class="flex justify-between">
+                                    <span class="text-gray-600">تاريخ التنفيذ:</span>
+                                    <span class="font-medium">{{ $order->execution_date->format('Y-m-d') }}</span>
+                                </div>
                             @endif
-                            <tr>
-                                <th>عدد الموظفين:</th>
-                                <td><strong>{{ $order->employee_count }}</strong> موظف</td>
-                            </tr>
+
+                            <div class="flex justify-between">
+                                <span class="text-gray-600">عدد الموظفين:</span>
+                                <span class="font-bold text-gray-800">{{ $order->employee_count }} موظف</span>
+                            </div>
+
                             @if ($order->isExecuted())
-                                <tr>
-                                    <th>المنفذ:</th>
-                                    <td>{{ $order->executed_count }} موظف</td>
-                                </tr>
+                                <div class="flex justify-between">
+                                    <span class="text-gray-600">تم التنفيذ لعدد:</span>
+                                    <span class="font-bold text-green-700">{{ $order->executed_count }} موظف</span>
+                                </div>
                             @endif
-                        </table>
+                        </div>
                     </div>
                 </div>
-            </div>
 
-            <div class="col-md-6">
-                <div class="card">
-                    <div class="card-header bg-info text-white">
-                        <h5 class="mb-0">الإجراءات المتاحة</h5>
-                    </div>
-                    <div class="card-body">
-                        <div class="d-grid gap-2">
+                {{-- الإجراءات المتاحة --}}
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <h3 class="text-lg font-semibold mb-4 border-b pb-2">
+                            ⚡ الإجراءات المتاحة
+                        </h3>
+
+                        <div class="grid grid-cols-1 gap-3 text-sm">
+
                             {{-- طباعة القائمة --}}
                             <a href="{{ route('hr.administrative-orders.print', $order->id) }}" target="_blank"
-                                class="btn btn-primary btn-lg">
-                                <i class="fas fa-print"></i> طباعة القائمة
+                                class="flex items-center justify-center px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-md font-semibold transition">
+                                <i class="fas fa-print ml-2"></i>
+                                طباعة القائمة
                             </a>
 
                             {{-- إرسال للصادرة --}}
                             @if ($order->isDraft())
                                 <a href="{{ route('hr.administrative-orders.send-pending-form', $order->id) }}"
-                                    class="btn btn-warning btn-lg">
-                                    <i class="fas fa-paper-plane"></i> إرسال للصادرة
+                                    class="flex items-center justify-center px-4 py-3 bg-yellow-500 hover:bg-yellow-600 text-white rounded-md font-semibold transition">
+                                    <i class="fas fa-paper-plane ml-2"></i>
+                                    إرسال للصادرة
                                 </a>
                             @endif
 
                             {{-- إصدار الأمر --}}
                             @if ($order->isPending())
                                 <a href="{{ route('hr.administrative-orders.issue-form', $order->id) }}"
-                                    class="btn btn-info btn-lg">
-                                    <i class="fas fa-stamp"></i> إصدار الأمر (إضافة رقم وتاريخ)
+                                    class="flex items-center justify-center px-4 py-3 bg-sky-600 hover:bg-sky-700 text-white rounded-md font-semibold transition">
+                                    <i class="fas fa-stamp ml-2"></i>
+                                    إصدار الأمر (إضافة رقم وتاريخ)
                                 </a>
                             @endif
 
                             {{-- تنفيذ الأمر --}}
                             @if ($order->isIssued())
                                 <a href="{{ route('hr.administrative-orders.execute-form', $order->id) }}"
-                                    class="btn btn-success btn-lg">
-                                    <i class="fas fa-check-circle"></i> تنفيذ الأمر
+                                    class="flex items-center justify-center px-4 py-3 bg-green-600 hover:bg-green-700 text-white rounded-md font-semibold transition">
+                                    <i class="fas fa-check-circle ml-2"></i>
+                                    تنفيذ الأمر
                                 </a>
                             @endif
 
@@ -128,8 +229,10 @@
                                     method="POST" onsubmit="return confirm('هل أنت متأكد من حذف هذا الأمر؟')">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="submit" class="btn btn-danger btn-lg w-100">
-                                        <i class="fas fa-trash"></i> حذف الأمر
+                                    <button type="submit"
+                                        class="w-full flex items-center justify-center px-4 py-3 bg-red-600 hover:bg-red-700 text-white rounded-md font-semibold transition">
+                                        <i class="fas fa-trash ml-2"></i>
+                                        حذف الأمر
                                     </button>
                                 </form>
                             @endif
@@ -137,144 +240,202 @@
                     </div>
                 </div>
             </div>
-        </div>
 
-        {{-- قائمة الموظفين --}}
-        <div class="row">
-            <div class="col-12">
-                <div class="card">
-                    <div class="card-header bg-dark text-white">
-                        <h5 class="mb-0">قائمة الموظفين المستحقين</h5>
-                    </div>
-                    <div class="card-body">
-                        <div class="table-responsive">
-                            <table class="table table-striped table-hover">
-                                <thead class="thead-dark">
+            {{-- قائمة الموظفين --}}
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                <div class="px-6 py-4 border-b bg-gray-800">
+                    <h5 class="text-white font-semibold">قائمة الموظفين المستحقين</h5>
+                </div>
+                <div class="p-6">
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200 text-sm table">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">ت</th>
+                                    <th class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">الاسم
+                                        الكامل</th>
+                                    <th class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">رقم
+                                        الموظف</th>
+                                    <th class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">الدائرة
+                                    </th>
+                                    <th class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">الحالة
+                                        الحالية</th>
+                                    <th class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">الحالة
+                                        الجديدة</th>
+                                    <th class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">الراتب
+                                        القديم</th>
+                                    <th class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">الراتب
+                                        الجديد</th>
+                                    <th class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                        الزيادة</th>
+                                    <th class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">تاريخ
+                                        الاستحقاق</th>
+                                    <th class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">الحالة
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-gray-200">
+                                @foreach ($order->details as $index => $detail)
                                     <tr>
-                                        <th>ت</th>
-                                        <th>الاسم الكامل</th>
-                                        <th>رقم الموظف</th>
-                                        <th>الدائرة</th>
-                                        <th>الحالة الحالية</th>
-                                        <th>الحالة الجديدة</th>
-                                        <th>الراتب القديم</th>
-                                        <th>الراتب الجديد</th>
-                                        <th>الزيادة</th>
-                                        <th>تاريخ الاستحقاق</th>
-                                        <th>الحالة</th>
+                                        <td class="px-3 py-2 whitespace-nowrap">
+                                            {{ $index + 1 }}
+                                        </td>
+                                        <td class="px-3 py-2 whitespace-nowrap">
+                                            <span class="font-semibold text-gray-800">
+                                                {{ $detail->employee->full_name }}
+                                            </span>
+                                        </td>
+                                        <td class="px-3 py-2 whitespace-nowrap">
+                                            {{ $detail->employee->job_number }}
+                                        </td>
+                                        <td class="px-3 py-2 whitespace-nowrap">
+                                            {{ $detail->employee->facility->name ?? '-' }}
+                                        </td>
+
+                                        {{-- الحالة الحالية --}}
+                                        <td class="px-3 py-2 whitespace-nowrap text-xs">
+                                            @if ($order->order_type === 'allowance')
+                                                مرحلة {{ $detail->from_career_stage }}
+                                            @else
+                                                درجة {{ $detail->from_job_grade }} / مرحلة
+                                                {{ $detail->from_career_stage }}
+                                            @endif
+                                        </td>
+
+                                        {{-- الحالة الجديدة --}}
+                                        <td class="px-3 py-2 whitespace-nowrap text-xs">
+                                            @if ($order->order_type === 'allowance')
+                                                <span class="font-semibold text-green-700">
+                                                    مرحلة {{ $detail->to_career_stage }}
+                                                </span>
+                                            @else
+                                                <span class="font-semibold text-green-700">
+                                                    درجة {{ $detail->to_job_grade }} / مرحلة
+                                                    {{ $detail->to_career_stage }}
+                                                </span>
+                                            @endif
+                                        </td>
+
+                                        {{-- رواتب --}}
+                                        <td class="px-3 py-2 whitespace-nowrap">
+                                            {{ number_format($detail->old_salary, 0) }}
+                                        </td>
+                                        <td class="px-3 py-2 whitespace-nowrap">
+                                            <span class="font-semibold">
+                                                {{ number_format($detail->new_salary, 0) }}
+                                            </span>
+                                        </td>
+                                        <td class="px-3 py-2 whitespace-nowrap text-green-700">
+                                            <span class="font-semibold">
+                                                +{{ number_format($detail->salary_difference, 0) }}
+                                            </span>
+                                        </td>
+
+                                        {{-- تاريخ الاستحقاق --}}
+                                        <td class="px-3 py-2 whitespace-nowrap">
+                                            {{ $detail->eligibility_date ? $detail->eligibility_date->format('Y-m-d') : '-' }}
+                                        </td>
+
+                                        {{-- حالة السطر --}}
+                                        <td class="px-3 py-2 whitespace-nowrap">
+                                            @if ($detail->isExecuted())
+                                                <span
+                                                    class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
+                                                    منفذ
+                                                </span>
+                                            @elseif($detail->isCancelled())
+                                                <span
+                                                    class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800">
+                                                    ملغي
+                                                </span>
+                                            @else
+                                                <span
+                                                    class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-gray-200 text-gray-800">
+                                                    معلق
+                                                </span>
+                                            @endif
+                                        </td>
                                     </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach ($order->details as $index => $detail)
-                                        <tr>
-                                            <td>{{ $index + 1 }}</td>
-                                            <td>
-                                                <strong>{{ $detail->employee->full_name }}</strong>
-                                            </td>
-                                            <td>{{ $detail->employee->job_number }}</td>
-                                            <td>{{ $detail->employee->facility->name ?? '-' }}</td>
-                                            <td>
-                                                @if ($order->order_type === 'allowance')
-                                                    مرحلة {{ $detail->from_career_stage }}
-                                                @else
-                                                    درجة {{ $detail->from_job_grade }} / مرحلة
-                                                    {{ $detail->from_career_stage }}
-                                                @endif
-                                            </td>
-                                            <td>
-                                                @if ($order->order_type === 'allowance')
-                                                    <strong class="text-success">مرحلة
-                                                        {{ $detail->to_career_stage }}</strong>
-                                                @else
-                                                    <strong class="text-success">درجة {{ $detail->to_job_grade }} /
-                                                        مرحلة
-                                                        {{ $detail->to_career_stage }}</strong>
-                                                @endif
-                                            </td>
-                                            <td>{{ number_format($detail->old_salary, 0) }}</td>
-                                            <td><strong>{{ number_format($detail->new_salary, 0) }}</strong></td>
-                                            <td class="text-success">
-                                                <strong>+{{ number_format($detail->salary_difference, 0) }}</strong>
-                                            </td>
-                                            <td>
-                                                {{ $detail->eligibility_date ? $detail->eligibility_date->format('Y-m-d') : '-' }}
-                                            </td>
-                                            <td>
-                                                @if ($detail->isExecuted())
-                                                    <span class="badge badge-success">منفذ</span>
-                                                @elseif($detail->isCancelled())
-                                                    <span class="badge badge-danger">ملغي</span>
-                                                @else
-                                                    <span class="badge badge-secondary">معلق</span>
-                                                @endif
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                                <tfoot class="bg-light">
-                                    <tr>
-                                        <th colspan="6" class="text-right">المجموع:</th>
-                                        <th>{{ number_format($order->details->sum('old_salary'), 0) }}</th>
-                                        <th>{{ number_format($order->details->sum('new_salary'), 0) }}</th>
-                                        <th class="text-success">
-                                            <strong>+{{ number_format($order->details->sum('salary_difference'), 0) }}</strong>
-                                        </th>
-                                        <th colspan="2"></th>
-                                    </tr>
-                                </tfoot>
-                            </table>
-                        </div>
+                                @endforeach
+                            </tbody>
+                            <tfoot class="bg-gray-50">
+                                <tr>
+                                    <th colspan="6" class="px-3 py-2 text-right text-xs font-medium text-gray-700">
+                                        المجموع:
+                                    </th>
+                                    <th class="px-3 py-2 text-sm font-semibold text-gray-800">
+                                        {{ number_format($order->details->sum('old_salary'), 0) }}
+                                    </th>
+                                    <th class="px-3 py-2 text-sm font-semibold text-gray-800">
+                                        {{ number_format($order->details->sum('new_salary'), 0) }}
+                                    </th>
+                                    <th class="px-3 py-2 text-sm font-semibold text-green-700">
+                                        +{{ number_format($order->details->sum('salary_difference'), 0) }}
+                                    </th>
+                                    <th colspan="2"></th>
+                                </tr>
+                            </tfoot>
+                        </table>
                     </div>
                 </div>
             </div>
-        </div>
 
-        {{-- تفاصيل التنفيذ (إن وجدت) --}}
-        @if (session('execution_details'))
-            <div class="row mt-4">
-                <div class="col-12">
-                    <div class="card">
-                        <div class="card-header bg-info text-white">
-                            <h5 class="mb-0">نتائج التنفيذ</h5>
+            {{-- تفاصيل التنفيذ إن وجدت --}}
+            @if (session('execution_details'))
+                @php $details = session('execution_details'); @endphp
+                <div class="mt-6 bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                    <div class="px-6 py-4 border-b bg-sky-50">
+                        <h5 class="font-semibold text-sky-800 flex items-center">
+                            <i class="fas fa-info-circle ml-2"></i>
+                            نتائج التنفيذ
+                        </h5>
+                    </div>
+                    <div class="p-6 space-y-4">
+                        {{-- ملخص التنفيذ --}}
+                        <div class="p-4 bg-blue-50 border border-blue-200 rounded-md">
+                            <h6 class="font-semibold text-blue-800 mb-2">ملخص التنفيذ:</h6>
+                            <ul class="list-disc list-inside text-sm text-gray-700">
+                                <li>
+                                    تم التنفيذ بنجاح:
+                                    <span class="font-bold text-green-700">{{ $details['executed'] }}</span>
+                                    موظف
+                                </li>
+                                @if ($details['failed'] > 0)
+                                    <li class="text-red-700">
+                                        فشل التنفيذ:
+                                        <span class="font-bold">{{ $details['failed'] }}</span>
+                                        موظف
+                                    </li>
+                                @endif
+                            </ul>
                         </div>
-                        <div class="card-body">
-                            @php $details = session('execution_details'); @endphp
 
-                            <div class="alert alert-info">
-                                <h6>ملخص التنفيذ:</h6>
-                                <ul class="mb-0">
-                                    <li>تم التنفيذ بنجاح: <strong>{{ $details['executed'] }}</strong> موظف</li>
-                                    @if ($details['failed'] > 0)
-                                        <li class="text-danger">فشل التنفيذ: <strong>{{ $details['failed'] }}</strong>
-                                            موظف
+                        {{-- الأخطاء --}}
+                        @if (!empty($details['errors']))
+                            <div class="p-4 bg-red-50 border border-red-200 rounded-md">
+                                <h6 class="font-semibold text-red-800 mb-2">الأخطاء:</h6>
+                                <ul class="list-disc list-inside text-sm text-red-700">
+                                    @foreach ($details['errors'] as $error)
+                                        <li>
+                                            {{ $error['employee_name'] }}: {{ $error['error'] }}
                                         </li>
-                                    @endif
+                                    @endforeach
                                 </ul>
                             </div>
-
-                            @if (!empty($details['errors']))
-                                <div class="alert alert-danger">
-                                    <h6>الأخطاء:</h6>
-                                    <ul class="mb-0">
-                                        @foreach ($details['errors'] as $error)
-                                            <li>{{ $error['employee_name'] }}: {{ $error['error'] }}</li>
-                                        @endforeach
-                                    </ul>
-                                </div>
-                            @endif
-                        </div>
+                        @endif
                     </div>
                 </div>
-            </div>
-        @endif
+            @endif
+
+        </div>
     </div>
 
+    {{-- DataTables (لو أنت تستخدمه فعلاً) --}}
     <script>
         $(document).ready(function() {
-            // تفعيل DataTables للجدول
             $('.table').DataTable({
                 language: {
-                    url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/ar.json'
+                    url: 'https://cdn.datatables.net/plug-ins/1.13.7/i18n/ar.json'
                 },
                 pageLength: 25,
                 order: [

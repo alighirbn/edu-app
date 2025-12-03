@@ -16,21 +16,37 @@ class AdministrativeOrder extends Model
 
     protected $fillable = [
         'order_type',
-        'order_number',
-        'order_date',
         'status',
         'created_date',
         'execution_date',
         'notes',
+
+        // مرحلة المحضر
+        'protocol_number',
+        'protocol_date',
+        'protocol_created_by',
+
+        // مرحلة القرار
+        'decision_number',
+        'decision_date',
+        'decision_issued_by',
+
+        // مرحلة الأمر الإداري
+        'administrative_order_number',
+        'administrative_order_date',
+
+        // المستخدمون
         'created_by',
         'issued_by',
         'executed_by',
     ];
 
     protected $casts = [
-        'order_date' => 'date',
         'created_date' => 'date',
         'execution_date' => 'date',
+        'protocol_date' => 'date',
+        'decision_date' => 'date',
+        'administrative_order_date' => 'date',
     ];
 
     /**
@@ -66,6 +82,22 @@ class AdministrativeOrder extends Model
     }
 
     /**
+     * من أنشأ المحضر
+     */
+    public function protocolCreator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'protocol_created_by');
+    }
+
+    /**
+     * من أصدر القرار
+     */
+    public function decisionIssuer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'decision_issued_by');
+    }
+
+    /**
      * عدد الموظفين في الأمر
      */
     public function getEmployeeCountAttribute(): int
@@ -89,56 +121,110 @@ class AdministrativeOrder extends Model
         return $this->details()->where('status', 'pending')->count();
     }
 
-    /**
-     * هل الأمر مسودة؟
-     */
+    // ========== حالات الأمر ==========
+
     public function isDraft(): bool
     {
         return $this->status === 'draft';
     }
 
-    /**
-     * هل الأمر معلق (في انتظار الصادرة)؟
-     */
-    public function isPending(): bool
+    public function isPendingProtocol(): bool
     {
-        return $this->status === 'pending';
+        return $this->status === 'pending_protocol';
     }
 
-    /**
-     * هل الأمر صدر (حصل على رقم وتاريخ)؟
-     */
+    public function hasProtocol(): bool
+    {
+        return in_array($this->status, ['protocol', 'pending_decision', 'decision', 'pending_order', 'issued', 'executed']);
+    }
+
+    public function isPendingDecision(): bool
+    {
+        return $this->status === 'pending_decision';
+    }
+
+    public function hasDecision(): bool
+    {
+        return in_array($this->status, ['decision', 'pending_order', 'issued', 'executed']);
+    }
+
+    public function isPendingOrder(): bool
+    {
+        return $this->status === 'pending_order';
+    }
+
     public function isIssued(): bool
     {
         return $this->status === 'issued';
     }
 
-    /**
-     * هل الأمر نُفذ؟
-     */
     public function isExecuted(): bool
     {
         return $this->status === 'executed';
     }
 
+    // ========== العمليات على workflow الترفيع ==========
+
     /**
-     * تحويل الأمر إلى معلق (إرسال للصادرة)
+     * إرسال للمحضر
      */
-    public function markAsPending(): void
+    public function sendToProtocol(): void
     {
-        $this->update(['status' => 'pending']);
+        $this->update(['status' => 'pending_protocol']);
     }
 
     /**
-     * إصدار الأمر (إضافة رقم وتاريخ)
+     * إنشاء المحضر
      */
-    public function issue(string $orderNumber, $orderDate, $issuedBy = null): void
+    public function createProtocol(string $protocolNumber, $protocolDate, $createdBy = null): void
     {
         $this->update([
-            'order_number' => $orderNumber,
-            'order_date' => $orderDate,
-            'status' => 'issued',
+            'protocol_number' => $protocolNumber,
+            'protocol_date' => $protocolDate,
+            'protocol_created_by' => $createdBy ?? auth()->id(),
+            'status' => 'protocol',
+        ]);
+    }
+
+    /**
+     * إرسال للقرار
+     */
+    public function sendToDecision(): void
+    {
+        $this->update(['status' => 'pending_decision']);
+    }
+
+    /**
+     * إصدار القرار
+     */
+    public function issueDecision(string $decisionNumber, $decisionDate, $issuedBy = null): void
+    {
+        $this->update([
+            'decision_number' => $decisionNumber,
+            'decision_date' => $decisionDate,
+            'decision_issued_by' => $issuedBy ?? auth()->id(),
+            'status' => 'decision',
+        ]);
+    }
+
+    /**
+     * إرسال للأمر الإداري
+     */
+    public function sendToAdministrativeOrder(): void
+    {
+        $this->update(['status' => 'pending_order']);
+    }
+
+    /**
+     * إصدار الأمر الإداري
+     */
+    public function issueAdministrativeOrder(string $orderNumber, $orderDate, $issuedBy = null): void
+    {
+        $this->update([
+            'administrative_order_number' => $orderNumber,
+            'administrative_order_date' => $orderDate,
             'issued_by' => $issuedBy ?? auth()->id(),
+            'status' => 'issued',
         ]);
     }
 
@@ -154,6 +240,29 @@ class AdministrativeOrder extends Model
         ]);
     }
 
+    // ========== Workflow خاص بالعلاوات (المسار القديم) ==========
+
+    /**
+     * تحويل الأمر إلى معلق (إرسال للصادرة) - للعلاوات
+     */
+    public function markAsPending(): void
+    {
+        $this->update(['status' => 'pending']);
+    }
+
+    /**
+     * إصدار الأمر (إضافة رقم وتاريخ) - للعلاوات
+     */
+    public function issue(string $orderNumber, $orderDate, $issuedBy = null): void
+    {
+        $this->update([
+            'administrative_order_number' => $orderNumber,
+            'administrative_order_date' => $orderDate,
+            'status' => 'issued',
+            'issued_by' => $issuedBy ?? auth()->id(),
+        ]);
+    }
+
     /**
      * عنوان الأمر
      */
@@ -161,56 +270,126 @@ class AdministrativeOrder extends Model
     {
         $type = $this->order_type === 'allowance' ? 'علاوات' : 'ترفيعات';
 
-        if ($this->order_number) {
-            return "أمر {$type} رقم {$this->order_number}";
+        if ($this->administrative_order_number) {
+            return "أمر {$type} رقم {$this->administrative_order_number}";
+        }
+
+        if ($this->decision_number) {
+            return "قرار {$type} رقم {$this->decision_number}";
+        }
+
+        if ($this->protocol_number) {
+            return "محضر {$type} رقم {$this->protocol_number}";
         }
 
         return "قائمة {$type} - " . $this->created_date->format('Y-m-d');
     }
 
     /**
-     * Scope للأوامر المسودة
+     * الحصول على المرحلة الحالية
      */
+    public function getCurrentStageAttribute(): string
+    {
+        return match ($this->status) {
+            'draft' => 'مسودة',
+            'pending_protocol' => 'في انتظار المحضر',
+            'protocol' => 'تم إنشاء المحضر',
+            'pending_decision' => 'في انتظار القرار',
+            'decision' => 'تم إصدار القرار',
+            'pending_order' => 'في انتظار الأمر الإداري',
+            'issued' => 'تم إصدار الأمر',
+            'executed' => 'تم التنفيذ',
+            default => 'غير معروف',
+        };
+    }
+
+    /**
+     * الحصول على المرحلة التالية
+     */
+    public function getNextStageAttribute(): ?string
+    {
+        // للترفيعات
+        if ($this->order_type === 'promotion') {
+            return match ($this->status) {
+                'draft' => 'إرسال للمحضر',
+                'pending_protocol' => 'إنشاء المحضر',
+                'protocol' => 'إرسال للقرار',
+                'pending_decision' => 'إصدار القرار',
+                'decision' => 'إرسال للأمر الإداري',
+                'pending_order' => 'إصدار الأمر الإداري',
+                'issued' => 'تنفيذ الأمر',
+                'executed' => null,
+                default => null,
+            };
+        }
+
+        // للعلاوات (المسار المبسط)
+        return match ($this->status) {
+            'draft' => 'إرسال للصادرة',
+            'pending' => 'إصدار الأمر',
+            'issued' => 'تنفيذ الأمر',
+            'executed' => null,
+            default => null,
+        };
+    }
+
+    // ========== Scopes ==========
+
     public function scopeDraft($query)
     {
         return $query->where('status', 'draft');
     }
 
-    /**
-     * Scope للأوامر المعلقة
-     */
+    public function scopePendingProtocol($query)
+    {
+        return $query->where('status', 'pending_protocol');
+    }
+
+    public function scopeProtocol($query)
+    {
+        return $query->where('status', 'protocol');
+    }
+
     public function scopePending($query)
     {
         return $query->where('status', 'pending');
     }
 
-    /**
-     * Scope للأوامر الصادرة
-     */
+    public function isPending(): bool
+    {
+        return $this->status === 'pending';
+    }
+
+    public function scopePendingDecision($query)
+    {
+        return $query->where('status', 'pending_decision');
+    }
+
+    public function scopeDecision($query)
+    {
+        return $query->where('status', 'decision');
+    }
+
+    public function scopePendingOrder($query)
+    {
+        return $query->where('status', 'pending_order');
+    }
+
     public function scopeIssued($query)
     {
         return $query->where('status', 'issued');
     }
 
-    /**
-     * Scope للأوامر المنفذة
-     */
     public function scopeExecuted($query)
     {
         return $query->where('status', 'executed');
     }
 
-    /**
-     * Scope للعلاوات
-     */
     public function scopeAllowances($query)
     {
         return $query->where('order_type', 'allowance');
     }
 
-    /**
-     * Scope للترفيعات
-     */
     public function scopePromotions($query)
     {
         return $query->where('order_type', 'promotion');

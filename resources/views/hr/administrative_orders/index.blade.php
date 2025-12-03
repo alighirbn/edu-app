@@ -1,276 +1,372 @@
 <x-app-layout>
     <x-slot name="header">
         <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-            {{ __('الاوامر الادارية') }}
+            الأوامر الإدارية
         </h2>
     </x-slot>
 
-    <div class="container-fluid">
-        {{-- العنوان والإحصائيات --}}
-        <div class="row mb-4">
-            <div class="col-12">
-                <h2 class="mb-4">الأوامر الإدارية</h2>
-            </div>
-        </div>
+    <div class="py-12" dir="rtl">
+        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
 
-        {{-- الإحصائيات --}}
-        <div class="row mb-4">
-            <div class="col-md-6">
-                <div class="card border-info">
-                    <div class="card-header bg-info text-white">
-                        <h5 class="mb-0"><i class="fas fa-arrow-up"></i> العلاوات</h5>
+            {{-- إشعارات النجاح والخطأ --}}
+            @if (session('success'))
+                <div class="mb-4 p-4 bg-green-100 border border-green-400 text-green-700 rounded">
+                    {{ session('success') }}
+                </div>
+            @endif
+
+            @if (session('error'))
+                <div class="mb-4 p-4 bg-red-100 border border-red-400 text-red-700 rounded">
+                    {{ session('error') }}
+                </div>
+            @endif
+
+            {{-- البانر العلوي بنفس ستايل "آخر العمليات المنفذة" --}}
+            <div class="bg-gradient-to-r from-blue-50 to-green-50 border-l-4 border-blue-500 p-6 mb-6 rounded-lg shadow">
+                <h3 class="text-lg font-semibold mb-2 flex items-center">
+                    <svg class="w-6 h-6 ml-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    الأوامر الإدارية (علاوات وترفيعات)
+                </h3>
+                <p class="text-sm text-gray-700">
+                    من هذه الشاشة يمكنك إدارة قوائم الأوامر الإدارية الخاصة بالعلاوات والترفيعات، مع الإحصائيات
+                    والتصفية والبحث والطباعة.
+                </p>
+            </div>
+
+            {{-- الإحصائيات --}}
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                {{-- العلاوات --}}
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                    <div class="px-6 py-4 border-b flex items-center justify-between bg-blue-50">
+                        <h5 class="font-semibold text-blue-800 flex items-center">
+                            <i class="fas fa-arrow-up ml-2"></i>
+                            العلاوات
+                        </h5>
                     </div>
-                    <div class="card-body">
-                        <div class="row text-center">
-                            <div class="col-3">
-                                <h3 class="text-secondary">{{ $statistics['allowances']['draft'] }}</h3>
-                                <small>مسودات</small>
+                    <div class="p-6">
+                        <div class="grid grid-cols-4 text-center gap-4">
+                            <div>
+                                <h3 class="text-xl font-bold text-gray-500">
+                                    {{ $statistics['allowances']['draft'] }}
+                                </h3>
+                                <small class="text-xs text-gray-600">مسودات</small>
                             </div>
-                            <div class="col-3">
-                                <h3 class="text-warning">{{ $statistics['allowances']['pending'] }}</h3>
-                                <small>معلقة</small>
+                            <div>
+                                <h3 class="text-xl font-bold text-yellow-500">
+                                    {{ $statistics['allowances']['pending'] }}
+                                </h3>
+                                <small class="text-xs text-gray-600">معلقة</small>
                             </div>
-                            <div class="col-3">
-                                <h3 class="text-info">{{ $statistics['allowances']['issued'] }}</h3>
-                                <small>صادرة</small>
+                            <div>
+                                <h3 class="text-xl font-bold text-blue-500">
+                                    {{ $statistics['allowances']['issued'] }}
+                                </h3>
+                                <small class="text-xs text-gray-600">صادرة</small>
                             </div>
-                            <div class="col-3">
-                                <h3 class="text-success">{{ $statistics['allowances']['executed'] }}</h3>
-                                <small>منفذة</small>
+                            <div>
+                                <h3 class="text-xl font-bold text-green-600">
+                                    {{ $statistics['allowances']['executed'] }}
+                                </h3>
+                                <small class="text-xs text-gray-600">منفذة</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- الترفيعات --}}
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                    <div class="px-6 py-4 border-b flex items-center justify-between bg-green-50">
+                        <h5 class="font-semibold text-green-800 flex items-center">
+                            <i class="fas fa-level-up-alt ml-2"></i>
+                            الترفيعات
+                        </h5>
+                    </div>
+                    <div class="p-6">
+                        <div class="grid grid-cols-4 text-center gap-4">
+                            <div>
+                                <h3 class="text-xl font-bold text-gray-500">
+                                    {{ $statistics['promotions']['draft'] }}
+                                </h3>
+                                <small class="text-xs text-gray-600">مسودات</small>
+                            </div>
+                            <div>
+                                <h3 class="text-xl font-bold text-yellow-500">
+                                    {{ $statistics['promotions']['pending'] }}
+                                </h3>
+                                <small class="text-xs text-gray-600">معلقة</small>
+                            </div>
+                            <div>
+                                <h3 class="text-xl font-bold text-blue-500">
+                                    {{ $statistics['promotions']['issued'] }}
+                                </h3>
+                                <small class="text-xs text-gray-600">صادرة</small>
+                            </div>
+                            <div>
+                                <h3 class="text-xl font-bold text-green-600">
+                                    {{ $statistics['promotions']['executed'] }}
+                                </h3>
+                                <small class="text-xs text-gray-600">منفذة</small>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <div class="col-md-6">
-                <div class="card border-success">
-                    <div class="card-header bg-success text-white">
-                        <h5 class="mb-0"><i class="fas fa-level-up-alt"></i> الترفيعات</h5>
-                    </div>
-                    <div class="card-body">
-                        <div class="row text-center">
-                            <div class="col-3">
-                                <h3 class="text-secondary">{{ $statistics['promotions']['draft'] }}</h3>
-                                <small>مسودات</small>
-                            </div>
-                            <div class="col-3">
-                                <h3 class="text-warning">{{ $statistics['promotions']['pending'] }}</h3>
-                                <small>معلقة</small>
-                            </div>
-                            <div class="col-3">
-                                <h3 class="text-info">{{ $statistics['promotions']['issued'] }}</h3>
-                                <small>صادرة</small>
-                            </div>
-                            <div class="col-3">
-                                <h3 class="text-success">{{ $statistics['promotions']['executed'] }}</h3>
-                                <small>منفذة</small>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        {{-- أزرار الإجراءات --}}
-        <div class="row mb-4">
-            <div class="col-md-6">
+            {{-- أزرار الإجراءات --}}
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                 <a href="{{ route('hr.administrative-orders.allowances.create') }}"
-                    class="btn btn-info btn-lg btn-block">
-                    <i class="fas fa-plus-circle"></i> إنشاء قائمة علاوات جديدة
+                    class="inline-flex items-center justify-center px-6 py-4 bg-blue-600 border border-transparent rounded-md font-semibold text-sm text-white tracking-widest hover:bg-blue-700 active:bg-blue-800 focus:outline-none focus:ring ring-blue-300 transition w-full">
+                    <i class="fas fa-plus-circle ml-2"></i>
+                    إنشاء قائمة علاوات جديدة
                 </a>
-            </div>
-            <div class="col-md-6">
-                <a href="{{ route('hr.administrative-orders.promotions.create') }}"
-                    class="btn btn-success btn-lg btn-block">
-                    <i class="fas fa-plus-circle"></i> إنشاء قائمة ترفيعات جديدة
-                </a>
-            </div>
-        </div>
 
-        {{-- فلاتر البحث --}}
-        <div class="card mb-4">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="fas fa-filter"></i> تصفية النتائج</h5>
+                <a href="{{ route('hr.administrative-orders.promotions.create') }}"
+                    class="inline-flex items-center justify-center px-6 py-4 bg-green-600 border border-transparent rounded-md font-semibold text-sm text-white tracking-widest hover:bg-green-700 active:bg-green-800 focus:outline-none focus:ring ring-green-300 transition w-full">
+                    <i class="fas fa-plus-circle ml-2"></i>
+                    إنشاء قائمة ترفيعات جديدة
+                </a>
             </div>
-            <div class="card-body">
-                <form method="GET" action="{{ route('hr.administrative-orders.index') }}">
-                    <div class="row">
-                        <div class="col-md-3">
-                            <div class="form-group">
-                                <label>النوع</label>
-                                <select name="type" class="form-control">
+
+            {{-- فلاتر البحث --}}
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg mb-6">
+                <div class="px-6 py-4 border-b flex items-center">
+                    <h5 class="font-semibold text-gray-800 flex items-center">
+                        <i class="fas fa-filter ml-2 text-gray-500"></i>
+                        تصفية النتائج
+                    </h5>
+                </div>
+                <div class="p-6">
+                    <form method="GET" action="{{ route('hr.administrative-orders.index') }}">
+                        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                            {{-- النوع --}}
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">النوع</label>
+                                <select name="type"
+                                    class="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
                                     <option value="">الكل</option>
                                     <option value="allowance" {{ request('type') == 'allowance' ? 'selected' : '' }}>
                                         علاوات
                                     </option>
                                     <option value="promotion" {{ request('type') == 'promotion' ? 'selected' : '' }}>
-                                        ترفيعات</option>
+                                        ترفيعات
+                                    </option>
                                 </select>
                             </div>
-                        </div>
-                        <div class="col-md-3">
-                            <div class="form-group">
-                                <label>الحالة</label>
-                                <select name="status" class="form-control">
+
+                            {{-- الحالة --}}
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">الحالة</label>
+                                <select name="status"
+                                    class="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
                                     <option value="">الكل</option>
-                                    <option value="draft" {{ request('status') == 'draft' ? 'selected' : '' }}>مسودة
+                                    <option value="draft" {{ request('status') == 'draft' ? 'selected' : '' }}>
+                                        مسودة
                                     </option>
-                                    <option value="pending" {{ request('status') == 'pending' ? 'selected' : '' }}>معلق
+                                    <option value="pending" {{ request('status') == 'pending' ? 'selected' : '' }}>
+                                        معلق
                                     </option>
-                                    <option value="issued" {{ request('status') == 'issued' ? 'selected' : '' }}>صادر
+                                    <option value="issued" {{ request('status') == 'issued' ? 'selected' : '' }}>
+                                        صادر
                                     </option>
                                     <option value="executed" {{ request('status') == 'executed' ? 'selected' : '' }}>
                                         منفذ
                                     </option>
                                 </select>
                             </div>
-                        </div>
-                        <div class="col-md-3">
-                            <div class="form-group">
-                                <label>السنة</label>
-                                <select name="year" class="form-control">
+
+                            {{-- السنة --}}
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">السنة</label>
+                                <select name="year"
+                                    class="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
                                     <option value="">الكل</option>
                                     @for ($y = date('Y'); $y >= date('Y') - 5; $y--)
                                         <option value="{{ $y }}"
                                             {{ request('year') == $y ? 'selected' : '' }}>
-                                            {{ $y }}</option>
+                                            {{ $y }}
+                                        </option>
                                     @endfor
                                 </select>
                             </div>
-                        </div>
-                        <div class="col-md-3">
-                            <div class="form-group">
-                                <label>&nbsp;</label>
-                                <button type="submit" class="btn btn-primary btn-block">
-                                    <i class="fas fa-search"></i> بحث
+
+                            {{-- زر البحث --}}
+                            <div class="flex items-end">
+                                <button type="submit"
+                                    class="inline-flex items-center justify-center px-4 py-2 bg-gray-800 border border-transparent rounded-md font-semibold text-xs text-white tracking-widest hover:bg-gray-700 active:bg-gray-900 focus:outline-none focus:ring ring-gray-300 transition w-full">
+                                    <i class="fas fa-search ml-2"></i>
+                                    بحث
                                 </button>
                             </div>
                         </div>
-                    </div>
-                </form>
+                    </form>
+                </div>
             </div>
-        </div>
 
-        {{-- جدول الأوامر --}}
-        <div class="card">
-            <div class="card-header bg-dark text-white">
-                <h5 class="mb-0">قائمة الأوامر الإدارية</h5>
-            </div>
-            <div class="card-body">
-                @if ($orders->count() > 0)
-                    <div class="table-responsive">
-                        <table class="table table-striped table-hover">
-                            <thead class="thead-dark">
-                                <tr>
-                                    <th>رقم الأمر</th>
-                                    <th>النوع</th>
-                                    <th>تاريخ الإنشاء</th>
-                                    <th>تاريخ الأمر</th>
-                                    <th>عدد الموظفين</th>
-                                    <th>الحالة</th>
-                                    <th>منشئ الأمر</th>
-                                    <th>الإجراءات</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach ($orders as $order)
+            {{-- جدول الأوامر --}}
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                <div class="px-6 py-4 border-b bg-gray-800">
+                    <h5 class="font-semibold text-white">قائمة الأوامر الإدارية</h5>
+                </div>
+                <div class="p-6">
+                    @if ($orders->count() > 0)
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200 text-sm">
+                                <thead class="bg-gray-50">
                                     <tr>
-                                        <td>
-                                            @if ($order->order_number)
-                                                <strong>{{ $order->order_number }}</strong>
-                                            @else
-                                                <span class="text-muted">بدون رقم</span>
-                                            @endif
-                                        </td>
-                                        <td>
-                                            <span
-                                                class="badge badge-{{ $order->order_type === 'allowance' ? 'info' : 'success' }}">
-                                                {{ $order->order_type === 'allowance' ? 'علاوات' : 'ترفيعات' }}
-                                            </span>
-                                        </td>
-                                        <td>{{ $order->created_date->format('Y-m-d') }}</td>
-                                        <td>
-                                            @if ($order->order_date)
-                                                {{ $order->order_date->format('Y-m-d') }}
-                                            @else
-                                                <span class="text-muted">-</span>
-                                            @endif
-                                        </td>
-                                        <td><strong>{{ $order->employee_count }}</strong></td>
-                                        <td>
-                                            @if ($order->isDraft())
-                                                <span class="badge badge-secondary">مسودة</span>
-                                            @elseif($order->isPending())
-                                                <span class="badge badge-warning">معلق</span>
-                                            @elseif($order->isIssued())
-                                                <span class="badge badge-info">صادر</span>
-                                            @else
-                                                <span class="badge badge-success">منفذ</span>
-                                            @endif
-                                        </td>
-                                        <td>{{ $order->creator->name ?? '-' }}</td>
-                                        <td>
-                                            <div class="btn-group" role="group">
-                                                <a href="{{ route('hr.administrative-orders.show', $order->id) }}"
-                                                    class="btn btn-sm btn-primary" title="عرض التفاصيل">
-                                                    <i class="fas fa-eye"></i>
-                                                </a>
-                                                <a href="{{ route('hr.administrative-orders.print', $order->id) }}"
-                                                    target="_blank" class="btn btn-sm btn-secondary" title="طباعة">
-                                                    <i class="fas fa-print"></i>
-                                                </a>
-                                                @if ($order->isDraft())
-                                                    <form
-                                                        action="{{ route('hr.administrative-orders.destroy', $order->id) }}"
-                                                        method="POST" style="display: inline;"
-                                                        onsubmit="return confirm('هل أنت متأكد من حذف هذا الأمر؟')">
-                                                        @csrf
-                                                        @method('DELETE')
-                                                        <button type="submit" class="btn btn-sm btn-danger"
-                                                            title="حذف">
-                                                            <i class="fas fa-trash"></i>
-                                                        </button>
-                                                    </form>
-                                                @endif
-                                            </div>
-                                        </td>
+                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">رقم
+                                            الأمر</th>
+                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                            النوع</th>
+                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                            تاريخ الإنشاء</th>
+                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                            تاريخ الأمر</th>
+                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">عدد
+                                            الموظفين</th>
+                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                            الحالة</th>
+                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                            منشئ الأمر</th>
+                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                            الإجراءات</th>
                                     </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200">
+                                    @foreach ($orders as $order)
+                                        <tr>
+                                            {{-- رقم الأمر --}}
+                                            <td class="px-4 py-2 whitespace-nowrap">
+                                                @if ($order->administrative_order_number)
+                                                    <span
+                                                        class="font-semibold text-gray-800">{{ $order->administrative_order_number }}</span>
+                                                @else
+                                                    <span class="text-gray-400 text-xs">بدون رقم</span>
+                                                @endif
 
-                    {{-- Pagination --}}
-                    <div class="mt-3">
-                        {{ $orders->links() }}
-                    </div>
-                @else
-                    <div class="alert alert-info text-center">
-                        <i class="fas fa-info-circle fa-3x mb-3"></i>
-                        <h5>لا توجد أوامر إدارية</h5>
-                        <p>يمكنك إنشاء قائمة علاوات أو ترفيعات جديدة من الأزرار أعلاه</p>
-                    </div>
-                @endif
+                                            </td>
+
+                                            {{-- النوع --}}
+                                            <td class="px-4 py-2 whitespace-nowrap">
+                                                @if ($order->order_type === 'allowance')
+                                                    <span
+                                                        class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                                                        علاوات
+                                                    </span>
+                                                @else
+                                                    <span
+                                                        class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
+                                                        ترفيعات
+                                                    </span>
+                                                @endif
+                                            </td>
+
+                                            {{-- تاريخ الإنشاء --}}
+                                            <td class="px-4 py-2 whitespace-nowrap">
+                                                {{ $order->created_date?->format('Y-m-d') }}
+                                            </td>
+
+                                            {{-- تاريخ الأمر --}}
+                                            <td class="px-4 py-2 whitespace-nowrap">
+                                                @if ($order->administrative_order_date)
+                                                    {{ $order->administrative_order_date->format('Y-m-d') }}
+                                                @else
+                                                    <span class="text-gray-400 text-xs">-</span>
+                                                @endif
+                                            </td>
+
+                                            {{-- عدد الموظفين --}}
+                                            <td class="px-4 py-2 whitespace-nowrap">
+                                                <span
+                                                    class="font-semibold text-gray-800">{{ $order->employee_count }}</span>
+                                            </td>
+
+                                            {{-- الحالة --}}
+                                            <td class="px-4 py-2 whitespace-nowrap">
+                                                @if ($order->isDraft())
+                                                    <span
+                                                        class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-gray-200 text-gray-800">
+                                                        مسودة
+                                                    </span>
+                                                @elseif($order->isPending())
+                                                    <span
+                                                        class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-800">
+                                                        معلق
+                                                    </span>
+                                                @elseif($order->isIssued())
+                                                    <span
+                                                        class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                                                        صادر
+                                                    </span>
+                                                @else
+                                                    <span
+                                                        class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
+                                                        منفذ
+                                                    </span>
+                                                @endif
+                                            </td>
+
+                                            {{-- منشئ الأمر --}}
+                                            <td class="px-4 py-2 whitespace-nowrap">
+                                                {{ $order->creator->name ?? '-' }}
+                                            </td>
+
+                                            {{-- الإجراءات --}}
+                                            <td class="px-4 py-2 whitespace-nowrap">
+                                                <div class="flex items-center space-x-1 space-x-reverse">
+                                                    <a href="{{ route('hr.administrative-orders.show', $order->id) }}"
+                                                        class="inline-flex items-center px-2 py-1 border border-transparent rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring ring-blue-300"
+                                                        title="عرض التفاصيل">
+                                                        <i class="fas fa-eye"></i>
+                                                    </a>
+
+                                                    <a href="{{ route('hr.administrative-orders.print', $order->id) }}"
+                                                        target="_blank"
+                                                        class="inline-flex items-center px-2 py-1 border border-transparent rounded-md text-xs font-semibold text-gray-800 bg-gray-200 hover:bg-gray-300 focus:outline-none focus:ring ring-gray-300"
+                                                        title="طباعة">
+                                                        <i class="fas fa-print"></i>
+                                                    </a>
+
+                                                    @if ($order->isDraft())
+                                                        <form
+                                                            action="{{ route('hr.administrative-orders.destroy', $order->id) }}"
+                                                            method="POST"
+                                                            onsubmit="return confirm('هل أنت متأكد من حذف هذا الأمر؟')">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <button type="submit"
+                                                                class="inline-flex items-center px-2 py-1 border border-transparent rounded-md text-xs font-semibold text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring ring-red-300"
+                                                                title="حذف">
+                                                                <i class="fas fa-trash"></i>
+                                                            </button>
+                                                        </form>
+                                                    @endif
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+
+                        {{-- Pagination --}}
+                        <div class="mt-4">
+                            {{ $orders->links() }}
+                        </div>
+                    @else
+                        <div class="text-center py-10">
+                            <i class="fas fa-info-circle text-blue-400 text-4xl mb-3"></i>
+                            <h5 class="text-lg font-semibold mb-1">لا توجد أوامر إدارية</h5>
+                            <p class="text-sm text-gray-600">
+                                يمكنك إنشاء قائمة علاوات أو ترفيعات جديدة من الأزرار أعلاه.
+                            </p>
+                        </div>
+                    @endif
+                </div>
             </div>
+
         </div>
     </div>
-
-    <style>
-        .card {
-            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-            margin-bottom: 20px;
-        }
-
-        .btn-block {
-            padding: 15px;
-            font-size: 1.1rem;
-        }
-
-        .table td,
-        .table th {
-            vertical-align: middle;
-        }
-    </style>
-
 </x-app-layout>

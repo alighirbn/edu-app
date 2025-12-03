@@ -4,15 +4,18 @@
             {{ __('الاوامر الادارية') }}
         </h2>
     </x-slot>
+
     <div class="container">
         <div class="row justify-content-center">
             <div class="col-md-8">
+
                 <div class="card">
                     <div class="card-header bg-info text-white">
                         <h4 class="mb-0"><i class="fas fa-stamp"></i> إصدار الأمر الإداري</h4>
                     </div>
 
                     <div class="card-body">
+
                         {{-- معلومات الأمر --}}
                         <div class="alert alert-info">
                             <h5><i class="fas fa-info-circle"></i> معلومات الأمر:</h5>
@@ -32,51 +35,61 @@
 
                         <div class="alert alert-warning">
                             <h6><i class="fas fa-exclamation-triangle"></i> تنبيه مهم:</h6>
-                            <p class="mb-0">الرجاء إدخال رقم وتاريخ الأمر كما وردا من الصادرة بدقة. هذه المعلومات
-                                ستكون
-                                ثابتة ولا يمكن تغييرها بعد الإصدار.</p>
+                            <p class="mb-0">
+                                الرجاء إدخال رقم وتاريخ الأمر كما وردا من الصادرة بدقة.
+                                هذه المعلومات ستكون ثابتة ولا يمكن تغييرها بعد الإصدار.
+                            </p>
                         </div>
 
                         <form action="{{ route('hr.administrative-orders.issue', $order->id) }}" method="POST">
                             @csrf
 
-                            {{-- رقم الأمر --}}
+                            {{-- رقم الأمر الإداري --}}
                             <div class="form-group">
-                                <label for="order_number" class="required">رقم الأمر الإداري</label>
-                                <input type="text" class="form-control @error('order_number') is-invalid @enderror"
-                                    id="order_number" name="order_number" value="{{ old('order_number') }}"
-                                    placeholder="مثال: أ.إ/1234/2024" required autofocus>
-                                @error('order_number')
+                                <label for="administrative_order_number" class="required">رقم الأمر الإداري</label>
+
+                                <input type="text"
+                                    class="form-control @error('administrative_order_number') is-invalid @enderror"
+                                    id="administrative_order_number" name="administrative_order_number"
+                                    value="{{ old('administrative_order_number') }}" placeholder="مثال: أ.إ/1234/2025"
+                                    required autofocus>
+
+                                @error('administrative_order_number')
                                     <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
+
                                 <small class="form-text text-muted">
-                                    أدخل رقم الأمر كما هو موضح في الكتاب الصادر
+                                    أدخل رقم الأمر كما هو موضح في الكتاب الصادر.
                                 </small>
                             </div>
 
-                            {{-- تاريخ الأمر --}}
+                            {{-- تاريخ الأمر الإداري --}}
                             <div class="form-group">
-                                <label for="order_date" class="required">تاريخ الأمر</label>
-                                <input type="date" class="form-control @error('order_date') is-invalid @enderror"
-                                    id="order_date" name="order_date" value="{{ old('order_date', date('Y-m-d')) }}"
-                                    required>
-                                @error('order_date')
+                                <label for="administrative_order_date" class="required">تاريخ الأمر الإداري</label>
+
+                                <input type="date"
+                                    class="form-control @error('administrative_order_date') is-invalid @enderror"
+                                    id="administrative_order_date" name="administrative_order_date"
+                                    value="{{ old('administrative_order_date', date('Y-m-d')) }}" required>
+
+                                @error('administrative_order_date')
                                     <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
+
                                 <small class="form-text text-muted">
-                                    تاريخ الأمر كما هو مكتوب في الكتاب الصادر
+                                    تاريخ الأمر كما هو مكتوب في الكتاب الصادر.
                                 </small>
                             </div>
 
                             <hr>
 
-                            {{-- الأزرار --}}
                             <div class="row">
                                 <div class="col-md-6">
                                     <button type="submit" class="btn btn-info btn-lg btn-block">
                                         <i class="fas fa-check-circle"></i> إصدار الأمر
                                     </button>
                                 </div>
+
                                 <div class="col-md-6">
                                     <a href="{{ route('hr.administrative-orders.show', $order->id) }}"
                                         class="btn btn-secondary btn-lg btn-block">
@@ -91,34 +104,40 @@
                         <div class="row">
                             <div class="col-md-6">
                                 <small class="text-muted">
-                                    <i class="fas fa-user"></i> منشئ الأمر: {{ $order->creator->name ?? '-' }}
+                                    <i class="fas fa-user"></i>
+                                    منشئ الأمر: {{ $order->creator->name ?? '-' }}
                                 </small>
                             </div>
+
                             <div class="col-md-6 text-right">
                                 <small class="text-muted">
-                                    <i class="fas fa-calendar"></i> تاريخ الإنشاء:
-                                    {{ $order->created_date->format('Y-m-d') }}
+                                    <i class="fas fa-calendar"></i>
+                                    تاريخ الإنشاء: {{ $order->created_date->format('Y-m-d') }}
                                 </small>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                {{-- قائمة الموظفين المختصرة --}}
+                {{-- قائمة الموظفين --}}
                 <div class="card mt-4">
                     <div class="card-header">
-                        <h5 class="mb-0"><i class="fas fa-users"></i> الموظفين في الأمر
-                            ({{ $order->employee_count }})
+                        <h5 class="mb-0">
+                            <i class="fas fa-users"></i>
+                            الموظفين في الأمر ({{ $order->employee_count }})
                         </h5>
                     </div>
+
                     <div class="card-body">
                         <div class="list-group" style="max-height: 300px; overflow-y: auto;">
                             @foreach ($order->details as $detail)
                                 <div class="list-group-item list-group-item-action">
+
                                     <div class="d-flex w-100 justify-content-between">
                                         <h6 class="mb-1">{{ $detail->employee->full_name }}</h6>
                                         <small>{{ $detail->employee->job_number }}</small>
                                     </div>
+
                                     <p class="mb-1">
                                         @if ($order->order_type === 'allowance')
                                             مرحلة {{ $detail->from_career_stage }} ← {{ $detail->to_career_stage }}
@@ -131,6 +150,7 @@
                         </div>
                     </div>
                 </div>
+
             </div>
         </div>
     </div>
@@ -152,20 +172,21 @@
 
     <script>
         $(document).ready(function() {
-            // التحقق من الرقم قبل الإرسال
-            $('form').submit(function(e) {
-                const orderNumber = $('#order_number').val().trim();
 
-                if (orderNumber === '') {
+            $('form').submit(function(e) {
+
+                const number = $('#administrative_order_number').val().trim();
+
+                if (number === '') {
                     e.preventDefault();
                     alert('الرجاء إدخال رقم الأمر');
-                    $('#order_number').focus();
+                    $('#administrative_order_number').focus();
                     return false;
                 }
 
-                // تأكيد الإرسال
                 return confirm('هل أنت متأكد من رقم وتاريخ الأمر؟ لن يمكن التعديل بعد الإصدار.');
             });
+
         });
     </script>
 </x-app-layout>

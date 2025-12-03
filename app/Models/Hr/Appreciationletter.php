@@ -18,6 +18,7 @@ class AppreciationLetter extends Model
         'letter_date',
         'year',
         'type',
+        'letter_category', // ✅ إضافة مهمة جداً
         'notes',
     ];
 

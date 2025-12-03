@@ -8,8 +8,49 @@ use App\Http\Controllers\HR\AcademicPlacementController;
 use App\Http\Controllers\HR\AdministrativeOrderController;
 use App\Http\Controllers\HR\EmployeeSearchAndDetailsController;
 use App\Http\Controllers\HR\EmployeeSearchController;
+use App\Http\Controllers\HR\HRDashboardController;
+use App\Http\Controllers\HR\LeaveController;
 
 Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
+        // ✅ لوحة تحكم الموارد البشرية
+        Route::get('/dashboard', [HRDashboardController::class, 'index'])->name('dashboard');
+
+        Route::prefix('leaves')->name('leaves.')->group(function () {
+
+                // قائمة الإجازات
+                Route::get('/', [LeaveController::class, 'index'])->name('index');
+
+                // إضافة إجازة
+                Route::get('/create', [LeaveController::class, 'create'])->name('create');
+                Route::post('/store', [LeaveController::class, 'store'])->name('store');
+
+                // أنواع الإجازات
+                Route::prefix('types')->name('types.')->group(function () {
+                        Route::get('/', [LeaveController::class, 'typesIndex'])->name('index');
+                        Route::get('/create', [LeaveController::class, 'createType'])->name('create');
+                        Route::post('/store', [LeaveController::class, 'storeType'])->name('store');
+                        Route::get('/{id}/edit', [LeaveController::class, 'editType'])->name('edit');
+                        Route::put('/{id}', [LeaveController::class, 'updateType'])->name('update');
+                });
+
+                // إجازات موظف محدد + تقرير
+                Route::get('/employee/{employeeId}', [LeaveController::class, 'employeeLeaves'])->name('employee');
+                Route::get('/employee/{employeeId}/report', [LeaveController::class, 'leaveReport'])->name('employee.report');
+
+                // عرض تفاصيل إجازة
+                Route::get('/{id}', [LeaveController::class, 'show'])->name('show');
+
+                // إنهاء إجازة (المباشرة)
+                Route::get('/{id}/end-form', [LeaveController::class, 'endForm'])->name('end-form');
+                Route::post('/{id}/end', [LeaveController::class, 'end'])->name('end');
+
+                // إلغاء إجازة (تغيير الحالة فقط)
+                Route::post('/{id}/cancel', [LeaveController::class, 'cancel'])->name('cancel');
+
+                // حذف إجازة نهائياً
+                Route::delete('/{id}', [LeaveController::class, 'destroy'])->name('destroy');
+        });
+
         Route::prefix('administrative-orders')->name('administrative-orders.')->group(function () {
 
                 // عرض القوائم

@@ -12,8 +12,20 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
+use App\Services\EmployeeCalculation\LeaveService; // ✅ إضافة
+
 class PromotionCalculationService
 {
+    /**
+     * ✅ خدمة الإجازات
+     */
+    protected LeaveService $leaveService;
+
+    public function __construct()
+    {
+        $this->leaveService = new LeaveService();
+    }
+
     /**
      * ✅ حساب تاريخ استحقاق الترفيع القادم - الطريقة الصحيحة
      * 
@@ -81,8 +93,18 @@ class PromotionCalculationService
             - $carriedMonths
             + $delayMonths;
 
-        // ✅ حساب تاريخ الاستحقاق
-        return $gradeStartDate->copy()->addMonths($totalRequiredMonths);
+        // ✅ حساب تاريخ الاستحقاق (قبل احتساب الإجازات)
+        $nextPromotionDate = $gradeStartDate->copy()->addMonths($totalRequiredMonths);
+
+        // ✅ تعديل تاريخ الاستحقاق بسبب الإجازات المؤثرة على الترفيع
+        // مثال: سنة إجازة بدون راتب تؤثر على الترفيع → يتأخر التاريخ سنة تقريباً
+        $nextPromotionDate = $this->leaveService->adjustDateForLeaves(
+            $nextPromotionDate,
+            $employee,
+            'promotion'
+        );
+
+        return $nextPromotionDate;
     }
 
     /**
@@ -133,17 +155,19 @@ class PromotionCalculationService
             return false;
         }
 
+        // ✅ منع الترفيع إذا عنده إجازة فعّالة تؤثر على الترفيع
+        if ($this->leaveService->hasActiveAffectingLeave($employee, 'promotion')) {
+            // Log::info('الموظف لديه إجازة مؤثرة فعّالة، غير مستحق للترفيع', ['id' => $employee->id]);
+            return false;
+        }
+
         $nextPromotionDate = $this->calculateNextPromotionDate($employee);
 
         if (!$nextPromotionDate) {
             return false;
         }
 
-        if ($nextPromotionDate->lte(now())) {
-            return true;
-        } else {
-            return false;
-        }
+        return $nextPromotionDate->lte(now());
     }
 
     /**
@@ -280,9 +304,24 @@ class PromotionCalculationService
 
         $totalRequiredMonths = $requiredMonths - $advancementMonths - $academicMonths - $carriedMonths + $delayMonths;
 
-        $nextPromotionDate = $gradeStartDate->copy()->addMonths($totalRequiredMonths);
+        // التاريخ النظري قبل احتساب الإجازات
+        $rawNextPromotionDate = $gradeStartDate->copy()->addMonths($totalRequiredMonths);
+
+        // ✅ تطبيق تأثير الإجازات المؤثرة على الترفيع
+        $adjustedNextPromotionDate = $this->leaveService->adjustDateForLeaves(
+            $rawNextPromotionDate,
+            $employee,
+            'promotion'
+        );
+
+        // كم شهر تقريباً أضافته الإجازات؟
+        $leaveExcludedMonths = max(
+            0,
+            $rawNextPromotionDate->diffInMonths($adjustedNextPromotionDate, false)
+        );
+
         $monthsPassed = $gradeStartDate->diffInMonths(now());
-        $monthsRemaining = max(0, $nextPromotionDate->diffInMonths(now(), false));
+        $monthsRemaining = max(0, $adjustedNextPromotionDate->diffInMonths(now(), false));
 
         $allowancesInGrade = AllowanceHistory::where('employee_id', $employee->id)
             ->where('job_grade_id', $employee->job_grade_id)
@@ -297,14 +336,16 @@ class PromotionCalculationService
             'carried_service_months' => $carriedMonths,
             'penalty_delay_months' => $delayMonths,
             'total_required_months' => $totalRequiredMonths,
+            'raw_next_promotion_date' => $rawNextPromotionDate->format('Y-m-d'),   // قبل الإجازات
+            'leave_excluded_months' => $leaveExcludedMonths,                       // من الإجازات
             'months_passed' => $monthsPassed,
             'months_remaining' => $monthsRemaining,
-            'next_promotion_date' => $nextPromotionDate->format('Y-m-d'),
+            'next_promotion_date' => $adjustedNextPromotionDate->format('Y-m-d'),  // بعد الإجازات
             'allowances_completed' => $allowancesInGrade,
             'allowances_required' => $gradeRule->max_allowances,
             'allowances_remaining' => max(0, $gradeRule->max_allowances - $allowancesInGrade),
             'is_eligible' => $this->isEligibleForPromotion($employee),
-            'calculation_formula' => "{$requiredMonths} - {$advancementMonths} - {$academicMonths} - {$carriedMonths} + {$delayMonths} = {$totalRequiredMonths} شهر",
+            'calculation_formula' => "{$requiredMonths} - {$advancementMonths} - {$academicMonths} - {$carriedMonths} + {$delayMonths} = {$totalRequiredMonths} شهر (قبل احتساب الإجازات)",
         ];
     }
 
