@@ -5,6 +5,8 @@ namespace App\Services\EmployeeCalculation;
 use App\Models\Basic\Employee\Employee;
 use App\Models\HR\EmployeePenalty;
 use App\Models\HR\PenaltyType;
+use App\Models\HR\AppreciationLetter;
+use App\Models\HR\AppreciationLetterUsage;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -195,23 +197,59 @@ class PenaltyService
     }
 
     /**
-     * ✅ إلغاء عقوبة بالشكر (المادة 21 ثانياً)
+     * ✅ الحصول على كتب الشكر المتاحة لإلغاء عقوبة
+     * 
+     * @param int $penaltyId
+     * @return array ['available' => Collection, 'required_count' => int]
+     */
+    public function getAvailableAppreciationsForCancellation(int $penaltyId): array
+    {
+        $penalty = EmployeePenalty::with(['employee', 'penaltyType'])->findOrFail($penaltyId);
+
+        // التحقق من إمكانية الإلغاء بالشكر
+        if (!$penalty->canBeCancelledByAppreciation()) {
+            return [
+                'available' => collect([]),
+                'required_count' => 0,
+                'can_cancel' => false,
+                'reason' => 'هذا النوع من العقوبات لا يمكن إلغاؤه بالشكر حسب القانون'
+            ];
+        }
+
+        $requiredCount = $penalty->getAppreciationsRequiredToCancel();
+
+        // الحصول على كتب الشكر المتاحة (الصادرة بعد العقوبة وغير المستخدمة)
+        $availableLetters = AppreciationLetterUsage::getAvailableLettersForPenaltyCancellation(
+            $penalty->employee,
+            $penalty->penalty_date
+        );
+
+        return [
+            'available' => $availableLetters,
+            'required_count' => $requiredCount,
+            'can_cancel' => $availableLetters->count() >= $requiredCount,
+            'reason' => null
+        ];
+    }
+
+    /**
+     * ✅ إلغاء عقوبة بالشكر (المادة 21 ثانياً) - مع تحديد كتب الشكر
      * 
      * "إذا كان الموظف معاقباً فإن الشكر يلغي عقوبة لفت النظر 
      * وإذا حصل على شكرين فيلغيان عقوبة الإنذار المفروضة عليه"
      * 
      * @param int $penaltyId
-     * @param int $appreciationCount عدد الشكر المتوفرة
+     * @param array $letterIds معرفات كتب الشكر المختارة
      * @param string $orderNumber رقم الأمر
      * @return bool
      * @throws \Exception
      */
     public function cancelPenaltyByAppreciation(
         int $penaltyId,
-        int $appreciationCount,
+        array $letterIds,
         string $orderNumber
     ): bool {
-        $penalty = EmployeePenalty::with('penaltyType')->findOrFail($penaltyId);
+        $penalty = EmployeePenalty::with(['employee', 'penaltyType'])->findOrFail($penaltyId);
 
         // ✅ التحقق من إمكانية الإلغاء بالشكر
         if (!$penalty->canBeCancelledByAppreciation()) {
@@ -220,15 +258,40 @@ class PenaltyService
             );
         }
 
-        // ✅ التحقق من كفاية عدد الشكر
-        $requiredAppreciations = $penalty->getAppreciationsRequiredToCancel();
-        if ($appreciationCount < $requiredAppreciations) {
+        // ✅ التحقق من عدد كتب الشكر
+        $requiredCount = $penalty->getAppreciationsRequiredToCancel();
+        if (count($letterIds) < $requiredCount) {
             throw new \Exception(
-                "يتطلب إلغاء هذه العقوبة {$requiredAppreciations} شكر، لكن متوفر فقط {$appreciationCount}"
+                "يتطلب إلغاء هذه العقوبة {$requiredCount} كتاب شكر، لكن تم تحديد " . count($letterIds) . " فقط"
             );
         }
 
-        // ✅ الإلغاء
+        // ✅ التحقق من صحة كل كتاب شكر
+        foreach ($letterIds as $letterId) {
+            [$canUse, $error] = AppreciationLetterUsage::canUseLetterForPenaltyCancellation(
+                $letterId,
+                $penalty->employee_id,
+                $penalty->penalty_date
+            );
+
+            if (!$canUse) {
+                $letter = AppreciationLetter::find($letterId);
+                throw new \Exception(
+                    "كتاب الشكر رقم '{$letter->letter_number}': {$error}"
+                );
+            }
+        }
+
+        // ✅ تسجيل استخدام كتب الشكر
+        foreach ($letterIds as $letterId) {
+            AppreciationLetterUsage::recordPenaltyCancellation(
+                $letterId,
+                $penalty->employee_id,
+                $penaltyId
+            );
+        }
+
+        // ✅ إلغاء العقوبة
         return $this->cancelPenalty(
             $penaltyId,
             $orderNumber,

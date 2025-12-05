@@ -109,10 +109,10 @@ class AllowanceCalculationService
     }
 
     /**
-     * ✅ تحديد نقطة البداية لحساب العلاوة
+     * ✅ تحديد نقطة البداية لحساب العلاوة (محدّث)
      * 
      * الأولوية:
-     * 1. آخر علاوة في السجل التاريخي
+     * 1. آخر علاوة في السجل التاريخي (من allowance_date وليس effective_date)
      * 2. تاريخ المرحلة الحالية (career_stage_date)
      * 3. تاريخ بداية الدرجة (job_grade_date)
      * 4. تاريخ التعيين (hiring_date)
@@ -123,11 +123,11 @@ class AllowanceCalculationService
         if ($allowancesInGrade > 0) {
             $lastAllowance = AllowanceHistory::where('employee_id', $employee->id)
                 ->where('job_grade_id', $employee->job_grade_id)
-                ->orderBy('effective_date', 'desc')
+                ->orderBy('allowance_date', 'desc') // ✅ تاريخ الاستحقاق وليس التنفيذ
                 ->first();
 
             if ($lastAllowance) {
-                return Carbon::parse($lastAllowance->effective_date);
+                return Carbon::parse($lastAllowance->allowance_date); // ✅ تاريخ الاستحقاق
             }
         }
 

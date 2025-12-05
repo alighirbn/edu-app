@@ -8,6 +8,9 @@ use App\Models\HR\AdministrativeOrder;
 use App\Models\HR\AdministrativeOrderDetail;
 use App\Models\HR\AllowanceHistory;
 use App\Models\HR\PromotionHistory;
+use App\Models\HR\AppreciationLetter;
+use App\Models\HR\AppreciationLetterUsage;
+use App\Models\HR\PmAppreciationUsage;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -26,6 +29,312 @@ class AdministrativeOrderService
     }
 
     /**
+     * ✅ تنفيذ علاوة - مع تسجيل استخدام كتب الشكر
+     * 
+     * ⚠️ مهم جداً: تاريخ المرحلة الجديدة يجب أن يكون تاريخ الاستحقاق الأصلي
+     * وليس تاريخ التنفيذ، لضمان استمرارية حساب العلاوة التالية
+     */
+    private function executeAllowanceDetail(
+        Employee $employee,
+        AdministrativeOrderDetail $detail,
+        AdministrativeOrder $order,
+        Carbon $executionDate
+    ): array {
+        // ✅ تحديد تاريخ المرحلة الجديدة (تاريخ الاستحقاق الأصلي)
+        $newCareerStageDate = $detail->eligibility_date
+            ? Carbon::parse($detail->eligibility_date)
+            : ($employee->next_allowance_date
+                ? Carbon::parse($employee->next_allowance_date)
+                : $executionDate);
+
+        // تحديث بيانات الموظف
+        $employee->update([
+            'career_stage_id'   => $detail->to_career_stage,
+            'nominal_salary'    => $detail->new_salary,
+            'career_stage_date' => $newCareerStageDate, // ✅ تاريخ الاستحقاق وليس التنفيذ
+        ]);
+
+        // تسجيل في سجل العلاوات
+        AllowanceHistory::create([
+            'employee_id'        => $employee->id,
+            'from_career_stage'  => $detail->from_career_stage,
+            'to_career_stage'    => $detail->to_career_stage,
+            'job_grade_id'       => $detail->to_job_grade,
+            'old_salary'         => $detail->old_salary,
+            'new_salary'         => $detail->new_salary,
+            'allowance_date'     => $newCareerStageDate, // ✅ تاريخ الاستحقاق
+            'effective_date'     => $executionDate,      // تاريخ التنفيذ الفعلي
+            'notes'              => "تنفيذ أمر إداري رقم {$order->order_number}",
+        ]);
+
+        // ✅ تسجيل استخدام كتب الشكر (استخدام تاريخ الاستحقاق)
+        $this->recordAppreciationUsageForAllowance($employee, $order, $newCareerStageDate);
+
+        // إعادة حساب تواريخ الاستحقاق
+        $recalculationService = new EmployeeRecalculationService();
+        $recalculationService->recalculateSingleEmployee($employee->id);
+
+        return [
+            'success' => true,
+            'message' => 'تم تنفيذ العلاوة بنجاح',
+        ];
+    }
+
+    /**
+     * ✅ تنفيذ ترفيع - مع تسجيل استخدام كتب الشكر
+     * 
+     * ⚠️ مهم جداً: تاريخ الدرجة والمرحلة الجديدة يجب أن يكون تاريخ الاستحقاق الأصلي
+     */
+    private function executePromotionDetail(
+        Employee $employee,
+        AdministrativeOrderDetail $detail,
+        AdministrativeOrder $order,
+        Carbon $executionDate
+    ): array {
+        // ✅ حفظ معرف الدرجة القديمة قبل التحديث
+        $oldJobGradeId = $employee->job_grade_id;
+
+        // ✅ تحديد تاريخ الدرجة الجديدة (تاريخ الاستحقاق الأصلي)
+        $newJobGradeDate = $detail->eligibility_date
+            ? Carbon::parse($detail->eligibility_date)
+            : ($employee->next_promotion_date
+                ? Carbon::parse($employee->next_promotion_date)
+                : $executionDate);
+
+        // تحديث بيانات الموظف
+        $employee->update([
+            'job_grade_id'           => $detail->to_job_grade,
+            'career_stage_id'        => $detail->to_career_stage,
+            'nominal_salary'         => $detail->new_salary,
+            'job_grade_date'         => $newJobGradeDate,    // ✅ تاريخ الاستحقاق
+            'career_stage_date'      => $newJobGradeDate,    // ✅ تاريخ الاستحقاق
+            'carried_service_months' => 0, // تصفير الفترة المدورة
+        ]);
+
+        // تسجيل في سجل الترفيعات
+        PromotionHistory::create([
+            'employee_id'        => $employee->id,
+            'from_job_grade'     => $detail->from_job_grade,
+            'to_job_grade'       => $detail->to_job_grade,
+            'from_career_stage'  => $detail->from_career_stage,
+            'to_career_stage'    => $detail->to_career_stage,
+            'old_salary'         => $detail->old_salary,
+            'new_salary'         => $detail->new_salary,
+            'promotion_date'     => $newJobGradeDate, // ✅ تاريخ الاستحقاق
+            'promotion_type'     => 'regular',
+            'order_number'       => $order->order_number,
+            'order_date'         => $order->order_date,
+            'notes'              => 'ترفيع دوري',
+        ]);
+
+        // ✅ تسجيل استخدام كتب الشكر (باستخدام الدرجة القديمة وتاريخ الاستحقاق)
+        $this->recordAppreciationUsageForPromotion($employee, $order, $newJobGradeDate, $oldJobGradeId);
+
+        // إعادة حساب تواريخ الاستحقاق
+        $recalculationService = new EmployeeRecalculationService();
+        $recalculationService->recalculateSingleEmployee($employee->id);
+
+        return [
+            'success' => true,
+            'message' => 'تم تنفيذ الترفيع بنجاح',
+        ];
+    }
+
+    /**
+     * ✅ تسجيل استخدام كتب الشكر للعلاوة (محدّث)
+     * 
+     * @param Employee $employee
+     * @param AdministrativeOrder $order
+     * @param Carbon $executionDate
+     */
+    private function recordAppreciationUsageForAllowance(
+        Employee $employee,
+        AdministrativeOrder $order,
+        Carbon $executionDate
+    ): void {
+        $year = $executionDate->year;
+
+        // ✅ الحصول على كتب الشكر المنطبقة على الموظف لهذه السنة
+        // الدالة ترجع مصفوفة من المصفوفات وليس كائنات
+        $appreciationLettersArray = $this->appreciationService->getEmployeeAppreciationLetters(
+            $employee,
+            $year,
+            'allowance'
+        );
+
+        foreach ($appreciationLettersArray as $letterData) {
+            // ✅ letterData هي مصفوفة تحتوي على: id, title, letter_number, category, etc.
+            $letterId = $letterData['id'];
+            $letterCategory = $letterData['category'] === 'رئيس وزراء' ? 'prime_minister' : 'regular';
+
+            // التحقق من عدم التسجيل المسبق
+            if ($letterCategory === 'regular') {
+                $alreadyRecorded = AppreciationLetterUsage::where('appreciation_letter_id', $letterId)
+                    ->where('employee_id', $employee->id)
+                    ->where('used_for', 'allowance')
+                    ->where('year', $year)
+                    ->exists();
+
+                if ($alreadyRecorded) {
+                    continue;
+                }
+
+                // ✅ تسجيل استخدام كتاب شكر عادي
+                AppreciationLetterUsage::create([
+                    'appreciation_letter_id' => $letterId,
+                    'employee_id' => $employee->id,
+                    'administrative_order_id' => $order->id,
+                    'used_for' => 'allowance',
+                    'used_date' => $executionDate,
+                    'year' => $year,
+                    'months_credited' => 1,
+                    'selected_by_user' => false,
+                ]);
+            } else {
+                // ✅ كتاب رئيس وزراء
+                $pmUsed = PmAppreciationUsage::where('employee_id', $employee->id)
+                    ->where('year', $year)
+                    ->where('used_for', 'allowance')
+                    ->exists();
+
+                if (!$pmUsed) {
+                    PmAppreciationUsage::create([
+                        'employee_id' => $employee->id,
+                        'appreciation_letter_id' => $letterId,
+                        'year' => $year,
+                        'used_for' => 'allowance',
+                        'administrative_order_id' => $order->id,
+                        'used_date' => $executionDate,
+                    ]);
+                }
+            }
+        }
+    }
+
+    /**
+     * ✅ تسجيل استخدام كتب الشكر للترفيع (محدّث)
+     * 
+     * @param Employee $employee
+     * @param AdministrativeOrder $order
+     * @param Carbon $executionDate
+     * @param int $oldJobGradeId معرف الدرجة القديمة (قبل التحديث)
+     */
+    private function recordAppreciationUsageForPromotion(
+        Employee $employee,
+        AdministrativeOrder $order,
+        Carbon $executionDate,
+        int $oldJobGradeId
+    ): void {
+        // تحديد تاريخ بداية الدرجة القديمة
+        $gradeStartDate = $this->determineGradeStartDateForOldGrade($employee->id, $oldJobGradeId);
+
+        // ✅ الحصول على جميع السنوات من بداية الدرجة حتى الآن
+        $startYear = $gradeStartDate->year;
+        $endYear = $executionDate->year;
+
+        // ✅ تسجيل كتب الشكر لكل سنة في هذه الفترة
+        for ($year = $startYear; $year <= $endYear; $year++) {
+            // ✅ الحصول على كتب الشكر المنطبقة لهذه السنة
+            $appreciationLettersArray = $this->appreciationService->getEmployeeAppreciationLetters(
+                $employee,
+                $year,
+                'promotion'
+            );
+
+            foreach ($appreciationLettersArray as $letterData) {
+                $letterId = $letterData['id'];
+                $letterCategory = $letterData['category'] === 'رئيس وزراء' ? 'prime_minister' : 'regular';
+
+                // التحقق من عدم التسجيل المسبق
+                if ($letterCategory === 'regular') {
+                    $alreadyRecorded = AppreciationLetterUsage::where('appreciation_letter_id', $letterId)
+                        ->where('employee_id', $employee->id)
+                        ->where('used_for', 'promotion')
+                        ->where('year', $year)
+                        ->exists();
+
+                    if ($alreadyRecorded) {
+                        continue;
+                    }
+
+                    // ✅ تسجيل استخدام كتاب شكر عادي
+                    AppreciationLetterUsage::create([
+                        'appreciation_letter_id' => $letterId,
+                        'employee_id' => $employee->id,
+                        'administrative_order_id' => $order->id,
+                        'used_for' => 'promotion',
+                        'used_date' => $executionDate,
+                        'year' => $year,
+                        'months_credited' => 1,
+                        'selected_by_user' => false,
+                    ]);
+                } else {
+                    // ✅ كتاب رئيس وزراء
+                    $pmUsed = PmAppreciationUsage::where('employee_id', $employee->id)
+                        ->where('year', $year)
+                        ->where('used_for', 'promotion')
+                        ->exists();
+
+                    if (!$pmUsed) {
+                        PmAppreciationUsage::create([
+                            'employee_id' => $employee->id,
+                            'appreciation_letter_id' => $letterId,
+                            'year' => $year,
+                            'used_for' => 'promotion',
+                            'administrative_order_id' => $order->id,
+                            'used_date' => $executionDate,
+                        ]);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * ✅ تحديد تاريخ بداية الدرجة (للدرجة الحالية)
+     */
+    private function determineGradeStartDate(Employee $employee): Carbon
+    {
+        $lastPromotion = PromotionHistory::where('employee_id', $employee->id)
+            ->where('to_job_grade', $employee->job_grade_id)
+            ->orderBy('promotion_date', 'desc')
+            ->first();
+
+        if ($lastPromotion) {
+            return Carbon::parse($lastPromotion->promotion_date);
+        }
+
+        if ($employee->job_grade_date) {
+            return Carbon::parse($employee->job_grade_date);
+        }
+
+        return Carbon::parse($employee->hiring_date);
+    }
+
+    /**
+     * ✅ تحديد تاريخ بداية الدرجة (لدرجة محددة)
+     */
+    private function determineGradeStartDateForOldGrade(int $employeeId, int $jobGradeId): Carbon
+    {
+        $lastPromotion = PromotionHistory::where('employee_id', $employeeId)
+            ->where('to_job_grade', $jobGradeId)
+            ->orderBy('promotion_date', 'desc')
+            ->first();
+
+        if ($lastPromotion) {
+            return Carbon::parse($lastPromotion->promotion_date);
+        }
+
+        $employee = Employee::find($employeeId);
+
+        if ($employee && $employee->job_grade_date) {
+            return Carbon::parse($employee->job_grade_date);
+        }
+
+        return Carbon::parse($employee->hiring_date);
+    }
+
+    /**
      * ✅ إنشاء قائمة مستحقي العلاوات
      */
     public function createAllowanceOrder(?array $employeeIds = null): array
@@ -33,7 +342,6 @@ class AdministrativeOrderService
         try {
             DB::beginTransaction();
 
-            // الحصول على الموظفين المستحقين
             $eligibleEmployees = $this->getEligibleEmployeesForAllowance($employeeIds);
 
             if ($eligibleEmployees->isEmpty()) {
@@ -43,7 +351,6 @@ class AdministrativeOrderService
                 ];
             }
 
-            // إنشاء الأمر الإداري
             $order = AdministrativeOrder::create([
                 'order_type'   => 'allowance',
                 'status'       => 'draft',
@@ -51,27 +358,22 @@ class AdministrativeOrderService
                 'created_by'   => auth()->id(),
             ]);
 
-            // إضافة تفاصيل الموظفين
             $detailsAdded = 0;
 
             foreach ($eligibleEmployees as $employee) {
                 $calculationDetails = $this->allowanceService->getAllowanceCalculationDetails($employee);
 
-                // المرحلة القديمة والجديدة
                 $fromCareerStage = $employee->career_stage_id;
                 $toCareerStage   = $fromCareerStage + 1;
 
-                // الراتب القديم من سلم الرواتب
                 $oldSalary = Salary_Scale::where('job_grade_id', $employee->job_grade_id)
                     ->where('career_stage_id', $fromCareerStage)
                     ->value('salary') ?? 0;
 
-                // الراتب الجديد من سلم الرواتب
                 $newSalary = Salary_Scale::where('job_grade_id', $employee->job_grade_id)
                     ->where('career_stage_id', $toCareerStage)
                     ->value('salary') ?? 0;
 
-                // في حال عدم العثور على راتب في السلم، نتجاوز هذا الموظف لتفادي إدخالات خاطئة
                 if ($oldSalary == 0 || $newSalary == 0) {
                     Log::warning('لم يتم العثور على راتب في السلم لموظف في قائمة العلاوات', [
                         'employee_id'       => $employee->id,
@@ -85,17 +387,13 @@ class AdministrativeOrderService
                 AdministrativeOrderDetail::create([
                     'administrative_order_id' => $order->id,
                     'employee_id'             => $employee->id,
-
                     'from_job_grade'          => $employee->job_grade_id,
-                    'to_job_grade'            => $employee->job_grade_id, // في العلاوة تبقى نفس الدرجة
-
+                    'to_job_grade'            => $employee->job_grade_id,
                     'from_career_stage'       => $fromCareerStage,
                     'to_career_stage'         => $toCareerStage,
-
                     'old_salary'              => $oldSalary,
                     'new_salary'              => $newSalary,
                     'salary_difference'       => $newSalary - $oldSalary,
-
                     'eligibility_date'        => $calculationDetails['next_allowance_date'] ?? null,
                     'calculation_details'     => $calculationDetails,
                     'status'                  => 'pending',
@@ -138,7 +436,6 @@ class AdministrativeOrderService
         try {
             DB::beginTransaction();
 
-            // الحصول على الموظفين المستحقين
             $eligibleEmployees = $this->getEligibleEmployeesForPromotion($employeeIds);
 
             if ($eligibleEmployees->isEmpty()) {
@@ -148,7 +445,6 @@ class AdministrativeOrderService
                 ];
             }
 
-            // إنشاء الأمر الإداري
             $order = AdministrativeOrder::create([
                 'order_type'   => 'promotion',
                 'status'       => 'draft',
@@ -156,26 +452,21 @@ class AdministrativeOrderService
                 'created_by'   => auth()->id(),
             ]);
 
-            // إضافة تفاصيل الموظفين
             $detailsAdded = 0;
 
             foreach ($eligibleEmployees as $employee) {
                 $calculationDetails = $this->promotionService->getPromotionCalculationDetails($employee);
 
-                // الدرجة القديمة والجديدة
                 $fromGrade = $employee->job_grade_id;
-                $toGrade   = $fromGrade - 1; // حسب نظامك الحالي
+                $toGrade   = $fromGrade - 1;
 
-                // المرحلة القديمة والجديدة (في الترفيع المرحلة تبدأ من 1)
                 $fromCareerStage = $employee->career_stage_id;
                 $toCareerStage   = 1;
 
-                // الراتب القديم من سلم الرواتب
                 $oldSalary = Salary_Scale::where('job_grade_id', $fromGrade)
                     ->where('career_stage_id', $fromCareerStage)
                     ->value('salary') ?? 0;
 
-                // الراتب الجديد من سلم الرواتب
                 $newSalary = Salary_Scale::where('job_grade_id', $toGrade)
                     ->where('career_stage_id', $toCareerStage)
                     ->value('salary') ?? 0;
@@ -194,17 +485,13 @@ class AdministrativeOrderService
                 AdministrativeOrderDetail::create([
                     'administrative_order_id' => $order->id,
                     'employee_id'             => $employee->id,
-
                     'from_job_grade'          => $fromGrade,
                     'to_job_grade'            => $toGrade,
-
                     'from_career_stage'       => $fromCareerStage,
                     'to_career_stage'         => $toCareerStage,
-
                     'old_salary'              => $oldSalary,
                     'new_salary'              => $newSalary,
                     'salary_difference'       => $newSalary - $oldSalary,
-
                     'eligibility_date'        => $calculationDetails['next_promotion_date'] ?? null,
                     'calculation_details'     => $calculationDetails,
                     'status'                  => 'pending',
@@ -246,7 +533,6 @@ class AdministrativeOrderService
     {
         $query = Employee::query();
 
-        // تصفية أولية
         $query->whereNotNull('next_allowance_date')
             ->whereDate('next_allowance_date', '<=', now())
             ->where('career_stage_id', '<', 11);
@@ -267,7 +553,6 @@ class AdministrativeOrderService
     {
         $query = Employee::query();
 
-        // تصفية أولية
         $query->whereNotNull('next_promotion_date')
             ->whereDate('next_promotion_date', '<=', now())
             ->where('job_grade_id', '>', 1);
@@ -282,7 +567,7 @@ class AdministrativeOrderService
     }
 
     /**
-     * ✅ إرسال الأمر إلى الصادرة (draft → pending)
+     * ✅ إرسال الأمر إلى الصادرة
      */
     public function sendToPending(int $orderId): array
     {
@@ -313,7 +598,7 @@ class AdministrativeOrderService
     }
 
     /**
-     * ✅ إصدار الأمر (إضافة رقم وتاريخ من الصادرة)
+     * ✅ إصدار الأمر
      */
     public function issueOrder(int $orderId, string $orderNumber, $orderDate): array
     {
@@ -344,7 +629,7 @@ class AdministrativeOrderService
     }
 
     /**
-     * ✅ تنفيذ الأمر الإداري (تطبيق العلاوات/الترفيعات)
+     * ✅ تنفيذ الأمر الإداري
      */
     public function executeOrder(int $orderId, ?Carbon $executionDate = null): array
     {
@@ -431,107 +716,6 @@ class AdministrativeOrderService
                 'message' => $e->getMessage(),
             ];
         }
-    }
-
-    /**
-     * تنفيذ علاوة
-     */
-    private function executeAllowanceDetail(
-        Employee $employee,
-        AdministrativeOrderDetail $detail,
-        AdministrativeOrder $order,
-        Carbon $executionDate
-    ): array {
-        // تحديث بيانات الموظف
-        $employee->update([
-            'career_stage_id'  => $detail->to_career_stage,
-            'nominal_salary'   => $detail->new_salary,
-            'career_stage_date' => $executionDate,
-        ]);
-
-        // تسجيل في سجل العلاوات
-        AllowanceHistory::create([
-            'employee_id'       => $employee->id,
-            'from_career_stage' => $detail->from_career_stage,
-            'to_career_stage'   => $detail->to_career_stage,
-            'job_grade_id'      => $employee->job_grade_id,
-            'old_salary'        => $detail->old_salary,
-            'new_salary'        => $detail->new_salary,
-            'allowance_date'    => $executionDate,
-            'effective_date'    => $executionDate,
-            'notes'             => "أمر إداري رقم {$order->order_number}",
-        ]);
-
-        // تسجيل استخدام كتب الشكر
-        $currentYear = $executionDate->year;
-        $this->appreciationService->recordLetterUsageForOrder(
-            $employee,
-            $currentYear,
-            'allowance',
-            $order->id
-        );
-
-        // إعادة حساب التواريخ
-        $recalculationService = new EmployeeRecalculationService();
-        $recalculationService->recalculateSingleEmployee($employee->id);
-
-        return [
-            'success' => true,
-            'message' => 'تم تنفيذ العلاوة بنجاح',
-        ];
-    }
-
-    /**
-     * تنفيذ ترفيع
-     */
-    private function executePromotionDetail(
-        Employee $employee,
-        AdministrativeOrderDetail $detail,
-        AdministrativeOrder $order,
-        Carbon $executionDate
-    ): array {
-        // تحديث بيانات الموظف
-        $employee->update([
-            'job_grade_id'           => $detail->to_job_grade,
-            'career_stage_id'        => $detail->to_career_stage,
-            'nominal_salary'         => $detail->new_salary,
-            'job_grade_date'         => $executionDate,
-            'career_stage_date'      => $executionDate,
-            'carried_service_months' => 0,
-        ]);
-
-        // تسجيل في سجل الترفيعات
-        PromotionHistory::create([
-            'employee_id'       => $employee->id,
-            'from_job_grade'    => $detail->from_job_grade,
-            'to_job_grade'      => $detail->to_job_grade,
-            'from_career_stage' => $detail->from_career_stage,
-            'to_career_stage'   => $detail->to_career_stage,
-            'old_salary'        => $detail->old_salary,
-            'new_salary'        => $detail->new_salary,
-            'promotion_date'    => $executionDate,
-            'order_number'      => $order->order_number,
-            'order_date'        => $order->order_date,
-            'notes'             => "أمر إداري رقم {$order->order_number}",
-        ]);
-
-        // تسجيل استخدام كتب الشكر
-        $currentYear = $executionDate->year;
-        $this->appreciationService->recordLetterUsageForOrder(
-            $employee,
-            $currentYear,
-            'promotion',
-            $order->id
-        );
-
-        // إعادة حساب التواريخ
-        $recalculationService = new EmployeeRecalculationService();
-        $recalculationService->recalculateSingleEmployee($employee->id);
-
-        return [
-            'success' => true,
-            'message' => 'تم تنفيذ الترفيع بنجاح',
-        ];
     }
 
     /**

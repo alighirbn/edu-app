@@ -149,7 +149,7 @@ class PenaltyController extends Controller
     }
 
     /**
-     * صفحة إلغاء عقوبة
+     * ✅ صفحة إلغاء عقوبة (عادي)
      */
     public function cancelForm($id)
     {
@@ -166,21 +166,18 @@ class PenaltyController extends Controller
                 ->with('error', 'لا يمكن إلغاء عقوبة منتهية');
         }
 
-        // ✅ معلومات إضافية
-        $canBeCancelledByAppreciation = $penalty->canBeCancelledByAppreciation();
-
-        return view('hr.penalties.cancel', compact('penalty', 'canBeCancelledByAppreciation'));
+        return view('hr.penalties.cancel', compact('penalty'));
     }
 
     /**
-     * إلغاء عقوبة
+     * إلغاء عقوبة (عادي)
      */
     public function cancel(Request $request, $id)
     {
         $validated = $request->validate([
             'cancellation_order_number' => 'required|string|max:100',
             'cancellation_date' => 'nullable|date',
-            'cancellation_reason' => 'required|in:administrative,appreciation,judicial,other',
+            'cancellation_reason' => 'required|in:administrative,judicial,other',
         ]);
 
         try {
@@ -193,10 +190,8 @@ class PenaltyController extends Controller
                 reason: $request->cancellation_reason
             );
 
-            $message = 'تم إلغاء العقوبة بنجاح وإعادة حساب تواريخ الاستحقاق';
-
             return redirect()->route('hr.penalties.index')
-                ->with('success', $message);
+                ->with('success', 'تم إلغاء العقوبة بنجاح وإعادة حساب تواريخ الاستحقاق');
         } catch (\Exception $e) {
             return redirect()->back()
                 ->withErrors(['error' => $e->getMessage()])
@@ -205,24 +200,55 @@ class PenaltyController extends Controller
     }
 
     /**
-     * ✅ إلغاء عقوبة بالشكر (المادة 21)
+     * ✅ صفحة إلغاء عقوبة بالشكر (جديد - مع اختيار الكتب)
+     */
+    public function cancelByAppreciationForm($id)
+    {
+        $penalty = EmployeePenalty::with(['employee', 'penaltyType'])->findOrFail($id);
+
+        // التحقق من الحالة
+        if ($penalty->isCancelled()) {
+            return redirect()->route('hr.penalties.show', $id)
+                ->with('error', 'هذه العقوبة ملغاة بالفعل');
+        }
+
+        if (!$penalty->isActive()) {
+            return redirect()->route('hr.penalties.show', $id)
+                ->with('error', 'لا يمكن إلغاء عقوبة منتهية');
+        }
+
+        // ✅ التحقق من إمكانية الإلغاء بالشكر
+        if (!$penalty->canBeCancelledByAppreciation()) {
+            return redirect()->route('hr.penalties.show', $id)
+                ->with('error', 'هذا النوع من العقوبات لا يمكن إلغاؤه بالشكر حسب القانون (المادة 21)');
+        }
+
+        // ✅ الحصول على كتب الشكر المتاحة
+        $appreciationInfo = $this->service->getAvailableAppreciationsForCancellation($id);
+
+        return view('hr.penalties.cancel_by_appreciation', compact('penalty', 'appreciationInfo'));
+    }
+
+    /**
+     * ✅ إلغاء عقوبة بالشكر (المادة 21) - مع الكتب المحددة
      */
     public function cancelByAppreciation(Request $request, $id)
     {
         $validated = $request->validate([
-            'appreciation_count' => 'required|integer|min:1|max:10',
+            'letter_ids' => 'required|array|min:1',
+            'letter_ids.*' => 'exists:appreciation_letters,id',
             'cancellation_order_number' => 'required|string|max:100',
         ]);
 
         try {
             $this->service->cancelPenaltyByAppreciation(
                 penaltyId: $id,
-                appreciationCount: $request->appreciation_count,
+                letterIds: $request->letter_ids,
                 orderNumber: $request->cancellation_order_number
             );
 
             return redirect()->route('hr.penalties.index')
-                ->with('success', 'تم إلغاء العقوبة بالشكر بنجاح (المادة 21)');
+                ->with('success', 'تم إلغاء العقوبة بالشكر بنجاح (المادة 21 ثانياً)');
         } catch (\Exception $e) {
             return redirect()->back()
                 ->withErrors(['error' => $e->getMessage()])

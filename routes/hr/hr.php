@@ -142,30 +142,34 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 Route::get('/employee/{employeeId}', [AppreciationLetterController::class, 'employeeLetters'])->name('employee');
         });
 
-        // ========== العقوبات ==========
+
+        // العقوبات - Penalties
         Route::prefix('penalties')->name('penalties.')->group(function () {
+
+                // Routes الأساسية
                 Route::get('/', [PenaltyController::class, 'index'])->name('index');
                 Route::get('/create', [PenaltyController::class, 'create'])->name('create');
                 Route::post('/', [PenaltyController::class, 'store'])->name('store');
                 Route::get('/{id}', [PenaltyController::class, 'show'])->name('show');
+                Route::delete('/{id}', [PenaltyController::class, 'destroy'])->name('destroy');
 
-                // إلغاء عقوبة
-                Route::get('/{id}/cancel', [PenaltyController::class, 'cancelForm'])->name('cancel.form');
+                // ✅ إلغاء عادي
+                Route::get('/{id}/cancel', [PenaltyController::class, 'cancelForm'])->name('cancel-form');
                 Route::post('/{id}/cancel', [PenaltyController::class, 'cancel'])->name('cancel');
 
                 // ✅ إلغاء بالشكر (جديد)
+                Route::get('/{id}/cancel-by-appreciation', [PenaltyController::class, 'cancelByAppreciationForm'])
+                        ->name('cancel-by-appreciation-form');
                 Route::post('/{id}/cancel-by-appreciation', [PenaltyController::class, 'cancelByAppreciation'])
                         ->name('cancel-by-appreciation');
 
-                Route::delete('/{id}', [PenaltyController::class, 'destroy'])->name('destroy');
-
-                // عقوبات موظف
+                // عقوبات موظف محدد
                 Route::get('/employee/{employeeId}', [PenaltyController::class, 'employeePenalties'])
                         ->name('employee-penalties');
 
-                // ✅ AJAX: معلومات نوع العقوبة (جديد)
-                Route::get('/type/{id}/info', [PenaltyController::class, 'getPenaltyTypeInfo'])
-                        ->name('type-info');
+                // AJAX
+                Route::get('/penalty-type/{id}/info', [PenaltyController::class, 'getPenaltyTypeInfo'])
+                        ->name('penalty-type-info');
         });
 
         // ========== العلاوات والترفيعات ==========

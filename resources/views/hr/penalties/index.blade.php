@@ -14,6 +14,12 @@
                 </div>
             @endif
 
+            @if (session('error'))
+                <div class="mb-4 p-4 bg-red-100 border border-red-400 text-red-700 rounded">
+                    {{ session('error') }}
+                </div>
+            @endif
+
             <!-- زر إضافة -->
             <div class="mb-6">
                 <a href="{{ route('hr.penalties.create') }}"
@@ -35,11 +41,32 @@
                                 class="select2-employee-filter block mt-1 w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm">
                                 <option value="">{{ __('الكل') }}</option>
 
-                                @if (isset($selectedEmployee) && $selectedEmployee)
-                                    <option value="{{ $selectedEmployee->id }}" selected>
-                                        {{ $selectedEmployee->full_name }} ({{ $selectedEmployee->job_number }})
-                                    </option>
+                                @if (request('employee_id'))
+                                    @php
+                                        $selectedEmployee = \App\Models\Basic\Employee\Employee::find(
+                                            request('employee_id'),
+                                        );
+                                    @endphp
+                                    @if ($selectedEmployee)
+                                        <option value="{{ $selectedEmployee->id }}" selected>
+                                            {{ $selectedEmployee->full_name }} ({{ $selectedEmployee->job_number }})
+                                        </option>
+                                    @endif
                                 @endif
+                            </select>
+                        </div>
+
+                        <div class="w-full md:w-48">
+                            <x-input-label for="status" :value="__('الحالة')" />
+                            <select id="status" name="status"
+                                class="block mt-1 w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm">
+                                <option value="">{{ __('الكل') }}</option>
+                                <option value="active" {{ request('status') === 'active' ? 'selected' : '' }}>نافذة
+                                </option>
+                                <option value="expired" {{ request('status') === 'expired' ? 'selected' : '' }}>استنفدت
+                                    أثرها</option>
+                                <option value="cancelled" {{ request('status') === 'cancelled' ? 'selected' : '' }}>
+                                    ملغاة</option>
                             </select>
                         </div>
 
@@ -48,12 +75,18 @@
                                 <input type="checkbox" name="active_only" value="1"
                                     {{ request()->boolean('active_only') ? 'checked' : '' }}
                                     class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500">
-                                <span class="mr-2 text-sm text-gray-700">{{ __('العقوبات النافذة فقط') }}</span>
+                                <span class="mr-2 text-sm text-gray-700">{{ __('النافذة فقط') }}</span>
                             </label>
                         </div>
 
-                        <div class="flex items-end">
+                        <div class="flex gap-2">
                             <x-primary-button>{{ __('بحث') }}</x-primary-button>
+                            @if (request()->anyFilled(['employee_id', 'status', 'active_only']))
+                                <a href="{{ route('hr.penalties.index') }}"
+                                    class="inline-flex items-center px-4 py-2 bg-gray-500 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-gray-600 transition">
+                                    {{ __('إعادة تعيين') }}
+                                </a>
+                            @endif
                         </div>
                     </form>
                 </div>
@@ -81,7 +114,7 @@
                                             تاريخ العقوبة</th>
                                         <th
                                             class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            أشهر التأخير</th>
+                                            التأخير</th>
                                         <th
                                             class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                                             الحالة</th>
@@ -102,16 +135,22 @@
                                                 </div>
                                             </td>
                                             <td class="px-6 py-4 text-sm text-gray-900">
-                                                {{ $penalty->penaltyType->name }}
+                                                <div>{{ $penalty->penaltyType->penalty_name }}</div>
+                                                @if ($penalty->salary_cut_days)
+                                                    <div class="text-xs text-gray-500">({{ $penalty->salary_cut_days }}
+                                                        أيام)</div>
+                                                @endif
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                                {{ $penalty->penalty_date }}
+                                                {{ $penalty->penalty_date->format('Y-m-d') }}
                                             </td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                                {{ $penalty->delay_months }}
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                                <span
+                                                    class="font-semibold text-red-600">{{ $penalty->calculated_delay_months }}
+                                                    شهر</span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                @if ($penalty->is_cancelled)
+                                                @if ($penalty->isCancelled())
                                                     <span
                                                         class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-gray-100 text-gray-800">
                                                         ملغاة
@@ -121,31 +160,69 @@
                                                         class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-800">
                                                         نافذة
                                                     </span>
-                                                @else
+                                                @elseif($penalty->isExpired())
                                                     <span
-                                                        class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-yellow-100 text-yellow-800">
-                                                        منتهية
+                                                        class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
+                                                        استنفدت أثرها
                                                     </span>
                                                 @endif
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                                                <a href="{{ route('hr.penalties.show', $penalty->id) }}"
-                                                    class="text-blue-600 hover:text-blue-900 ml-3">عرض</a>
+                                                <div class="flex items-center gap-2">
+                                                    <a href="{{ route('hr.penalties.show', $penalty->id) }}"
+                                                        class="text-blue-600 hover:text-blue-900" title="عرض التفاصيل">
+                                                        <svg class="w-5 h-5" fill="none" stroke="currentColor"
+                                                            viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round"
+                                                                stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                            <path stroke-linecap="round" stroke-linejoin="round"
+                                                                stroke-width="2"
+                                                                d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                                        </svg>
+                                                    </a>
 
-                                                @if (!$penalty->is_cancelled)
-                                                    <a href="{{ route('hr.penalties.cancel.form', $penalty->id) }}"
-                                                        class="text-orange-600 hover:text-orange-900 ml-3">إلغاء</a>
-                                                @endif
+                                                    @if ($penalty->isActive())
+                                                        <a href="{{ route('hr.penalties.cancel-form', $penalty->id) }}"
+                                                            class="text-orange-600 hover:text-orange-900"
+                                                            title="إلغاء عادي">
+                                                            <svg class="w-5 h-5" fill="none" stroke="currentColor"
+                                                                viewBox="0 0 24 24">
+                                                                <path stroke-linecap="round" stroke-linejoin="round"
+                                                                    stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                                            </svg>
+                                                        </a>
 
-                                                <form method="POST"
-                                                    action="{{ route('hr.penalties.destroy', $penalty->id) }}"
-                                                    class="inline" onsubmit="return confirm('هل أنت متأكد من الحذف؟');">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button type="submit" class="text-red-600 hover:text-red-900">
-                                                        حذف
-                                                    </button>
-                                                </form>
+                                                        @if ($penalty->canBeCancelledByAppreciation())
+                                                            <a href="{{ route('hr.penalties.cancel-by-appreciation-form', $penalty->id) }}"
+                                                                class="text-green-600 hover:text-green-900"
+                                                                title="إلغاء بالشكر (المادة 21)">
+                                                                <svg class="w-5 h-5" fill="none"
+                                                                    stroke="currentColor" viewBox="0 0 24 24">
+                                                                    <path stroke-linecap="round"
+                                                                        stroke-linejoin="round" stroke-width="2"
+                                                                        d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                                </svg>
+                                                            </a>
+                                                        @endif
+                                                    @endif
+
+                                                    <form method="POST"
+                                                        action="{{ route('hr.penalties.destroy', $penalty->id) }}"
+                                                        class="inline"
+                                                        onsubmit="return confirm('هل أنت متأكد من الحذف؟');">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button type="submit" class="text-red-600 hover:text-red-900"
+                                                            title="حذف">
+                                                            <svg class="w-5 h-5" fill="none" stroke="currentColor"
+                                                                viewBox="0 0 24 24">
+                                                                <path stroke-linecap="round" stroke-linejoin="round"
+                                                                    stroke-width="2"
+                                                                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                            </svg>
+                                                        </button>
+                                                    </form>
+                                                </div>
                                             </td>
                                         </tr>
                                     @endforeach
@@ -157,12 +234,11 @@
                             {{ $penalties->links() }}
                         </div>
                     @else
-                        <div class="text-center py-8">
+                        <div class="text-center py-12">
                             <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor"
                                 viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z">
-                                </path>
+                                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                             </svg>
                             <p class="mt-2 text-sm text-gray-500">لا توجد عقوبات</p>
                         </div>
@@ -173,82 +249,85 @@
         </div>
     </div>
 
-    <!-- Select2 CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+    @push('styles')
+        <!-- Select2 CSS -->
+        <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
 
-    <!-- Select2 RTL + Style -->
-    <style>
-        .select2-container {
-            width: 100% !important;
-        }
+        <style>
+            .select2-container {
+                width: 100% !important;
+            }
 
-        .select2-container--default .select2-selection--single {
-            height: 42px;
-            padding: 6px 12px;
-            border: 1px solid #d1d5db;
-            border-radius: 0.375rem;
-        }
+            .select2-container--default .select2-selection--single {
+                height: 42px;
+                padding: 6px 12px;
+                border: 1px solid #d1d5db;
+                border-radius: 0.375rem;
+            }
 
-        .select2-container--default .select2-selection--single .select2-selection__rendered {
-            line-height: 28px;
-        }
+            .select2-container--default .select2-selection--single .select2-selection__rendered {
+                line-height: 28px;
+            }
 
-        .select2-container--default .select2-selection--single .select2-selection__arrow {
-            height: 40px;
-        }
+            .select2-container--default .select2-selection--single .select2-selection__arrow {
+                height: 40px;
+            }
 
-        .select2-dropdown {
-            border: 1px solid #d1d5db;
-            border-radius: 0.375rem;
-        }
+            .select2-dropdown {
+                border: 1px solid #d1d5db;
+                border-radius: 0.375rem;
+            }
 
-        .select2-results__option {
-            padding: 8px 12px;
-        }
-    </style>
+            .select2-results__option {
+                padding: 8px 12px;
+            }
+        </style>
+    @endpush
 
-    <!-- jQuery (إذا لم يكن موجود في الـ layout) -->
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    @push('scripts')
+        <!-- jQuery (إذا لم يكن موجود في الـ layout) -->
+        <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 
-    <!-- Select2 JS -->
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+        <!-- Select2 JS -->
+        <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 
-    <script>
-        $(document).ready(function() {
-            $('.select2-employee-filter').select2({
-                placeholder: 'الكل أو ابحث عن موظف بالاسم أو رقم الوظيفة...',
-                allowClear: true,
-                dir: 'rtl',
-                ajax: {
-                    url: '{{ route('hr.employees.search') }}',
-                    dataType: 'json',
-                    delay: 250,
-                    data: function(params) {
-                        return {
-                            q: params.term, // النص المدخل للبحث
-                            page: params.page || 1
-                        };
+        <script>
+            $(document).ready(function() {
+                $('.select2-employee-filter').select2({
+                    placeholder: 'الكل أو ابحث عن موظف بالاسم أو رقم الوظيفة...',
+                    allowClear: true,
+                    dir: 'rtl',
+                    ajax: {
+                        url: '{{ route('hr.employees.search') }}',
+                        dataType: 'json',
+                        delay: 250,
+                        data: function(params) {
+                            return {
+                                q: params.term,
+                                page: params.page || 1
+                            };
+                        },
+                        processResults: function(data) {
+                            return {
+                                results: data
+                            };
+                        },
+                        cache: true
                     },
-                    processResults: function(data) {
-                        return {
-                            results: data
-                        };
-                    },
-                    cache: true
-                },
-                minimumInputLength: 2,
-                language: {
-                    inputTooShort: function() {
-                        return 'أدخل حرفين على الأقل للبحث';
-                    },
-                    searching: function() {
-                        return 'جاري البحث...';
-                    },
-                    noResults: function() {
-                        return 'لم يتم العثور على نتائج';
+                    minimumInputLength: 2,
+                    language: {
+                        inputTooShort: function() {
+                            return 'أدخل حرفين على الأقل للبحث';
+                        },
+                        searching: function() {
+                            return 'جاري البحث...';
+                        },
+                        noResults: function() {
+                            return 'لم يتم العثور على نتائج';
+                        }
                     }
-                }
+                });
             });
-        });
-    </script>
+        </script>
+    @endpush
 </x-app-layout>
