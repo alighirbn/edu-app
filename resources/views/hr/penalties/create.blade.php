@@ -10,112 +10,208 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                 <div class="p-6">
 
-                    <form method="POST" action="{{ route('hr.penalties.store') }}">
-                        @csrf
-
-                        <!-- الموظف - مع Select2 -->
-                        <div class="mb-4">
-                            <x-input-label for="employee_id" :value="__('الموظف')" />
-                            <select id="employee_id" name="employee_id" required
-                                class="block mt-1 w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm select2-employee">
-                                <option value="">{{ __('ابحث عن الموظف (الاسم أو رقم الوظيفة)...') }}</option>
-                            </select>
-                            <x-input-error :messages="$errors->get('employee_id')" class="mt-2" />
-
-                            <!-- معلومات الموظف المختار -->
-                            <div id="employee-info" class="mt-3 p-3 bg-gray-50 rounded hidden">
-                                <div class="grid grid-cols-2 gap-2 text-sm">
-                                    <div><span class="text-gray-600">المسمى:</span> <span id="emp-job-title"></span>
-                                    </div>
-                                    <div><span class="text-gray-600">الدرجة:</span> <span id="emp-job-grade"></span>
-                                    </div>
-                                    <div><span class="text-gray-600">المرحلة:</span> <span id="emp-career-stage"></span>
-                                    </div>
-                                    <div><span class="text-gray-600">المنشأة:</span> <span id="emp-facility"></span>
-                                    </div>
+                    {{-- ✅ تنبيه عن القانون --}}
+                    <div class="mb-6 p-4 bg-blue-50 border-l-4 border-blue-400 rounded">
+                        <div class="flex">
+                            <div class="flex-shrink-0">
+                                <svg class="h-5 w-5 text-blue-400" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fill-rule="evenodd"
+                                        d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
+                                        clip-rule="evenodd"></path>
+                                </svg>
+                            </div>
+                            <div class="mr-3">
+                                <h3 class="text-sm font-medium text-blue-800">نظام العقوبات حسب قانون انضباط موظفي
+                                    الدولة</h3>
+                                <div class="mt-2 text-sm text-blue-700">
+                                    <p>• العقوبات الثمانية حسب المادة 8</p>
+                                    <p>• تطبيق العقوبة الأشد (المادة 9)</p>
+                                    <p>• يمكن إلغاء لفت النظر والإنذار بالشكر (المادة 21)</p>
                                 </div>
                             </div>
                         </div>
+                    </div>
 
-                        <!-- نوع العقوبة -->
+                    @if ($errors->any())
+                        <div class="mb-4 p-4 bg-red-50 border border-red-400 text-red-700 rounded">
+                            <ul>
+                                @foreach ($errors->all() as $error)
+                                    <li>{{ $error }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
+
+                    <form method="POST" action="{{ route('hr.penalties.store') }}" id="penalty-form">
+                        @csrf
+
+                        {{-- الموظف --}}
                         <div class="mb-4">
-                            <x-input-label for="penalty_type_id" :value="__('نوع العقوبة')" />
+                            <label for="employee_id" class="block text-sm font-medium text-gray-700">الموظف *</label>
+                            <select id="employee_id" name="employee_id" required
+                                class="block mt-1 w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm select2-employee">
+                                <option value="">ابحث عن الموظف (الاسم أو رقم الوظيفة)...</option>
+                                @if (isset($employee) && $employee)
+                                    <option value="{{ $employee->id }}" selected>
+                                        {{ $employee->full_name }} - {{ $employee->job_number }}
+                                    </option>
+                                @endif
+                            </select>
+                            @error('employee_id')
+                                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        {{-- نوع العقوبة --}}
+                        <div class="mb-4">
+                            <label for="penalty_type_id" class="block text-sm font-medium text-gray-700">نوع العقوبة
+                                *</label>
                             <select id="penalty_type_id" name="penalty_type_id" required
                                 class="block mt-1 w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm">
-                                <option value="">{{ __('اختر نوع العقوبة') }}</option>
+                                <option value="">اختر نوع العقوبة</option>
                                 @foreach ($penaltyTypes as $type)
-                                    <option value="{{ $type->id }}" data-delay="{{ $type->delay_months }}"
+                                    <option value="{{ $type->id }}" data-code="{{ $type->penalty_code }}"
+                                        data-delay="{{ $type->base_delay_months }}"
+                                        data-requires-calculation="{{ $type->requires_custom_calculation ? '1' : '0' }}"
+                                        data-can-cancel-appreciation="{{ $type->can_be_cancelled_by_appreciation ? '1' : '0' }}"
+                                        data-description="{{ $type->legal_description }}"
                                         {{ old('penalty_type_id') == $type->id ? 'selected' : '' }}>
-                                        {{ $type->name }} ({{ $type->delay_months }} شهر تأخير)
+                                        {{ $type->penalty_name }}
+                                        @if ($type->base_delay_months)
+                                            ({{ $type->base_delay_months }} شهر)
+                                        @endif
                                     </option>
                                 @endforeach
                             </select>
-                            <x-input-error :messages="$errors->get('penalty_type_id')" class="mt-2" />
+                            @error('penalty_type_id')
+                                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                            @enderror
+
+                            {{-- ✅ عرض الوصف القانوني --}}
+                            <div id="penalty-description" class="mt-2 p-3 bg-gray-50 rounded text-sm hidden">
+                                <p class="text-gray-700" id="description-text"></p>
+                            </div>
+
+                            {{-- ✅ تنبيه الإلغاء بالشكر --}}
+                            <div id="appreciation-notice"
+                                class="mt-2 p-3 bg-green-50 border border-green-200 rounded text-sm hidden">
+                                <p class="text-green-700">
+                                    ✅ يمكن إلغاء هذه العقوبة بالشكر (المادة 21)
+                                </p>
+                            </div>
                         </div>
 
                         <div class="grid grid-cols-2 gap-4 mb-4">
-                            <!-- تاريخ العقوبة -->
+                            {{-- تاريخ العقوبة --}}
                             <div>
-                                <x-input-label for="penalty_date" :value="__('تاريخ العقوبة')" />
-                                <x-text-input id="penalty_date" type="date" name="penalty_date"
-                                    class="block mt-1 w-full" :value="old('penalty_date')" required />
-                                <x-input-error :messages="$errors->get('penalty_date')" class="mt-2" />
+                                <label for="penalty_date" class="block text-sm font-medium text-gray-700">تاريخ العقوبة
+                                    *</label>
+                                <input type="date" id="penalty_date" name="penalty_date"
+                                    class="block mt-1 w-full border-gray-300 rounded-md shadow-sm"
+                                    value="{{ old('penalty_date', now()->format('Y-m-d')) }}" required>
+                                @error('penalty_date')
+                                    <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                                @enderror
                             </div>
 
-                            <!-- أشهر التأخير -->
+                            {{-- رقم الأمر --}}
                             <div>
-                                <x-input-label for="delay_months" :value="__('أشهر التأخير (اختياري)')" />
-                                <x-text-input id="delay_months" type="number" name="delay_months"
-                                    class="block mt-1 w-full" :value="old('delay_months')" min="0" />
-                                <x-input-error :messages="$errors->get('delay_months')" class="mt-2" />
-                                <p class="text-xs text-gray-500 mt-1">سيتم استخدام القيمة الافتراضية إذا تركت فارغاً</p>
+                                <label for="penalty_order_number" class="block text-sm font-medium text-gray-700">رقم
+                                    الأمر *</label>
+                                <input type="text" id="penalty_order_number" name="penalty_order_number"
+                                    class="block mt-1 w-full border-gray-300 rounded-md shadow-sm"
+                                    value="{{ old('penalty_order_number') }}" placeholder="مثال: 1234/2024" required>
+                                @error('penalty_order_number')
+                                    <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                                @enderror
                             </div>
                         </div>
 
-                        <!-- رقم الأمر -->
+                        {{-- ✅ قسم قطع الراتب (يظهر فقط عند اختيار قطع الراتب) --}}
+                        <div id="salary-cut-section"
+                            class="mb-4 p-4 bg-yellow-50 border border-yellow-200 rounded hidden">
+                            <h4 class="font-medium text-gray-900 mb-3">تفاصيل قطع الراتب (المادة 8 ثالثاً)</h4>
+                            <div>
+                                <label for="salary_cut_days" class="block text-sm font-medium text-gray-700">عدد الأيام
+                                    * (1-10)</label>
+                                <input type="number" id="salary_cut_days" name="salary_cut_days" min="1"
+                                    max="10" class="block mt-1 w-full border-gray-300 rounded-md shadow-sm"
+                                    value="{{ old('salary_cut_days') }}">
+                                <p class="mt-1 text-xs text-gray-600">
+                                    • 5 أشهر تأخير إذا كانت الأيام ≤ 5<br>
+                                    • شهر عن كل يوم إذا تجاوزت 5 أيام
+                                </p>
+                                @error('salary_cut_days')
+                                    <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                                @enderror
+                            </div>
+                        </div>
+
+                        {{-- ✅ قسم إنقاص الراتب (يظهر فقط عند اختيار إنقاص الراتب) --}}
+                        <div id="salary-reduction-section"
+                            class="mb-4 p-4 bg-orange-50 border border-orange-200 rounded hidden">
+                            <h4 class="font-medium text-gray-900 mb-3">تفاصيل إنقاص الراتب (المادة 8 خامساً)</h4>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label for="salary_reduction_percentage"
+                                        class="block text-sm font-medium text-gray-700">نسبة الخصم * (حتى 10%)</label>
+                                    <input type="number" id="salary_reduction_percentage"
+                                        name="salary_reduction_percentage" min="0" max="10" step="0.1"
+                                        class="block mt-1 w-full border-gray-300 rounded-md shadow-sm"
+                                        value="{{ old('salary_reduction_percentage') }}">
+                                    @error('salary_reduction_percentage')
+                                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                                <div>
+                                    <label for="salary_reduction_months"
+                                        class="block text-sm font-medium text-gray-700">مدة الخصم * (6-24 شهر)</label>
+                                    <input type="number" id="salary_reduction_months" name="salary_reduction_months"
+                                        min="6" max="24"
+                                        class="block mt-1 w-full border-gray-300 rounded-md shadow-sm"
+                                        value="{{ old('salary_reduction_months') }}">
+                                    @error('salary_reduction_months')
+                                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                            </div>
+                            <p class="mt-2 text-xs text-gray-600">
+                                التأخير: 24 شهر (سنتان) بغض النظر عن المدة والنسبة
+                            </p>
+                        </div>
+
+                        {{-- سبب العقوبة --}}
                         <div class="mb-4">
-                            <x-input-label for="penalty_order_number" :value="__('رقم الأمر (اختياري)')" />
-                            <x-text-input id="penalty_order_number" type="text" name="penalty_order_number"
-                                class="block mt-1 w-full" :value="old('penalty_order_number')" />
-                            <x-input-error :messages="$errors->get('penalty_order_number')" class="mt-2" />
+                            <label for="penalty_reason" class="block text-sm font-medium text-gray-700">سبب فرض
+                                العقوبة</label>
+                            <textarea id="penalty_reason" name="penalty_reason" rows="2"
+                                class="block mt-1 w-full border-gray-300 rounded-md shadow-sm">{{ old('penalty_reason') }}</textarea>
+                            @error('penalty_reason')
+                                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                            @enderror
                         </div>
 
-                        <div class="grid grid-cols-2 gap-4 mb-4">
-                            <!-- تاريخ البداية -->
-                            <div>
-                                <x-input-label for="start_date" :value="__('تاريخ البداية (اختياري)')" />
-                                <x-text-input id="start_date" type="date" name="start_date" class="block mt-1 w-full"
-                                    :value="old('start_date')" />
-                                <x-input-error :messages="$errors->get('start_date')" class="mt-2" />
-                            </div>
-
-                            <!-- تاريخ النهاية -->
-                            <div>
-                                <x-input-label for="end_date" :value="__('تاريخ النهاية (اختياري)')" />
-                                <x-text-input id="end_date" type="date" name="end_date" class="block mt-1 w-full"
-                                    :value="old('end_date')" />
-                                <x-input-error :messages="$errors->get('end_date')" class="mt-2" />
-                            </div>
-                        </div>
-
-                        <!-- ملاحظات -->
+                        {{-- ملاحظات --}}
                         <div class="mb-4">
-                            <x-input-label for="notes" :value="__('ملاحظات')" />
-                            <textarea id="notes" name="notes" rows="3"
-                                class="block mt-1 w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm">{{ old('notes') }}</textarea>
-                            <x-input-error :messages="$errors->get('notes')" class="mt-2" />
+                            <label for="notes" class="block text-sm font-medium text-gray-700">ملاحظات
+                                إضافية</label>
+                            <textarea id="notes" name="notes" rows="2"
+                                class="block mt-1 w-full border-gray-300 rounded-md shadow-sm">{{ old('notes') }}</textarea>
+                            @error('notes')
+                                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                            @enderror
                         </div>
 
-                        <!-- أزرار -->
-                        <div class="flex items-center justify-end gap-4">
+                        {{-- الأزرار --}}
+                        <div class="flex items-center justify-end gap-4 mt-6">
                             <a href="{{ route('hr.penalties.index') }}"
-                                class="inline-flex items-center px-4 py-2 bg-gray-300 border border-transparent rounded-md font-semibold text-xs text-gray-700 uppercase tracking-widest hover:bg-gray-400 transition">
-                                {{ __('إلغاء') }}
+                                class="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400">
+                                إلغاء
                             </a>
-
-                            <x-primary-button>
-                                {{ __('حفظ العقوبة') }}
-                            </x-primary-button>
+                            <button type="submit"
+                                class="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700">
+                                حفظ العقوبة
+                            </button>
                         </div>
                     </form>
 
@@ -124,10 +220,8 @@
         </div>
     </div>
 
-    <!-- Select2 CSS -->
+    {{-- Select2 CSS --}}
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
-
-    <!-- Select2 RTL CSS -->
     <style>
         .select2-container {
             width: 100% !important;
@@ -139,36 +233,17 @@
             border: 1px solid #d1d5db;
             border-radius: 0.375rem;
         }
-
-        .select2-container--default .select2-selection--single .select2-selection__rendered {
-            line-height: 28px;
-        }
-
-        .select2-container--default .select2-selection--single .select2-selection__arrow {
-            height: 40px;
-        }
-
-        .select2-dropdown {
-            border: 1px solid #d1d5db;
-            border-radius: 0.375rem;
-        }
-
-        .select2-results__option {
-            padding: 8px 12px;
-        }
     </style>
 
-    <!-- jQuery (مطلوب لـ Select2) -->
+    {{-- jQuery & Select2 --}}
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-
-    <!-- Select2 JS -->
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 
     <script>
         $(document).ready(function() {
-            // تفعيل Select2 مع AJAX
+            // Select2
             $('.select2-employee').select2({
-                placeholder: 'ابحث عن الموظف (الاسم أو رقم الوظيفة)...',
+                placeholder: 'ابحث عن الموظف...',
                 allowClear: true,
                 dir: 'rtl',
                 ajax: {
@@ -177,7 +252,7 @@
                     delay: 250,
                     data: function(params) {
                         return {
-                            q: params.term, // البحث
+                            q: params.term,
                             page: params.page || 1
                         };
                     },
@@ -188,52 +263,55 @@
                     },
                     cache: true
                 },
-                minimumInputLength: 2,
-                language: {
-                    inputTooShort: function() {
-                        return 'أدخل حرفين على الأقل للبحث';
-                    },
-                    searching: function() {
-                        return 'جاري البحث...';
-                    },
-                    noResults: function() {
-                        return 'لم يتم العثور على نتائج';
-                    }
+                minimumInputLength: 2
+            });
+
+            // ✅ عند اختيار نوع عقوبة
+            $('#penalty_type_id').on('change', function() {
+                const selected = $(this).find(':selected');
+                const code = selected.data('code');
+                const description = selected.data('description');
+                const canCancelAppreciation = selected.data('can-cancel-appreciation');
+
+                // إخفاء كل الأقسام
+                $('#salary-cut-section').addClass('hidden');
+                $('#salary-reduction-section').addClass('hidden');
+                $('#penalty-description').addClass('hidden');
+                $('#appreciation-notice').addClass('hidden');
+
+                // عرض الوصف
+                if (description) {
+                    $('#description-text').text(description);
+                    $('#penalty-description').removeClass('hidden');
+                }
+
+                // عرض تنبيه الشكر
+                if (canCancelAppreciation) {
+                    $('#appreciation-notice').removeClass('hidden');
+                }
+
+                // عرض الأقسام الخاصة
+                if (code === 'salary_cut') {
+                    $('#salary-cut-section').removeClass('hidden');
+                    $('#salary_cut_days').prop('required', true);
+                } else {
+                    $('#salary_cut_days').prop('required', false);
+                }
+
+                if (code === 'salary_reduction') {
+                    $('#salary-reduction-section').removeClass('hidden');
+                    $('#salary_reduction_percentage').prop('required', true);
+                    $('#salary_reduction_months').prop('required', true);
+                } else {
+                    $('#salary_reduction_percentage').prop('required', false);
+                    $('#salary_reduction_months').prop('required', false);
                 }
             });
 
-            // عند اختيار موظف، جلب تفاصيله
-            $('.select2-employee').on('select2:select', function(e) {
-                const employeeId = e.params.data.id;
-
-                // جلب تفاصيل الموظف
-                fetch(`{{ url('hr/employees') }}/${employeeId}`)
-                    .then(response => response.json())
-                    .then(data => {
-                        // عرض معلومات الموظف
-                        document.getElementById('emp-job-title').textContent = data.job_title || '-';
-                        document.getElementById('emp-job-grade').textContent = data.job_grade || '-';
-                        document.getElementById('emp-career-stage').textContent = data.career_stage ||
-                            '-';
-                        document.getElementById('emp-facility').textContent = data.facility || '-';
-                        document.getElementById('employee-info').classList.remove('hidden');
-                    })
-                    .catch(error => {
-                        console.error('Error:', error);
-                    });
-            });
-
-            // عند إلغاء الاختيار
-            $('.select2-employee').on('select2:clear', function(e) {
-                document.getElementById('employee-info').classList.add('hidden');
-            });
-
-            // تعبئة تلقائية لأشهر التأخير
-            document.getElementById('penalty_type_id').addEventListener('change', function() {
-                const selectedOption = this.options[this.selectedIndex];
-                const delayMonths = selectedOption.getAttribute('data-delay');
-                document.getElementById('delay_months').value = delayMonths || '';
-            });
+            // Trigger عند التحميل إذا كان هناك قيمة قديمة
+            if ($('#penalty_type_id').val()) {
+                $('#penalty_type_id').trigger('change');
+            }
         });
     </script>
 </x-app-layout>

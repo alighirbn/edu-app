@@ -8,7 +8,6 @@ use App\Models\HR\EmployeePenalty;
 use App\Models\HR\PenaltyType;
 use App\Services\EmployeeCalculation\PenaltyService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 use Carbon\Carbon;
 
 class PenaltyController extends Controller
@@ -27,16 +26,19 @@ class PenaltyController extends Controller
     {
         $query = EmployeePenalty::with(['employee', 'penaltyType']);
 
-        if ($request->has('employee_id')) {
+        // فلترة حسب الموظف
+        if ($request->filled('employee_id')) {
             $query->where('employee_id', $request->employee_id);
         }
 
+        // فلترة حسب الحالة
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+
+        // ✅ فلترة النافذة فقط
         if ($request->boolean('active_only')) {
-            $query->where('is_cancelled', false)
-                ->where(function ($q) {
-                    $q->whereNull('end_date')
-                        ->orWhere('end_date', '>=', now());
-                });
+            $query->active();
         }
 
         $penalties = $query->orderBy('penalty_date', 'desc')->paginate(20);
@@ -54,7 +56,9 @@ class PenaltyController extends Controller
         $employee = $employeeId ? Employee::find($employeeId) : null;
 
         $employees = Employee::select('id', 'full_name', 'job_number')->get();
-        $penaltyTypes = PenaltyType::all();
+
+        // ✅ أنواع العقوبات النشطة فقط
+        $penaltyTypes = PenaltyType::active()->orderBy('severity_level')->get();
 
         return view('hr.penalties.create', compact('employees', 'penaltyTypes', 'employee'));
     }
@@ -64,39 +68,66 @@ class PenaltyController extends Controller
      */
     public function store(Request $request)
     {
-        $validator = Validator::make($request->all(), [
+        // ✅ Validation محسّن
+        $validated = $request->validate([
             'employee_id' => 'required|exists:employees,id',
             'penalty_type_id' => 'required|exists:penalty_types,id',
             'penalty_date' => 'required|date',
-            'penalty_order_number' => 'nullable|string|max:100',
-            'delay_months' => 'nullable|integer|min:0',
+            'penalty_order_number' => 'required|string|max:100', // ✅ إلزامي
+            'penalty_order_date' => 'nullable|date',
+
+            // ✅ معاملات خاصة
+            'salary_cut_days' => 'nullable|integer|min:1|max:10',
+            'salary_reduction_percentage' => 'nullable|numeric|min:0|max:10',
+            'salary_reduction_months' => 'nullable|integer|min:6|max:24',
+
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date|after:start_date',
+            'penalty_reason' => 'nullable|string',
             'notes' => 'nullable|string',
         ]);
 
-        if ($validator->fails()) {
+        try {
+            $employee = Employee::findOrFail($request->employee_id);
+
+            // ✅ تجهيز المعاملات
+            $params = [
+                'penalty_order_date' => $request->penalty_order_date ?
+                    Carbon::parse($request->penalty_order_date) : null,
+                'start_date' => $request->start_date ?
+                    Carbon::parse($request->start_date) : null,
+                'end_date' => $request->end_date ?
+                    Carbon::parse($request->end_date) : null,
+                'penalty_reason' => $request->penalty_reason,
+                'notes' => $request->notes,
+            ];
+
+            // ✅ إضافة المعاملات الخاصة
+            if ($request->filled('salary_cut_days')) {
+                $params['salary_cut_days'] = $request->salary_cut_days;
+            }
+
+            if ($request->filled('salary_reduction_percentage')) {
+                $params['salary_reduction_percentage'] = $request->salary_reduction_percentage;
+                $params['salary_reduction_months'] = $request->salary_reduction_months;
+            }
+
+            // ✅ إضافة العقوبة باستخدام Service المحدّث
+            $penalty = $this->service->addPenalty(
+                employee: $employee,
+                penaltyTypeId: $request->penalty_type_id,
+                penaltyDate: Carbon::parse($request->penalty_date),
+                orderNumber: $request->penalty_order_number,
+                params: $params
+            );
+
+            return redirect()->route('hr.penalties.index')
+                ->with('success', 'تم إضافة العقوبة بنجاح وإعادة حساب تواريخ الاستحقاق');
+        } catch (\Exception $e) {
             return redirect()->back()
-                ->withErrors($validator)
+                ->withErrors(['error' => $e->getMessage()])
                 ->withInput();
         }
-
-        $employee = Employee::findOrFail($request->employee_id);
-
-        // ✅ إضافة العقوبة (PenaltyService يقوم بإعادة الحساب تلقائياً)
-        $penalty = $this->service->addPenalty(
-            $employee,
-            $request->penalty_type_id,
-            Carbon::parse($request->penalty_date),
-            $request->delay_months,
-            $request->penalty_order_number,
-            $request->start_date ? Carbon::parse($request->start_date) : null,
-            $request->end_date ? Carbon::parse($request->end_date) : null,
-            $request->notes
-        );
-
-        return redirect()->route('hr.penalties.index')
-            ->with('success', 'تم إضافة العقوبة بنجاح وإعادة حساب تواريخ الاستحقاق');
     }
 
     /**
@@ -105,7 +136,16 @@ class PenaltyController extends Controller
     public function show($id)
     {
         $penalty = EmployeePenalty::with(['employee', 'penaltyType'])->findOrFail($id);
-        return view('hr.penalties.show', compact('penalty'));
+
+        // ✅ حساب معلومات إضافية
+        $canBeCancelledByAppreciation = $penalty->canBeCancelledByAppreciation();
+        $appreciationsRequired = $penalty->getAppreciationsRequiredToCancel();
+
+        return view('hr.penalties.show', compact(
+            'penalty',
+            'canBeCancelledByAppreciation',
+            'appreciationsRequired'
+        ));
     }
 
     /**
@@ -115,12 +155,21 @@ class PenaltyController extends Controller
     {
         $penalty = EmployeePenalty::with(['employee', 'penaltyType'])->findOrFail($id);
 
-        if ($penalty->is_cancelled) {
-            return redirect()->route('penalties.show', $id)
+        // ✅ التحقق من الحالة
+        if ($penalty->isCancelled()) {
+            return redirect()->route('hr.penalties.show', $id)
                 ->with('error', 'هذه العقوبة ملغاة بالفعل');
         }
 
-        return view('hr.penalties.cancel', compact('penalty'));
+        if (!$penalty->isActive()) {
+            return redirect()->route('hr.penalties.show', $id)
+                ->with('error', 'لا يمكن إلغاء عقوبة منتهية');
+        }
+
+        // ✅ معلومات إضافية
+        $canBeCancelledByAppreciation = $penalty->canBeCancelledByAppreciation();
+
+        return view('hr.penalties.cancel', compact('penalty', 'canBeCancelledByAppreciation'));
     }
 
     /**
@@ -128,26 +177,57 @@ class PenaltyController extends Controller
      */
     public function cancel(Request $request, $id)
     {
-        $validator = Validator::make($request->all(), [
+        $validated = $request->validate([
             'cancellation_order_number' => 'required|string|max:100',
             'cancellation_date' => 'nullable|date',
+            'cancellation_reason' => 'required|in:administrative,appreciation,judicial,other',
         ]);
 
-        if ($validator->fails()) {
+        try {
+            // ✅ إلغاء العقوبة
+            $this->service->cancelPenalty(
+                penaltyId: $id,
+                cancellationOrderNumber: $request->cancellation_order_number,
+                cancellationDate: $request->cancellation_date ?
+                    Carbon::parse($request->cancellation_date) : null,
+                reason: $request->cancellation_reason
+            );
+
+            $message = 'تم إلغاء العقوبة بنجاح وإعادة حساب تواريخ الاستحقاق';
+
+            return redirect()->route('hr.penalties.index')
+                ->with('success', $message);
+        } catch (\Exception $e) {
             return redirect()->back()
-                ->withErrors($validator)
+                ->withErrors(['error' => $e->getMessage()])
                 ->withInput();
         }
+    }
 
-        // ✅ إلغاء العقوبة (PenaltyService يقوم بإعادة الحساب تلقائياً)
-        $this->service->cancelPenalty(
-            $id,
-            $request->cancellation_order_number,
-            $request->cancellation_date ? Carbon::parse($request->cancellation_date) : null
-        );
+    /**
+     * ✅ إلغاء عقوبة بالشكر (المادة 21)
+     */
+    public function cancelByAppreciation(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'appreciation_count' => 'required|integer|min:1|max:10',
+            'cancellation_order_number' => 'required|string|max:100',
+        ]);
 
-        return redirect()->route('hr.penalties.index')
-            ->with('success', 'تم إلغاء العقوبة بنجاح وإعادة حساب تواريخ الاستحقاق');
+        try {
+            $this->service->cancelPenaltyByAppreciation(
+                penaltyId: $id,
+                appreciationCount: $request->appreciation_count,
+                orderNumber: $request->cancellation_order_number
+            );
+
+            return redirect()->route('hr.penalties.index')
+                ->with('success', 'تم إلغاء العقوبة بالشكر بنجاح (المادة 21)');
+        } catch (\Exception $e) {
+            return redirect()->back()
+                ->withErrors(['error' => $e->getMessage()])
+                ->withInput();
+        }
     }
 
     /**
@@ -159,7 +239,7 @@ class PenaltyController extends Controller
         $employeeId = $penalty->employee_id;
         $penalty->delete();
 
-        // ✅ إعادة حساب تواريخ الموظف
+        // ✅ إعادة حساب
         $recalculationService = new \App\Services\EmployeeCalculation\EmployeeRecalculationService();
         $recalculationService->recalculateSingleEmployee($employeeId);
 
@@ -184,5 +264,24 @@ class PenaltyController extends Controller
             'statistics',
             'activeOnly'
         ));
+    }
+
+    /**
+     * ✅ الحصول على معلومات نوع العقوبة (AJAX)
+     */
+    public function getPenaltyTypeInfo($id)
+    {
+        $penaltyType = PenaltyType::findOrFail($id);
+
+        return response()->json([
+            'id' => $penaltyType->id,
+            'name' => $penaltyType->penalty_name,
+            'code' => $penaltyType->penalty_code,
+            'base_delay_months' => $penaltyType->base_delay_months,
+            'requires_custom_calculation' => $penaltyType->requires_custom_calculation,
+            'can_be_cancelled_by_appreciation' => $penaltyType->can_be_cancelled_by_appreciation,
+            'appreciations_required_to_cancel' => $penaltyType->appreciations_required_to_cancel,
+            'legal_description' => $penaltyType->legal_description,
+        ]);
     }
 }

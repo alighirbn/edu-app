@@ -6,75 +6,158 @@ use App\Models\Basic\Employee\Employee;
 use App\Models\HR\EmployeePenalty;
 use App\Models\HR\PenaltyType;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 
 class PenaltyService
 {
     /**
-     * حساب التأخير بالأشهر من العقوبات منذ تاريخ معين
+     * ✅ حساب التأخير بالأشهر من العقوبات منذ تاريخ معين
+     * 
+     * تطبيق المادة 9 ثانياً:
+     * "إذا عوقب الموظف بأكثر من عقوبة واحدة خلال الدرجة الوظيفية الواحدة 
+     * تطبق بحقه العقوبة الأشد فيما يتعلق بتأخير الترفيع"
+     * 
+     * @param Employee $employee
+     * @param Carbon $fromDate تاريخ بداية البحث
+     * @param string $affectsType 'allowance' أو 'promotion'
+     * @param bool $applySeverestRule تطبيق قاعدة العقوبة الأشد (المادة 9 ثانياً)
+     * @return int عدد أشهر التأخير
      */
-    public function calculateDelayMonths(Employee $employee, Carbon $fromDate, string $affectsType = 'allowance'): int
-    {
+    public function calculateDelayMonths(
+        Employee $employee,
+        Carbon $fromDate,
+        string $affectsType = 'allowance',
+        bool $applySeverestRule = true
+    ): int {
         $penalties = $this->getActivePenalties($employee, $fromDate, $affectsType);
-        
-        $totalDelayMonths = 0;
 
-        foreach ($penalties as $penalty) {
-            $totalDelayMonths += $penalty->delay_months;
+        if ($penalties->isEmpty()) {
+            return 0;
         }
 
-        return $totalDelayMonths;
+        // ✅ تطبيق المادة 9 ثانياً - العقوبة الأشد
+        if ($applySeverestRule) {
+            return $this->applySeverestPenaltyRule($penalties);
+        }
+
+        // جمع كل العقوبات (الطريقة القديمة - نادراً ما تُستخدم)
+        return $penalties->sum('calculated_delay_months');
     }
 
     /**
-     * الحصول على العقوبات النافذة
+     * ✅ تطبيق قاعدة العقوبة الأشد (المادة 9 ثانياً)
+     * 
+     * @param Collection $penalties
+     * @return int
      */
-    public function getActivePenalties(Employee $employee, Carbon $fromDate, string $affectsType = 'allowance')
+    protected function applySeverestPenaltyRule(Collection $penalties): int
     {
-        return EmployeePenalty::with('penaltyType')
+        if ($penalties->isEmpty()) {
+            return 0;
+        }
+
+        // ✅ إرجاع العقوبة ذات التأخير الأكبر
+        $severestPenalty = $penalties->sortByDesc('calculated_delay_months')->first();
+
+        return $severestPenalty->calculated_delay_months;
+    }
+
+    /**
+     * ✅ الحصول على العقوبات النافذة
+     * 
+     * @param Employee $employee
+     * @param Carbon $fromDate
+     * @param string $affectsType 'allowance' أو 'promotion'
+     * @return Collection
+     */
+    public function getActivePenalties(
+        Employee $employee,
+        Carbon $fromDate,
+        string $affectsType = 'allowance'
+    ): Collection {
+        $query = EmployeePenalty::with('penaltyType')
             ->where('employee_id', $employee->id)
             ->where('penalty_date', '>=', $fromDate)
-            ->where('is_cancelled', false)
-            ->where(function ($query) {
-                $query->whereNull('end_date')
-                    ->orWhere('end_date', '>=', now());
-            })
-            ->whereHas('penaltyType', function ($query) use ($affectsType) {
-                if ($affectsType === 'allowance') {
-                    $query->where('affects_allowance', true);
-                } elseif ($affectsType === 'promotion') {
-                    $query->where('affects_promotion', true);
-                }
-            })
-            ->get();
+            ->active()
+            ->where(function ($q) use ($fromDate) {
+                $q->whereNull('end_date')
+                    ->orWhere('end_date', '>=', $fromDate);
+            });
+
+        // تصفية حسب نوع التأثير
+        if ($affectsType === 'allowance') {
+            $query->affectsAllowance();
+        } elseif ($affectsType === 'promotion') {
+            $query->affectsPromotion();
+        }
+
+        return $query->orderBy('penalty_date', 'desc')->get();
     }
 
     /**
-     * إضافة عقوبة لموظف
+     * ✅ إضافة عقوبة لموظف
+     * 
+     * @param Employee $employee
+     * @param int $penaltyTypeId
+     * @param Carbon $penaltyDate
+     * @param string $orderNumber رقم الأمر (إلزامي)
+     * @param array $params معاملات إضافية للعقوبات الخاصة
+     * @return EmployeePenalty
+     * @throws \Exception
      */
     public function addPenalty(
         Employee $employee,
         int $penaltyTypeId,
         Carbon $penaltyDate,
-        ?int $customDelayMonths = null,
-        ?string $orderNumber = null,
-        ?Carbon $startDate = null,
-        ?Carbon $endDate = null,
-        ?string $notes = null
+        string $orderNumber,
+        array $params = []
     ): EmployeePenalty {
         $penaltyType = PenaltyType::findOrFail($penaltyTypeId);
 
+        // ✅ التحقق من صحة المعاملات
+        [$isValid, $error] = $penaltyType->validatePenaltyParams($params);
+        if (!$isValid) {
+            throw new \Exception($error);
+        }
+
+        // ✅ حساب مدة التأخير
+        $delayMonths = $penaltyType->calculateDelayMonths($params);
+
+        // ✅ تحديد تاريخ البداية (المادة 9 أولاً)
+        // "تسري مدد التأخير اعتباراً من تاريخ استحقاق الموظف الترفيع أو الزيادة"
+        // لكن في التطبيق العملي، نستخدم تاريخ العقوبة كنقطة بداية مؤقتة
+        // ويتم تحديث التاريخ الفعلي عند حساب الاستحقاق
+        $startDate = $params['start_date'] ?? $penaltyDate;
+
+        // ✅ إنشاء العقوبة
         $penalty = EmployeePenalty::create([
             'employee_id' => $employee->id,
             'penalty_type_id' => $penaltyTypeId,
             'penalty_date' => $penaltyDate,
             'penalty_order_number' => $orderNumber,
-            'delay_months' => $customDelayMonths ?? $penaltyType->delay_months,
-            'start_date' => $startDate ?? $penaltyDate,
-            'end_date' => $endDate,
-            'notes' => $notes,
+            'penalty_order_date' => $params['penalty_order_date'] ?? $penaltyDate,
+
+            // معاملات خاصة
+            'salary_cut_days' => $params['salary_cut_days'] ?? null,
+            'salary_reduction_percentage' => $params['salary_reduction_percentage'] ?? null,
+            'salary_reduction_months' => $params['salary_reduction_months'] ?? null,
+
+            // المدة المحسوبة
+            'calculated_delay_months' => $delayMonths,
+
+            // التواريخ
+            'start_date' => $startDate,
+            'end_date' => $params['end_date'] ?? null,
+
+            // الحالة
+            'status' => 'active',
+
+            // ملاحظات
+            'penalty_reason' => $params['penalty_reason'] ?? null,
+            'notes' => $params['notes'] ?? null,
         ]);
 
-        // إعادة حساب تواريخ الموظف
+        // ✅ إعادة حساب تواريخ الموظف
         $recalculationService = new EmployeeRecalculationService();
         $recalculationService->recalculateSingleEmployee($employee->id);
 
@@ -82,18 +165,29 @@ class PenaltyService
     }
 
     /**
-     * إلغاء عقوبة
+     * ✅ إلغاء عقوبة
+     * 
+     * @param int $penaltyId
+     * @param string $cancellationOrderNumber
+     * @param Carbon|null $cancellationDate
+     * @param string $reason
+     * @return bool
      */
     public function cancelPenalty(
         int $penaltyId,
         string $cancellationOrderNumber,
-        ?Carbon $cancellationDate = null
+        ?Carbon $cancellationDate = null,
+        string $reason = 'administrative'
     ): bool {
         $penalty = EmployeePenalty::findOrFail($penaltyId);
 
-        $penalty->cancel($cancellationOrderNumber, $cancellationDate ?? now());
+        $penalty->cancel(
+            $cancellationOrderNumber,
+            $cancellationDate ?? now(),
+            $reason
+        );
 
-        // إعادة حساب تواريخ الموظف
+        // ✅ إعادة حساب تواريخ الموظف
         $recalculationService = new EmployeeRecalculationService();
         $recalculationService->recalculateSingleEmployee($penalty->employee_id);
 
@@ -101,50 +195,223 @@ class PenaltyService
     }
 
     /**
-     * الحصول على كل عقوبات الموظف
+     * ✅ إلغاء عقوبة بالشكر (المادة 21 ثانياً)
+     * 
+     * "إذا كان الموظف معاقباً فإن الشكر يلغي عقوبة لفت النظر 
+     * وإذا حصل على شكرين فيلغيان عقوبة الإنذار المفروضة عليه"
+     * 
+     * @param int $penaltyId
+     * @param int $appreciationCount عدد الشكر المتوفرة
+     * @param string $orderNumber رقم الأمر
+     * @return bool
+     * @throws \Exception
      */
-    public function getEmployeePenalties(Employee $employee, bool $activeOnly = false)
+    public function cancelPenaltyByAppreciation(
+        int $penaltyId,
+        int $appreciationCount,
+        string $orderNumber
+    ): bool {
+        $penalty = EmployeePenalty::with('penaltyType')->findOrFail($penaltyId);
+
+        // ✅ التحقق من إمكانية الإلغاء بالشكر
+        if (!$penalty->canBeCancelledByAppreciation()) {
+            throw new \Exception(
+                "لا يمكن إلغاء عقوبة '{$penalty->penaltyType->penalty_name}' بالشكر حسب القانون"
+            );
+        }
+
+        // ✅ التحقق من كفاية عدد الشكر
+        $requiredAppreciations = $penalty->getAppreciationsRequiredToCancel();
+        if ($appreciationCount < $requiredAppreciations) {
+            throw new \Exception(
+                "يتطلب إلغاء هذه العقوبة {$requiredAppreciations} شكر، لكن متوفر فقط {$appreciationCount}"
+            );
+        }
+
+        // ✅ الإلغاء
+        return $this->cancelPenalty(
+            $penaltyId,
+            $orderNumber,
+            now(),
+            'appreciation' // المادة 21
+        );
+    }
+
+    /**
+     * ✅ الحصول على كل عقوبات الموظف
+     * 
+     * @param Employee $employee
+     * @param bool $activeOnly
+     * @return Collection
+     */
+    public function getEmployeePenalties(Employee $employee, bool $activeOnly = false): Collection
     {
         $query = EmployeePenalty::with('penaltyType')
             ->where('employee_id', $employee->id);
 
         if ($activeOnly) {
-            $query->where('is_cancelled', false)
-                ->where(function ($q) {
-                    $q->whereNull('end_date')
-                        ->orWhere('end_date', '>=', now());
-                });
+            $query->active();
         }
 
         return $query->orderBy('penalty_date', 'desc')->get();
     }
 
     /**
-     * حساب مجموع التأخير للموظف منذ التعيين
+     * ✅ حساب مجموع التأخير منذ التعيين
+     * 
+     * @param Employee $employee
+     * @param string $affectsType
+     * @return int
      */
-    public function getTotalDelayMonths(Employee $employee): int
+    public function getTotalDelayMonths(Employee $employee, string $affectsType = 'allowance'): int
     {
         if (!$employee->appointment_date) {
             return 0;
         }
 
         $appointmentDate = Carbon::parse($employee->appointment_date);
-        return $this->calculateDelayMonths($employee, $appointmentDate);
+        return $this->calculateDelayMonths($employee, $appointmentDate, $affectsType);
     }
 
     /**
-     * الحصول على الإحصائيات
+     * ✅ التحقق من وجود عقوبات تمنع الشكر (المادة 21 أولاً)
+     * 
+     * "إذا وجه للموظف شكر... ولم يكن معاقباً أو كان معاقباً واستنفدت العقوبة أثرها"
+     * 
+     * @param Employee $employee
+     * @return bool true إذا كانت هناك عقوبات نافذة تمنع الشكر
+     */
+    public function hasActivePenaltiesBlockingAppreciation(Employee $employee): bool
+    {
+        $activePenalties = EmployeePenalty::where('employee_id', $employee->id)
+            ->active()
+            ->count();
+
+        return $activePenalties > 0;
+    }
+
+    /**
+     * ✅ التحقق من استنفاد أثر العقوبات
+     * 
+     * يتم فحص جميع العقوبات النافذة وتحديث حالتها إذا انتهى أثرها
+     * 
+     * @param Employee $employee
+     * @return int عدد العقوبات التي استنفدت أثرها
+     */
+    public function checkAndUpdateExpiredPenalties(Employee $employee): int
+    {
+        $penalties = EmployeePenalty::where('employee_id', $employee->id)
+            ->active()
+            ->get();
+
+        $expiredCount = 0;
+
+        foreach ($penalties as $penalty) {
+            if ($penalty->checkIfExpired()) {
+                $expiredCount++;
+            }
+        }
+
+        return $expiredCount;
+    }
+
+    /**
+     * ✅ الحصول على الإحصائيات
+     * 
+     * @param Employee $employee
+     * @return array
      */
     public function getPenaltyStatistics(Employee $employee): array
     {
         $allPenalties = $this->getEmployeePenalties($employee);
         $activePenalties = $this->getEmployeePenalties($employee, true);
 
+        // ✅ تطبيق المادة 9 ثانياً (العقوبة الأشد)
+        $severestDelay = 0;
+        if ($activePenalties->isNotEmpty()) {
+            $severestDelay = $this->applySeverestPenaltyRule($activePenalties);
+        }
+
         return [
             'total_penalties' => $allPenalties->count(),
             'active_penalties' => $activePenalties->count(),
-            'cancelled_penalties' => $allPenalties->where('is_cancelled', true)->count(),
-            'total_delay_months' => $activePenalties->sum('delay_months'),
+            'expired_penalties' => $allPenalties->where('status', 'expired')->count(),
+            'cancelled_penalties' => $allPenalties->where('status', 'cancelled')->count(),
+
+            // ✅ التأخير المُطبّق (حسب المادة 9 ثانياً)
+            'applied_delay_months' => $severestDelay,
+
+            // مجموع كل العقوبات (للمعلومات فقط)
+            'total_delay_months' => $activePenalties->sum('calculated_delay_months'),
+
+            // ✅ هل يوجد عقوبات تمنع الشكر
+            'blocks_appreciation' => $this->hasActivePenaltiesBlockingAppreciation($employee),
+
+            // ✅ العقوبات القابلة للإلغاء بالشكر
+            'cancellable_by_appreciation' => $activePenalties->filter(function ($p) {
+                return $p->canBeCancelledByAppreciation();
+            })->count(),
         ];
+    }
+
+    /**
+     * ✅ الحصول على العقوبة الأشد (المادة 9 ثانياً)
+     * 
+     * @param Employee $employee
+     * @param Carbon $fromDate
+     * @param string $affectsType
+     * @return EmployeePenalty|null
+     */
+    public function getSeverestPenalty(
+        Employee $employee,
+        Carbon $fromDate,
+        string $affectsType = 'allowance'
+    ): ?EmployeePenalty {
+        $penalties = $this->getActivePenalties($employee, $fromDate, $affectsType);
+
+        if ($penalties->isEmpty()) {
+            return null;
+        }
+
+        return $penalties->sortByDesc('calculated_delay_months')->first();
+    }
+
+    /**
+     * ✅ الحصول على العقوبات التي تدخل في حساب الفصل (المادة 8 سابعاً)
+     * 
+     * العقوبات المشمولة: التوبيخ، إنقاص الراتب، تنزيل الدرجة
+     * خلال 5 سنوات من تاريخ أول عقوبة
+     * 
+     * @param Employee $employee
+     * @return Collection
+     */
+    public function getPenaltiesForDismissalCalculation(Employee $employee): Collection
+    {
+        $severePenaltyCodes = [
+            PenaltyType::REPRIMAND,
+            PenaltyType::SALARY_REDUCTION,
+            PenaltyType::GRADE_DEMOTION,
+        ];
+
+        $penalties = EmployeePenalty::with('penaltyType')
+            ->where('employee_id', $employee->id)
+            ->whereHas('penaltyType', function ($q) use ($severePenaltyCodes) {
+                $q->whereIn('penalty_code', $severePenaltyCodes);
+            })
+            ->whereIn('status', ['active', 'expired']) // نشطة أو استنفدت أثرها
+            ->orderBy('penalty_date', 'asc')
+            ->get();
+
+        if ($penalties->isEmpty()) {
+            return collect([]);
+        }
+
+        // ✅ فقط العقوبات خلال 5 سنوات من تاريخ أول عقوبة
+        $firstPenaltyDate = $penalties->first()->penalty_date;
+        $fiveYearsLater = $firstPenaltyDate->copy()->addYears(5);
+
+        return $penalties->filter(function ($penalty) use ($fiveYearsLater) {
+            return $penalty->penalty_date <= $fiveYearsLater;
+        });
     }
 }

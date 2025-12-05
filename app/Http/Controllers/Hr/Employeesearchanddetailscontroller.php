@@ -60,6 +60,7 @@ class EmployeeSearchAndDetailsController extends Controller
             ->map(function ($employee) {
                 return [
                     'id' => $employee->id,
+                    'text' => "{$employee->full_name} - {$employee->job_number}", // ✅ للـ Select2
                     'full_name' => $employee->full_name,
                     'job_number' => $employee->job_number,
                     'job_title' => $employee->get_job_title?->job_title,
@@ -112,10 +113,11 @@ class EmployeeSearchAndDetailsController extends Controller
             'total_months' => $employee->total_appreciation_months ?? 0,
         ];
 
-        // العقوبات
+        // ✅ العقوبات (محدّث)
         $penalties = $this->penaltyService->getEmployeePenalties($employee, true); // النافذة فقط
         $penaltyStats = $this->penaltyService->getPenaltyStatistics($employee);
-        // الإجازات
+
+        // ✅ الإجازات (محدّث - دعم الانفكاك)
         $leaves = EmployeeLeave::with('leaveType')
             ->where('employee_id', $employee->id)
             ->orderBy('start_date', 'desc')
@@ -123,12 +125,46 @@ class EmployeeSearchAndDetailsController extends Controller
 
         $leaveStats = [
             'total_leaves' => $leaves->count(),
-            'annual_leaves' => $leaves->where('type', 'annual')->count(),
-            'sick_leaves' => $leaves->where('type', 'sick')->count(),
+            'active_leaves' => $leaves->where('status', 'active')->count(),
+            'completed_leaves' => $leaves->where('status', 'completed')->count(),
+            'cancelled_leaves' => $leaves->where('status', 'cancelled')->count(),
+            // ✅ إحصائيات الانفكاك
+            'pending_release' => $leaves->where('status', 'active')->whereNull('release_date')->count(),
+            'released_not_returned' => $leaves->where('status', 'active')
+                ->whereNotNull('release_date')
+                ->whereNull('return_date')
+                ->count(),
         ];
 
         // آخر الحركات (مدمجة)
         $recentActivities = $this->getRecentActivities($employee);
+        // 🔍 حساب الإجازات حسب النوع باستخدام الاسم فقط
+        $annualLeaves = $leaves->filter(function ($leave) {
+            return str_contains($leave->leaveType?->name ?? '', 'سنوية')
+                || str_contains($leave->leaveType?->name ?? '', 'اعتيادية');
+        })->count();
+
+        $sickLeaves = $leaves->filter(function ($leave) {
+            return str_contains($leave->leaveType?->name ?? '', 'مرضية');
+        })->count();
+
+        // 📊 إحصائيات الإجازات النهائية
+        $leaveStats = [
+            'total_leaves' => $leaves->count(),
+            'annual_leaves' => $annualLeaves,
+            'sick_leaves' => $sickLeaves,
+
+            'active_leaves' => $leaves->where('status', 'active')->count(),
+            'completed_leaves' => $leaves->where('status', 'completed')->count(),
+            'cancelled_leaves' => $leaves->where('status', 'cancelled')->count(),
+
+            // 🚦 الانفكاك
+            'pending_release' => $leaves->where('status', 'active')->whereNull('release_date')->count(),
+            'released_not_returned' => $leaves->where('status', 'active')
+                ->whereNotNull('release_date')
+                ->whereNull('return_date')
+                ->count(),
+        ];
 
         return view('hr.employee_search.show', compact(
             'employee',
@@ -149,7 +185,7 @@ class EmployeeSearchAndDetailsController extends Controller
     }
 
     /**
-     * الحصول على آخر الحركات (Timeline)
+     * ✅ الحصول على آخر الحركات (Timeline) - محدّث
      */
     protected function getRecentActivities(Employee $employee)
     {
@@ -212,51 +248,83 @@ class EmployeeSearchAndDetailsController extends Controller
                 ];
             });
 
-        // عقوبات
+        // ✅ عقوبات (محدّث)
         $penalties = EmployeePenalty::with('penaltyType')
             ->where('employee_id', $employee->id)
             ->get()
             ->map(function ($item) {
+                // ✅ استخدام status بدلاً من is_cancelled
+                $statusText = match ($item->status) {
+                    'active' => 'نافذة',
+                    'expired' => 'منتهية',
+                    'cancelled' => 'ملغاة',
+                    default => 'غير معروف'
+                };
+
+                $statusColor = match ($item->status) {
+                    'active' => 'red',
+                    'expired' => 'yellow',
+                    'cancelled' => 'gray',
+                    default => 'gray'
+                };
+
                 return [
                     'type' => 'penalty',
                     'icon' => 'alert-circle',
-                    'color' => 'red',
-                    'title' => $item->is_cancelled ? 'عقوبة (ملغاة)' : 'عقوبة',
-                    'description' => $item->penaltyType?->name ?? 'عقوبة',
+                    'color' => $statusColor,
+                    'title' => $item->status === 'cancelled' ? 'عقوبة (ملغاة)' : 'عقوبة',
+                    'description' => $item->penaltyType?->penalty_name ?? 'عقوبة',
                     'date' => $item->penalty_date,
                     'details' => [
-                        'التأخير' => "{$item->delay_months} شهر",
-                        'الحالة' => $item->is_cancelled ? 'ملغاة' : 'نافذة',
+                        'التأخير' => "{$item->calculated_delay_months} شهر", // ✅ calculated_delay_months
+                        'الحالة' => $statusText,
                     ],
                 ];
             });
 
-        $leaves = \App\Models\HR\EmployeeLeave::with('leaveType')
+        // ✅ إجازات (محدّث - دعم الانفكاك)
+        $leaves = EmployeeLeave::with('leaveType')
             ->where('employee_id', $employee->id)
             ->get()
             ->map(function ($leave) {
-
                 $start = $leave->start_date ? $leave->start_date->format('Y-m-d') : 'غير محدد';
-                $end   = $leave->end_date ? $leave->end_date->format('Y-m-d') : 'غير محدد';
+                $end = $leave->end_date ? $leave->end_date->format('Y-m-d') : 'غير محدد';
+
+                // ✅ تحديد الوصف حسب حالة الانفكاك
+                $description = $leave->leaveType?->name ?? 'إجازة';
+
+                if ($leave->hasReleaseOrder()) {
+                    $duration = $leave->getDurationInDays();
+                    $description .= " ({$duration} يوم)";
+                } else {
+                    $description .= " (في انتظار الانفكاك)";
+                }
+
+                // ✅ تحديد اللون حسب الحالة
+                $color = match ($leave->status) {
+                    'active' => $leave->release_date ? 'purple' : 'orange',
+                    'completed' => 'green',
+                    'cancelled' => 'gray',
+                    default => 'purple'
+                };
 
                 return [
                     'type' => 'leave',
                     'icon' => 'calendar',
-                    'color' => 'purple',
+                    'color' => $color,
                     'title' => 'إجازة',
-                    'description' => ($leave->leaveType?->name ?? 'إجازة') .
-                        " لمدة " . ($leave->days ?? 0) . " يوم",
-
-                    'date' => $leave->start_date ?? $leave->end_date ?? now(), // حتى لا يكسر الـ sort
-
+                    'description' => $description,
+                    'date' => $leave->start_date ?? $leave->end_date ?? now(),
                     'details' => [
                         'من' => $start,
                         'إلى' => $end,
-                        'المدة' => ($leave->days ?? 0) . " يوم",
+                        'الانفكاك' => $leave->release_date ?
+                            $leave->release_date->format('Y-m-d') : 'لم يصدر',
+                        'المباشرة' => $leave->return_date ?
+                            $leave->return_date->format('Y-m-d') : 'لم تتم',
                     ],
                 ];
             });
-
 
         // دمج وترتيب حسب التاريخ
         return $activities
@@ -296,6 +364,12 @@ class EmployeeSearchAndDetailsController extends Controller
         $appreciationLetters = $this->appreciationService->getEmployeeAppreciationLetters($employee);
         $penalties = $this->penaltyService->getEmployeePenalties($employee);
 
+        // ✅ الإجازات مع معلومات الانفكاك
+        $leaves = EmployeeLeave::with('leaveType')
+            ->where('employee_id', $employee->id)
+            ->orderBy('start_date', 'desc')
+            ->get();
+
         return view('hr.employee_search.print', compact(
             'employee',
             'allowanceDetails',
@@ -303,7 +377,8 @@ class EmployeeSearchAndDetailsController extends Controller
             'allowanceHistory',
             'promotionHistory',
             'appreciationLetters',
-            'penalties'
+            'penalties',
+            'leaves' // ✅ إضافة الإجازات
         ));
     }
 
@@ -318,6 +393,24 @@ class EmployeeSearchAndDetailsController extends Controller
             'get_career_stage',
             'get_facility',
         ])->findOrFail($employeeId);
+
+        // ✅ جلب الإجازات مع معلومات الانفكاك
+        $leaves = EmployeeLeave::with('leaveType')
+            ->where('employee_id', $employee->id)
+            ->get()
+            ->map(function ($leave) {
+                return [
+                    'id' => $leave->id,
+                    'leave_type' => $leave->leaveType?->name,
+                    'start_date' => $leave->start_date?->format('Y-m-d'),
+                    'end_date' => $leave->end_date?->format('Y-m-d'),
+                    'release_date' => $leave->release_date?->format('Y-m-d'),
+                    'return_date' => $leave->return_date?->format('Y-m-d'),
+                    'duration_days' => $leave->hasReleaseOrder() ? $leave->getDurationInDays() : null,
+                    'affects_allowance' => $leave->affects_allowance,
+                    'status' => $leave->status,
+                ];
+            });
 
         $data = [
             'employee' => [
@@ -335,6 +428,7 @@ class EmployeeSearchAndDetailsController extends Controller
             'promotion_history' => PromotionHistory::where('employee_id', $employee->id)->get(),
             'appreciation_letters' => $this->appreciationService->getEmployeeAppreciationLetters($employee),
             'penalties' => $this->penaltyService->getEmployeePenalties($employee),
+            'leaves' => $leaves, // ✅ إضافة الإجازات
         ];
 
         return response()->json($data);
