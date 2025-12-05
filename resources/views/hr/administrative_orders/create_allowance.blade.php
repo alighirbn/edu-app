@@ -3,6 +3,20 @@
         <h2 class="font-semibold text-xl text-gray-800 leading-tight">
             الأوامر الإدارية
         </h2>
+        <style>
+            .select2-item .title {
+                font-weight: 600;
+                font-size: 14px;
+                margin-bottom: 2px;
+            }
+
+            .select2-item .sub {
+                color: #888;
+                font-size: 11px;
+                margin-top: -2px;
+            }
+        </style>
+
     </x-slot>
 
     <div class="py-12" dir="rtl">
@@ -193,9 +207,19 @@
         </div>
     </div>
 
+    {{-- jQuery يجب أن يكون قبل كل شيء --}}
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+
+    {{-- Select2 CSS --}}
+    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+
+    {{-- Select2 JS --}}
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
     <script>
         $(document).ready(function() {
-            // تحميل قائمة الموظفين المستحقين
+
+            // 🚀 تحميل الموظفين المستحقين
             loadEligibleEmployees();
 
             function loadEligibleEmployees() {
@@ -203,8 +227,28 @@
                     url: '{{ route('hr.administrative-orders.api.eligible-allowances') }}',
                     method: 'GET',
                     success: function(response) {
-                        if (response.success && response.employees_count > 0) {
-                            displayEligibleEmployees(response.employees);
+
+                        if (typeof response === 'string') {
+                            response = JSON.parse(response);
+                        }
+
+                        if (response.data) {
+                            response = response.data;
+                        }
+
+                        let employees = response.employees ?? [];
+
+                        if (typeof employees === 'string') {
+                            employees = JSON.parse(employees);
+                        }
+
+                        if (!Array.isArray(employees)) {
+                            employees = Object.values(employees);
+                        }
+
+                        if (employees.length > 0) {
+                            displayEligibleEmployees(employees);
+                            fillSelect2(employees);
                         } else {
                             showError(response.message || 'لا يوجد موظفين مستحقين');
                         }
@@ -215,24 +259,27 @@
                 });
             }
 
+            // 📌 عرض جدول المستحقين
             function displayEligibleEmployees(employees) {
+
                 $('#eligible-count').text(employees.length);
 
                 let html = '';
+
                 employees.forEach(function(emp, index) {
                     html += `
-                        <tr>
-                            <td class="px-3 py-2 whitespace-nowrap">${index + 1}</td>
-                            <td class="px-3 py-2 whitespace-nowrap">${emp.full_name}</td>
-                            <td class="px-3 py-2 whitespace-nowrap">${emp.job_number}</td>
-                            <td class="px-3 py-2 whitespace-nowrap">درجة ${emp.job_grade_id}</td>
-                            <td class="px-3 py-2 whitespace-nowrap">${emp.career_stage_id}</td>
-                            <td class="px-3 py-2 whitespace-nowrap">
-                                <span class="font-semibold text-green-700">${emp.career_stage_id + 1}</span>
-                            </td>
-                            <td class="px-3 py-2 whitespace-nowrap">${emp.next_allowance_date || '-'}</td>
-                        </tr>
-                    `;
+                    <tr>
+                        <td class="px-3 py-2">${index + 1}</td>
+                        <td class="px-3 py-2">${emp.full_name}</td>
+                        <td class="px-3 py-2">${emp.job_number}</td>
+                        <td class="px-3 py-2">درجة ${emp.job_grade_id}</td>
+                        <td class="px-3 py-2">${emp.career_stage_id}</td>
+                        <td class="px-3 py-2">
+                            <span class="font-semibold text-green-700">${emp.career_stage_id + 1}</span>
+                        </td>
+                        <td class="px-3 py-2">${emp.next_allowance_date || '-'}</td>
+                    </tr>
+                `;
                 });
 
                 $('#eligible-tbody').html(html);
@@ -240,19 +287,52 @@
                 $('#eligible-employees-content').show();
             }
 
+            // 📌 تعبئة Select2 بالموظفين المستحقين فقط
+            function fillSelect2(employees) {
+                let select = $('select[name="employee_ids[]"]');
+                select.empty();
+
+                employees.forEach(emp => {
+                    let option = new Option(emp.full_name, emp.id, false, false);
+                    $(option).attr('data-subtext', emp.job_number);
+                    select.append(option);
+                });
+
+                select.trigger('change');
+            }
+
+            // 📌 رسالة خطأ
             function showError(message) {
                 $('#error-message').text(message);
                 $('#eligible-employees-loading').hide();
                 $('#eligible-employees-error').show();
             }
 
-            // تفعيل Select2 للاختيار المتعدد
+            // 🎨 شكل Select2 (اسم + رقم الموظف)
             $('.select2').select2({
-                placeholder: 'اختر الموظفين',
-                dir: 'rtl'
+                dir: 'rtl',
+                placeholder: 'اختر الموظف',
+
+                templateResult: function(data) {
+                    if (!data.id) return data.text;
+
+                    let sub = $(data.element).data('subtext');
+                    return $(`
+                    <div class="select2-item">
+                        <div class="title">${data.text}</div>
+                        <div class="sub">${sub}</div>
+                    </div>
+                `);
+                },
+
+                templateSelection: function(data) {
+                    if (!data.id) return data.text;
+                    let sub = $(data.element).data('subtext');
+                    return data.text + " — " + sub;
+                }
             });
 
-            // إظهار/إخفاء حقل موظفين محددين حسب حالة checkbox
+            // إظهار/إخفاء اختيار الموظفين
             $('#all_eligible').on('change', function() {
                 if ($(this).is(':checked')) {
                     $('#specific_employees').hide();
@@ -260,6 +340,7 @@
                     $('#specific_employees').show();
                 }
             });
+
         });
     </script>
 

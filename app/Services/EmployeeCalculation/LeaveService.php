@@ -12,7 +12,10 @@ use Illuminate\Support\Facades\Log;
 class LeaveService
 {
     /**
-     * حساب عدد الأشهر المستثناة من الإجازات في فترة معينة
+     * ✅ حساب عدد الأشهر المستثناة من الإجازات في فترة معينة
+     * 
+     * الآن يستخدم تاريخ الانفكاك (release_date) كبداية التأثير
+     * وليس start_date
      * 
      * @param Employee $employee
      * @param Carbon $fromDate تاريخ البداية
@@ -39,15 +42,22 @@ class LeaveService
         $totalExcludedMonths = 0;
 
         foreach ($leaves as $leave) {
-            // حساب الفترة المتداخلة بين الإجازة والفترة المطلوبة
-            $leaveStart = max($leave->start_date, $fromDate);
-            $leaveEnd = min(
-                $leave->return_date ?? $leave->end_date ?? now(),
-                $toDate
-            );
+            // ✅ استخدام تاريخ الانفكاك كبداية التأثير
+            $effectiveStart = $leave->getEffectiveStartDate();
 
-            if ($leaveStart <= $leaveEnd) {
-                $excludedMonths = $leaveStart->diffInMonths($leaveEnd, true);
+            // إذا لم يصدر انفكاك بعد، لا يوجد تأثير
+            if (!$effectiveStart) {
+                continue;
+            }
+
+            $effectiveEnd = $leave->getEffectiveEndDate();
+
+            // حساب الفترة المتداخلة بين الإجازة والفترة المطلوبة
+            $overlapStart = max($effectiveStart, $fromDate);
+            $overlapEnd = min($effectiveEnd, $toDate);
+
+            if ($overlapStart <= $overlapEnd) {
+                $excludedMonths = $overlapStart->diffInMonths($overlapEnd, true);
                 $totalExcludedMonths += $excludedMonths;
             }
         }
@@ -56,7 +66,7 @@ class LeaveService
     }
 
     /**
-     * حساب التاريخ الفعلي مع احتساب الإجازات المؤثرة
+     * ✅ حساب التاريخ الفعلي مع احتساب الإجازات المؤثرة
      * 
      * مثال: إذا كان تاريخ الاستحقاق 1-1-2024 وأخذ إجازة 6 أشهر
      * يصبح التاريخ الفعلي 1-7-2024
@@ -111,7 +121,7 @@ class LeaveService
     }
 
     /**
-     * إضافة إجازة جديدة
+     * ✅ إضافة إجازة جديدة (بدون انفكاك)
      */
     public function addLeave(
         Employee $employee,
@@ -136,9 +146,8 @@ class LeaveService
                 'notes' => $notes,
             ]);
 
-            // إعادة حساب تواريخ الاستحقاق
-            $recalculationService = new EmployeeRecalculationService();
-            $recalculationService->recalculateSingleEmployee($employee->id);
+            // ملاحظة: لا نعيد حساب التواريخ هنا لأن الانفكاك لم يصدر بعد
+            // سيتم إعادة الحساب عند إصدار أمر الانفكاك
 
             DB::commit();
 
@@ -146,6 +155,35 @@ class LeaveService
         } catch (\Exception $e) {
             DB::rollBack();
             Log::error('خطأ في إضافة إجازة: ' . $e->getMessage());
+            throw $e;
+        }
+    }
+
+    /**
+     * ✅ تسجيل الانفكاك (هنا يبدأ التأثير الفعلي)
+     */
+    public function recordRelease(
+        int $leaveId,
+        Carbon $releaseDate,
+        string $orderNumber,
+        Carbon $orderDate
+    ): bool {
+        DB::beginTransaction();
+
+        try {
+            $leave = EmployeeLeave::findOrFail($leaveId);
+            $leave->recordRelease($releaseDate, $orderNumber, $orderDate);
+
+            // ✅ الآن نعيد حساب تواريخ الاستحقاق لأن الانفكاك صدر
+            $recalculationService = new EmployeeRecalculationService();
+            $recalculationService->recalculateSingleEmployee($leave->employee_id);
+
+            DB::commit();
+
+            return true;
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error('خطأ في تسجيل الانفكاك: ' . $e->getMessage());
             throw $e;
         }
     }
@@ -165,7 +203,7 @@ class LeaveService
             $leave = EmployeeLeave::findOrFail($leaveId);
             $leave->recordReturn($returnDate, $orderNumber, $orderDate);
 
-            // إعادة حساب تواريخ الاستحقاق
+            // إعادة حساب تواريخ الاستحقاق (لتحديث نهاية التأثير)
             $recalculationService = new EmployeeRecalculationService();
             $recalculationService->recalculateSingleEmployee($leave->employee_id);
 
@@ -206,7 +244,7 @@ class LeaveService
     }
 
     /**
-     * حساب إحصائيات الإجازات للموظف
+     * ✅ حساب إحصائيات الإجازات للموظف
      */
     public function getLeaveStatistics(Employee $employee): array
     {
@@ -215,22 +253,33 @@ class LeaveService
 
         $totalExcludedMonths = 0;
         foreach ($allLeaves as $leave) {
-            if ($leave->isCompleted() || $leave->isActive()) {
+            if ($leave->isCompleted() || ($leave->isActive() && $leave->hasReleaseOrder())) {
                 $totalExcludedMonths += $leave->getExcludedMonths();
             }
         }
+
+        // إحصائيات حالات الانفكاك
+        $pendingRelease = $allLeaves->where('status', 'active')
+            ->filter(fn($l) => !$l->hasReleaseOrder())
+            ->count();
+
+        $releasedNotReturned = $allLeaves->where('status', 'active')
+            ->filter(fn($l) => $l->hasReleaseOrder() && !$l->return_date)
+            ->count();
 
         return [
             'total_leaves' => $allLeaves->count(),
             'active_leaves' => $activeLeaves->count(),
             'completed_leaves' => $allLeaves->where('status', 'completed')->count(),
             'cancelled_leaves' => $allLeaves->where('status', 'cancelled')->count(),
+            'pending_release' => $pendingRelease,
+            'released_not_returned' => $releasedNotReturned,
             'total_excluded_months' => round($totalExcludedMonths, 2),
         ];
     }
 
     /**
-     * الحصول على تفاصيل تأثير الإجازات على فترة معينة
+     * ✅ الحصول على تفاصيل تأثير الإجازات على فترة معينة
      */
     public function getLeaveImpactDetails(
         Employee $employee,
@@ -251,25 +300,35 @@ class LeaveService
         $totalExcluded = 0;
 
         foreach ($leaves as $leave) {
-            $leaveStart = max($leave->start_date, $fromDate);
-            $leaveEnd = min(
-                $leave->return_date ?? $leave->end_date ?? now(),
-                $toDate
-            );
+            $effectiveStart = $leave->getEffectiveStartDate();
 
-            if ($leaveStart <= $leaveEnd) {
-                $excludedMonths = $leaveStart->diffInMonths($leaveEnd, true);
+            // تجاهل الإجازات التي لم يصدر لها انفكاك
+            if (!$effectiveStart) {
+                continue;
+            }
+
+            $effectiveEnd = $leave->getEffectiveEndDate();
+
+            $overlapStart = max($effectiveStart, $fromDate);
+            $overlapEnd = min($effectiveEnd, $toDate);
+
+            if ($overlapStart <= $overlapEnd) {
+                $excludedMonths = $overlapStart->diffInMonths($overlapEnd, true);
                 $totalExcluded += $excludedMonths;
 
                 $details[] = [
                     'leave_id' => $leave->id,
                     'leave_type' => $leave->leaveType->name,
                     'start_date' => $leave->start_date->format('Y-m-d'),
-                    'end_date' => ($leave->return_date ?? $leave->end_date)?->format('Y-m-d'),
-                    'overlap_start' => $leaveStart->format('Y-m-d'),
-                    'overlap_end' => $leaveEnd->format('Y-m-d'),
+                    'release_date' => $effectiveStart->format('Y-m-d'),
+                    'return_date' => $leave->return_date?->format('Y-m-d'),
+                    'end_date' => $effectiveEnd->format('Y-m-d'),
+                    'overlap_start' => $overlapStart->format('Y-m-d'),
+                    'overlap_end' => $overlapEnd->format('Y-m-d'),
                     'excluded_months' => round($excludedMonths, 2),
-                    'order_number' => $leave->leave_order_number,
+                    'leave_order_number' => $leave->leave_order_number,
+                    'release_order_number' => $leave->release_order_number,
+                    'return_order_number' => $leave->return_order_number,
                 ];
             }
         }
@@ -284,12 +343,14 @@ class LeaveService
     }
 
     /**
-     * التحقق من وجود إجازة جارية مؤثرة
+     * ✅ التحقق من وجود إجازة جارية مؤثرة
+     * (صدر لها انفكاك ولم تنته بعد)
      */
     public function hasActiveAffectingLeave(Employee $employee, string $affectsType = 'both'): bool
     {
         $query = EmployeeLeave::where('employee_id', $employee->id)
-            ->active();
+            ->active()
+            ->whereNotNull('release_date'); // ✅ يجب أن يكون صدر انفكاك
 
         if ($affectsType === 'allowance') {
             $query->affectingAllowance();
@@ -298,5 +359,38 @@ class LeaveService
         }
 
         return $query->exists();
+    }
+
+    /**
+     * ✅ الحصول على الإجازات في انتظار الانفكاك
+     */
+    public function getLeavesPendingRelease(Employee $employee = null)
+    {
+        $query = EmployeeLeave::with(['employee', 'leaveType'])
+            ->active()
+            ->whereNull('release_date');
+
+        if ($employee) {
+            $query->where('employee_id', $employee->id);
+        }
+
+        return $query->orderBy('start_date', 'asc')->get();
+    }
+
+    /**
+     * ✅ الحصول على الإجازات المنفكة وفي انتظار المباشرة
+     */
+    public function getLeavesReleasedNotReturned(Employee $employee = null)
+    {
+        $query = EmployeeLeave::with(['employee', 'leaveType'])
+            ->active()
+            ->whereNotNull('release_date')
+            ->whereNull('return_date');
+
+        if ($employee) {
+            $query->where('employee_id', $employee->id);
+        }
+
+        return $query->orderBy('release_date', 'asc')->get();
     }
 }

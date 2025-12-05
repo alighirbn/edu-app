@@ -7,176 +7,210 @@
 
     <div class="py-12">
         <div class="max-w-4xl mx-auto sm:px-6 lg:px-8">
-
-            <div class="mb-4">
-                <a href="{{ route('hr.leaves.index') }}" class="text-blue-600 hover:text-blue-900">
-                    ← العودة للقائمة
-                </a>
-            </div>
-
-            {{-- معلومات الإجازة --}}
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg mb-6">
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                 <div class="p-6">
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div>
-                            <h3 class="text-sm font-medium text-gray-500">الموظف</h3>
-                            <p class="mt-1 text-lg text-gray-900">{{ $leave->employee->full_name }}</p>
-                            <p class="text-sm text-gray-500">{{ $leave->employee->job_number }}</p>
-                        </div>
 
+                    {{-- الحالة والأزرار --}}
+                    <div class="flex justify-between items-center mb-6">
                         <div>
-                            <h3 class="text-sm font-medium text-gray-500">نوع الإجازة</h3>
-                            <p class="mt-1 text-lg text-gray-900">{{ $leave->leaveType->name }}</p>
-                            @php
-                                $effectLabel = match ($leave->leaveType->affects_service) {
-                                    'allowance' => 'تؤثر على العلاوة',
-                                    'promotion' => 'تؤثر على الترفيع',
-                                    'both' => 'تؤثر على العلاوة والترفيع',
-                                    default => null,
-                                };
-                            @endphp
-                            @if ($effectLabel)
-                                <span
-                                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                                    {{ $effectLabel }}
+                            @if ($leave->isActive())
+                                @if (!$leave->hasReleaseOrder())
+                                    <span class="px-3 py-1 bg-yellow-100 text-yellow-800 rounded-full text-sm">
+                                        في انتظار الانفكاك
+                                    </span>
+                                @else
+                                    <span class="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm">
+                                        منفك - في انتظار المباشرة
+                                    </span>
+                                @endif
+                            @elseif($leave->isCompleted())
+                                <span class="px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm">
+                                    منتهية
+                                </span>
+                            @else
+                                <span class="px-3 py-1 bg-red-100 text-red-800 rounded-full text-sm">
+                                    ملغاة
                                 </span>
                             @endif
                         </div>
 
-                        <div>
-                            <h3 class="text-sm font-medium text-gray-500">تاريخ البداية</h3>
-                            <p class="mt-1 text-lg text-gray-900">{{ $leave->start_date }}</p>
-                        </div>
-
-                        <div>
-                            <h3 class="text-sm font-medium text-gray-500">تاريخ النهاية / المباشرة</h3>
-                            <p class="mt-1 text-lg text-gray-900">
-                                {{ $leave->return_date ?? ($leave->end_date ?? 'لم تنتهِ بعد') }}
-                            </p>
-                        </div>
-
-                        <div>
-                            <h3 class="text-sm font-medium text-gray-500">المدة</h3>
-                            <p class="mt-1 text-lg text-gray-900">{{ $leave->getDurationInDays() }} يوم</p>
-                        </div>
-
-                        <div>
-                            <h3 class="text-sm font-medium text-gray-500">الحالة</h3>
-                            <p class="mt-1">
-                                @if ($leave->isActive())
-                                    <span
-                                        class="px-3 py-1 inline-flex text-sm leading-5 font-semibold rounded-full bg-green-100 text-green-800">
-                                        فعّالة
-                                    </span>
-                                @elseif ($leave->isCompleted())
-                                    <span
-                                        class="px-3 py-1 inline-flex text-sm leading-5 font-semibold rounded-full bg-gray-100 text-gray-800">
-                                        منتهية
-                                    </span>
-                                @elseif ($leave->isCancelled())
-                                    <span
-                                        class="px-3 py-1 inline-flex text-sm leading-5 font-semibold rounded-full bg-red-100 text-red-800">
-                                        ملغاة
-                                    </span>
+                        <div class="flex gap-2">
+                            @if ($leave->isActive())
+                                @if (!$leave->hasReleaseOrder())
+                                    <a href="{{ route('hr.leaves.release-form', $leave->id) }}"
+                                        class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">
+                                        إصدار أمر الانفكاك
+                                    </a>
                                 @else
-                                    <span
-                                        class="px-3 py-1 inline-flex text-sm leading-5 font-semibold rounded-full bg-gray-100 text-gray-800">
-                                        غير معروفة
-                                    </span>
+                                    <a href="{{ route('hr.leaves.end-form', $leave->id) }}"
+                                        class="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700">
+                                        تسجيل المباشرة
+                                    </a>
                                 @endif
-                            </p>
-                        </div>
+                            @endif
 
-                        {{-- أمر الإجازة --}}
-                        @if ($leave->leave_order_number || $leave->leave_order_date)
-                            <div class="col-span-2">
-                                <h3 class="text-sm font-medium text-gray-500">أمر الإجازة</h3>
-                                <p class="mt-1 text-gray-900">
-                                    @if ($leave->leave_order_number)
-                                        رقم الأمر: {{ $leave->leave_order_number }}
-                                    @endif
-                                    @if ($leave->leave_order_date)
-                                        <br>تاريخ الأمر: {{ $leave->leave_order_date }}
-                                    @endif
-                                </p>
-                            </div>
-                        @endif
-
-                        {{-- أمر المباشرة --}}
-                        @if ($leave->return_order_number || $leave->return_order_date)
-                            <div class="col-span-2">
-                                <h3 class="text-sm font-medium text-gray-500">أمر المباشرة</h3>
-                                <p class="mt-1 text-gray-900">
-                                    @if ($leave->return_order_number)
-                                        رقم الأمر: {{ $leave->return_order_number }}
-                                    @endif
-                                    @if ($leave->return_order_date)
-                                        <br>تاريخ الأمر: {{ $leave->return_order_date }}
-                                    @endif
-                                </p>
-                            </div>
-                        @endif
-
-                        @if ($leave->notes)
-                            <div class="col-span-2">
-                                <h3 class="text-sm font-medium text-gray-500">ملاحظات</h3>
-                                <p class="mt-1 text-gray-900">{{ $leave->notes }}</p>
-                            </div>
-                        @endif
-                    </div>
-                </div>
-            </div>
-
-            {{-- تأثير الإجازة --}}
-            @if (($leave->leaveType->affectsAllowance() || $leave->leaveType->affectsPromotion()) && $leave->isActive())
-                <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-6">
-                    <div class="flex">
-                        <div class="flex-shrink-0">
-                            <svg class="h-5 w-5 text-yellow-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"
-                                fill="currentColor">
-                                <path fill-rule="evenodd"
-                                    d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z"
-                                    clip-rule="evenodd" />
-                            </svg>
-                        </div>
-                        <div class="mr-3">
-                            <p class="text-sm text-yellow-700">
-                                <strong>تنبيه:</strong> هذه الإجازة تؤثر على استحقاق العلاوات/الترفيعات، ويتم حساب مدتها
-                                ضمن
-                                التأجيل حسب القواعد المعتمدة.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-            @endif
-
-            {{-- الإجراءات --}}
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                <div class="p-6">
-                    <h3 class="text-lg font-medium mb-4">الإجراءات</h3>
-
-                    <div class="flex gap-4">
-                        @if ($leave->isActive())
-                            <a href="{{ route('hr.leaves.end-form', $leave->id) }}"
-                                class="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700">
-                                <i class="fas fa-check mr-2"></i>
-                                إنهاء الإجازة
+                            <a href="{{ route('hr.leaves.index') }}"
+                                class="px-4 py-2 bg-gray-300 rounded-md hover:bg-gray-400">
+                                رجوع
                             </a>
-                        @endif
-
-                        <form method="POST" action="{{ route('hr.leaves.destroy', $leave->id) }}"
-                            onsubmit="return confirm('هل أنت متأكد من حذف هذه الإجازة؟ سيتم إعادة حساب تواريخ الاستحقاق للموظف.');">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700">
-                                <i class="fas fa-trash mr-2"></i>
-                                حذف الإجازة
-                            </button>
-                        </form>
+                        </div>
                     </div>
+
+                    {{-- معلومات الموظف --}}
+                    <div class="mb-6">
+                        <h3 class="text-lg font-medium mb-3 border-b pb-2">معلومات الموظف</h3>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <span class="text-gray-600">الاسم:</span>
+                                <span class="font-medium">{{ $leave->employee->full_name }}</span>
+                            </div>
+                            <div>
+                                <span class="text-gray-600">رقم الوظيفة:</span>
+                                <span class="font-medium">{{ $leave->employee->job_number }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- معلومات الإجازة الأساسية --}}
+                    <div class="mb-6">
+                        <h3 class="text-lg font-medium mb-3 border-b pb-2">معلومات الإجازة</h3>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <span class="text-gray-600">نوع الإجازة:</span>
+                                <span class="font-medium">{{ $leave->leaveType->name }}</span>
+                            </div>
+                            <div>
+                                <span class="text-gray-600">التأثير:</span>
+                                <span class="font-medium">
+                                    @if ($leave->leaveType->affects_service === 'both')
+                                        تؤثر على العلاوة والترفيع
+                                    @elseif($leave->leaveType->affects_service === 'allowance')
+                                        تؤثر على العلاوة فقط
+                                    @elseif($leave->leaveType->affects_service === 'promotion')
+                                        تؤثر على الترفيع فقط
+                                    @else
+                                        لا تؤثر على الخدمة
+                                    @endif
+                                </span>
+                            </div>
+                            <div>
+                                <span class="text-gray-600">تاريخ بداية الإجازة:</span>
+                                <span class="font-medium">{{ $leave->start_date->format('Y-m-d') }}</span>
+                            </div>
+                            <div>
+                                <span class="text-gray-600">تاريخ نهاية الإجازة:</span>
+                                <span class="font-medium">{{ $leave->end_date?->format('Y-m-d') ?? 'غير محدد' }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- معلومات أمر الإجازة --}}
+                    <div class="mb-6">
+                        <h3 class="text-lg font-medium mb-3 border-b pb-2">أمر الإجازة</h3>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <span class="text-gray-600">رقم الأمر:</span>
+                                <span class="font-medium">{{ $leave->leave_order_number ?? 'غير محدد' }}</span>
+                            </div>
+                            <div>
+                                <span class="text-gray-600">تاريخ الأمر:</span>
+                                <span
+                                    class="font-medium">{{ $leave->leave_order_date?->format('Y-m-d') ?? 'غير محدد' }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- ✅ معلومات الانفكاك --}}
+                    @if ($leave->hasReleaseOrder())
+                        <div class="mb-6 bg-blue-50 p-4 rounded-lg">
+                            <h3 class="text-lg font-medium mb-3 border-b border-blue-200 pb-2">معلومات الانفكاك</h3>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <span class="text-gray-600">تاريخ الانفكاك:</span>
+                                    <span class="font-medium">{{ $leave->release_date->format('Y-m-d') }}</span>
+                                </div>
+                                <div>
+                                    <span class="text-gray-600">رقم أمر الانفكاك:</span>
+                                    <span class="font-medium">{{ $leave->release_order_number }}</span>
+                                </div>
+                                <div>
+                                    <span class="text-gray-600">تاريخ أمر الانفكاك:</span>
+                                    <span class="font-medium">{{ $leave->release_order_date->format('Y-m-d') }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    @else
+                        <div class="mb-6 bg-yellow-50 p-4 rounded-lg">
+                            <p class="text-yellow-800 flex items-center">
+                                <svg class="w-5 h-5 ml-2" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fill-rule="evenodd"
+                                        d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z"
+                                        clip-rule="evenodd"></path>
+                                </svg>
+                                لم يصدر أمر الانفكاك بعد. التأثير الفعلي للإجازة سيبدأ من تاريخ الانفكاك.
+                            </p>
+                        </div>
+                    @endif
+
+                    {{-- معلومات المباشرة --}}
+                    @if ($leave->return_date)
+                        <div class="mb-6 bg-green-50 p-4 rounded-lg">
+                            <h3 class="text-lg font-medium mb-3 border-b border-green-200 pb-2">معلومات المباشرة</h3>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <span class="text-gray-600">تاريخ المباشرة:</span>
+                                    <span class="font-medium">{{ $leave->return_date->format('Y-m-d') }}</span>
+                                </div>
+                                <div>
+                                    <span class="text-gray-600">رقم أمر المباشرة:</span>
+                                    <span class="font-medium">{{ $leave->return_order_number }}</span>
+                                </div>
+                                <div>
+                                    <span class="text-gray-600">تاريخ أمر المباشرة:</span>
+                                    <span class="font-medium">{{ $leave->return_order_date->format('Y-m-d') }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
+
+                    {{-- ✅ إحصائيات المدة --}}
+                    @if ($leave->hasReleaseOrder())
+                        <div class="mb-6">
+                            <h3 class="text-lg font-medium mb-3 border-b pb-2">إحصائيات المدة</h3>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <span class="text-gray-600">المدة بالأيام:</span>
+                                    <span class="font-medium">{{ $leave->getDurationInDays() }} يوم</span>
+                                </div>
+                                <div>
+                                    <span class="text-gray-600">المدة بالأشهر:</span>
+                                    <span class="font-medium">{{ $leave->getDurationInMonths() }} شهر</span>
+                                </div>
+                                @if ($leave->leaveType->affects_service !== 'none')
+                                    <div class="col-span-2">
+                                        <span class="text-gray-600">الأشهر المستثناة من الخدمة:</span>
+                                        <span class="font-medium text-red-600">{{ $leave->getExcludedMonths() }}
+                                            شهر</span>
+                                    </div>
+                                @endif
+                            </div>
+                            <p class="mt-2 text-sm text-gray-500">
+                                * المدة محسوبة من تاريخ الانفكاك إلى
+                                {{ $leave->return_date ? 'تاريخ المباشرة' : 'الآن' }}
+                            </p>
+                        </div>
+                    @endif
+
+                    {{-- الملاحظات --}}
+                    @if ($leave->notes)
+                        <div class="mb-6">
+                            <h3 class="text-lg font-medium mb-3 border-b pb-2">الملاحظات</h3>
+                            <p class="text-gray-700">{{ $leave->notes }}</p>
+                        </div>
+                    @endif
+
                 </div>
             </div>
-
         </div>
     </div>
 </x-app-layout>

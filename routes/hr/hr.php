@@ -24,6 +24,12 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 Route::get('/create', [LeaveController::class, 'create'])->name('create');
                 Route::post('/store', [LeaveController::class, 'store'])->name('store');
 
+                // ✅ الإجازات في انتظار الانفكاك
+                Route::get('/pending-release', [LeaveController::class, 'pendingRelease'])->name('pending-release');
+
+                // ✅ الإجازات المنفكة وفي انتظار المباشرة
+                Route::get('/released-not-returned', [LeaveController::class, 'releasedNotReturned'])->name('released-not-returned');
+
                 // أنواع الإجازات
                 Route::prefix('types')->name('types.')->group(function () {
                         Route::get('/', [LeaveController::class, 'typesIndex'])->name('index');
@@ -39,6 +45,10 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
 
                 // عرض تفاصيل إجازة
                 Route::get('/{id}', [LeaveController::class, 'show'])->name('show');
+
+                // ✅ إصدار أمر الانفكاك
+                Route::get('/{id}/release-form', [LeaveController::class, 'releaseForm'])->name('release-form');
+                Route::post('/{id}/release', [LeaveController::class, 'release'])->name('release');
 
                 // إنهاء إجازة (المباشرة)
                 Route::get('/{id}/end-form', [LeaveController::class, 'endForm'])->name('end-form');
@@ -90,6 +100,7 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 Route::get('/api/eligible-allowances', [AdministrativeOrderController::class, 'getEligibleForAllowance'])->name('api.eligible-allowances');
                 Route::get('/api/eligible-promotions', [AdministrativeOrderController::class, 'getEligibleForPromotion'])->name('api.eligible-promotions');
         });
+
         // ========== البحث الشامل عن الموظفين وعرض التفاصيل ==========
         Route::prefix('employee-details')->name('employee-details.')->group(function () {
                 // صفحة البحث الرئيسية
@@ -202,7 +213,6 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
 
         // ========== التسكين الأكاديمي ==========
         Route::prefix('academic-placement')->name('academic-placement.')->group(function () {
-                // ✅ تصحيح المسارات حسب الـ Controller
                 Route::get('/', [AcademicPlacementController::class, 'index'])->name('index');
 
                 // نموذج التسكين

@@ -17,12 +17,20 @@ class EmployeeLeave extends Model
         'leave_type_id',
         'start_date',
         'end_date',
+
+        // ✅ حقول الانفكاك
+        'release_date',
+        'release_order_number',
+        'release_order_date',
+
+        // حقول المباشرة
         'return_date',
+        'return_order_number',
+        'return_order_date',
+
         'status',
         'leave_order_number',
         'leave_order_date',
-        'return_order_number',
-        'return_order_date',
         'excluded_days',
         'notes',
     ];
@@ -30,6 +38,8 @@ class EmployeeLeave extends Model
     protected $casts = [
         'start_date' => 'date',
         'end_date' => 'date',
+        'release_date' => 'date',
+        'release_order_date' => 'date',
         'return_date' => 'date',
         'leave_order_date' => 'date',
         'return_order_date' => 'date',
@@ -77,25 +87,62 @@ class EmployeeLeave extends Model
     }
 
     /**
-     * حساب مدة الإجازة بالأيام
+     * هل تم إصدار أمر الانفكاك؟
+     */
+    public function hasReleaseOrder(): bool
+    {
+        return !is_null($this->release_date);
+    }
+
+    /**
+     * هل في انتظار الانفكاك؟
+     */
+    public function isPendingRelease(): bool
+    {
+        return $this->isActive() && is_null($this->release_date);
+    }
+
+    /**
+     * هل انفك ولم يباشر بعد؟
+     */
+    public function isReleasedNotReturned(): bool
+    {
+        return $this->isActive() && !is_null($this->release_date) && is_null($this->return_date);
+    }
+
+    /**
+     * ✅ حساب مدة الإجازة بالأيام
+     * من تاريخ الانفكاك إلى المباشرة (أو الآن)
      */
     public function getDurationInDays(): int
     {
-        $endDate = $this->return_date ?? $this->end_date ?? now();
-        return $this->start_date->diffInDays($endDate);
+        // إذا لم يصدر انفكاك بعد، لا توجد مدة فعلية
+        if (!$this->release_date) {
+            return 0;
+        }
+
+        $endDate = $this->return_date ?? now();
+        return $this->release_date->diffInDays($endDate);
     }
 
     /**
-     * حساب مدة الإجازة بالأشهر
+     * ✅ حساب مدة الإجازة بالأشهر
+     * من تاريخ الانفكاك إلى المباشرة (أو الآن)
      */
     public function getDurationInMonths(): float
     {
-        $endDate = $this->return_date ?? $this->end_date ?? now();
-        return round($this->start_date->diffInMonths($endDate, true), 2);
+        // إذا لم يصدر انفكاك بعد، لا توجد مدة فعلية
+        if (!$this->release_date) {
+            return 0;
+        }
+
+        $endDate = $this->return_date ?? now();
+        return round($this->release_date->diffInMonths($endDate, true), 2);
     }
 
     /**
-     * حساب الأيام الفعلية المستثناة (المؤثرة على الخدمة)
+     * ✅ حساب الأيام الفعلية المستثناة (المؤثرة على الخدمة)
+     * من تاريخ الانفكاك إلى المباشرة
      */
     public function getExcludedDays(): int
     {
@@ -103,19 +150,64 @@ class EmployeeLeave extends Model
             return 0; // إجازة لا تؤثر
         }
 
+        // إذا لم يصدر انفكاك بعد، لا يوجد تأثير فعلي
+        if (!$this->release_date) {
+            return 0;
+        }
+
         return $this->excluded_days > 0 ? $this->excluded_days : $this->getDurationInDays();
     }
 
     /**
-     * حساب الأشهر المستثناة (المؤثرة على الخدمة)
+     * ✅ حساب الأشهر المستثناة (المؤثرة على الخدمة)
+     * من تاريخ الانفكاك إلى المباشرة
      */
     public function getExcludedMonths(): float
     {
         if (!$this->leaveType->affectsAllowance() && !$this->leaveType->affectsPromotion()) {
-            return 0; // إجازة لا تؤثر
+            return 0;
+        }
+
+        // إذا لم يصدر انفكاك بعد، لا يوجد تأثير فعلي
+        if (!$this->release_date) {
+            return 0;
         }
 
         return round($this->getExcludedDays() / 30, 2);
+    }
+
+    /**
+     * ✅ الحصول على تاريخ بداية التأثير الفعلي
+     * (تاريخ الانفكاك وليس بداية الإجازة)
+     */
+    public function getEffectiveStartDate(): ?Carbon
+    {
+        return $this->release_date;
+    }
+
+    /**
+     * ✅ الحصول على تاريخ نهاية التأثير الفعلي
+     * (تاريخ المباشرة أو end_date أو الآن)
+     */
+    public function getEffectiveEndDate(): Carbon
+    {
+        return $this->return_date ?? $this->end_date ?? now();
+    }
+
+    /**
+     * ✅ تسجيل الانفكاك
+     */
+    public function recordRelease(
+        Carbon $releaseDate,
+        string $orderNumber,
+        Carbon $orderDate
+    ): void {
+        $this->update([
+            'release_date' => $releaseDate,
+            'release_order_number' => $orderNumber,
+            'release_order_date' => $orderDate,
+            // الإجازة تبقى active حتى المباشرة
+        ]);
     }
 
     /**
@@ -182,25 +274,32 @@ class EmployeeLeave extends Model
     }
 
     /**
-     * الحصول على الإجازات المؤثرة في فترة معينة
+     * ✅ الحصول على الإجازات المؤثرة في فترة معينة
+     * الآن يستخدم release_date بدلاً من start_date
      */
     public static function getAffectingLeavesBetween(
         int $employeeId,
         Carbon $fromDate,
         Carbon $toDate,
-        string $affectsType = 'both' // 'allowance', 'promotion', 'both'
+        string $affectsType = 'both'
     ) {
         $query = self::where('employee_id', $employeeId)
             ->where(function ($q) use ($fromDate, $toDate) {
-                $q->whereBetween('start_date', [$fromDate, $toDate])
-                    ->orWhereBetween('end_date', [$fromDate, $toDate])
-                    ->orWhere(function ($q2) use ($fromDate, $toDate) {
-                        $q2->where('start_date', '<=', $fromDate)
-                            ->where(function ($q3) use ($toDate) {
-                                $q3->where('end_date', '>=', $toDate)
-                                    ->orWhereNull('end_date');
-                            });
-                    });
+                $q->where(function ($q2) use ($fromDate, $toDate) {
+                    // الإجازات التي صدر لها انفكاك وتتداخل مع الفترة
+                    $q2->whereNotNull('release_date')
+                        ->where(function ($q3) use ($fromDate, $toDate) {
+                            $q3->whereBetween('release_date', [$fromDate, $toDate])
+                                ->orWhereBetween('return_date', [$fromDate, $toDate])
+                                ->orWhere(function ($q4) use ($fromDate, $toDate) {
+                                    $q4->where('release_date', '<=', $fromDate)
+                                        ->where(function ($q5) use ($toDate) {
+                                            $q5->where('return_date', '>=', $toDate)
+                                                ->orWhereNull('return_date');
+                                        });
+                                });
+                        });
+                });
             })
             ->whereIn('status', ['active', 'completed']);
 

@@ -7,6 +7,7 @@ use App\Models\Basic\Employee\Employee;
 use App\Models\HR\AllowanceHistory;
 use App\Models\HR\PromotionHistory;
 use App\Models\HR\AppreciationLetter;
+use App\Models\HR\EmployeeLeave;
 use App\Models\HR\EmployeePenalty;
 use App\Services\EmployeeCalculation\AllowanceCalculationService;
 use App\Services\EmployeeCalculation\PromotionCalculationService;
@@ -114,6 +115,17 @@ class EmployeeSearchAndDetailsController extends Controller
         // العقوبات
         $penalties = $this->penaltyService->getEmployeePenalties($employee, true); // النافذة فقط
         $penaltyStats = $this->penaltyService->getPenaltyStatistics($employee);
+        // الإجازات
+        $leaves = EmployeeLeave::with('leaveType')
+            ->where('employee_id', $employee->id)
+            ->orderBy('start_date', 'desc')
+            ->get();
+
+        $leaveStats = [
+            'total_leaves' => $leaves->count(),
+            'annual_leaves' => $leaves->where('type', 'annual')->count(),
+            'sick_leaves' => $leaves->where('type', 'sick')->count(),
+        ];
 
         // آخر الحركات (مدمجة)
         $recentActivities = $this->getRecentActivities($employee);
@@ -130,6 +142,8 @@ class EmployeeSearchAndDetailsController extends Controller
             'appreciationStats',
             'penalties',
             'penaltyStats',
+            'leaves',
+            'leaveStats',
             'recentActivities'
         ));
     }
@@ -217,12 +231,40 @@ class EmployeeSearchAndDetailsController extends Controller
                 ];
             });
 
+        $leaves = \App\Models\HR\EmployeeLeave::with('leaveType')
+            ->where('employee_id', $employee->id)
+            ->get()
+            ->map(function ($leave) {
+
+                $start = $leave->start_date ? $leave->start_date->format('Y-m-d') : 'غير محدد';
+                $end   = $leave->end_date ? $leave->end_date->format('Y-m-d') : 'غير محدد';
+
+                return [
+                    'type' => 'leave',
+                    'icon' => 'calendar',
+                    'color' => 'purple',
+                    'title' => 'إجازة',
+                    'description' => ($leave->leaveType?->name ?? 'إجازة') .
+                        " لمدة " . ($leave->days ?? 0) . " يوم",
+
+                    'date' => $leave->start_date ?? $leave->end_date ?? now(), // حتى لا يكسر الـ sort
+
+                    'details' => [
+                        'من' => $start,
+                        'إلى' => $end,
+                        'المدة' => ($leave->days ?? 0) . " يوم",
+                    ],
+                ];
+            });
+
+
         // دمج وترتيب حسب التاريخ
         return $activities
             ->merge($allowances)
             ->merge($promotions)
             ->merge($appreciationLetters)
             ->merge($penalties)
+            ->merge($leaves)
             ->sortByDesc('date')
             ->take(20);
     }

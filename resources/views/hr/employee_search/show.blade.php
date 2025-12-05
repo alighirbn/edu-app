@@ -22,8 +22,86 @@
         </div>
     </x-slot>
 
-    <div class="py-12">
+    <div class="py-12" dir="rtl">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
+
+            {{-- بانر علوي موحّد لملف الموظف --}}
+            <div class="bg-gradient-to-r from-blue-50 to-green-50 border-l-4 border-blue-500 p-6 rounded-lg shadow">
+                <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                    {{-- معلومات سريعة --}}
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-800 mb-1 flex items-center">
+                            <svg class="w-6 h-6 ml-2 text-blue-600" fill="none" stroke="currentColor"
+                                viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M5 13l4 4L19 7"></path>
+                            </svg>
+                            بطاقة الموظف المختصرة
+                        </h3>
+                        <p class="text-sm text-gray-700">
+                            درجة:
+                            <span class="font-semibold text-green-700">
+                                {{ $employee->get_job_grade?->job_grade ?? 'غير محدد' }}
+                            </span>
+                            – مرحلة:
+                            <span class="font-semibold text-green-700">
+                                {{ $employee->get_career_stage?->career_stage ?? 'غير محدد' }}
+                            </span>
+                        </p>
+                        <p class="text-xs text-gray-600 mt-1">
+                            الدائرة:
+                            {{ $employee->get_facility?->facility_name ?? 'غير محدد' }}
+                            – الرقم الوظيفي:
+                            <span class="font-semibold">{{ $employee->job_number }}</span>
+                        </p>
+                    </div>
+
+                    {{-- حالة الاستحقاق (علاوة + ترفيع) --}}
+                    <div class="grid grid-cols-2 gap-3 text-sm">
+                        <div
+                            class="px-3 py-2 rounded-lg bg-white/70 shadow-sm flex flex-col justify-between min-w-[150px]">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="font-semibold text-gray-800 text-xs">العلاوة السنوية</span>
+                                @if ($allowanceEligibility)
+                                    <span
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-500 text-white">مستحق</span>
+                                @else
+                                    <span
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-400 text-white">غير
+                                        مستحق</span>
+                                @endif
+                            </div>
+                            <p class="text-xs text-gray-700">
+                                تاريخ الاستحقاق:
+                                <span class="font-semibold">
+                                    {{ $employee->next_allowance_date ? \Carbon\Carbon::parse($employee->next_allowance_date)->format('Y-m-d') : 'غير محدد' }}
+                                </span>
+                            </p>
+                        </div>
+
+                        <div
+                            class="px-3 py-2 rounded-lg bg-white/70 shadow-sm flex flex-col justify-between min-w-[150px]">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="font-semibold text-gray-800 text-xs">الترفيع</span>
+                                @if ($promotionEligibility)
+                                    <span
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-500 text-white">مستحق</span>
+                                @else
+                                    <span
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-400 text-white">غير
+                                        مستحق</span>
+                                @endif
+                            </div>
+                            <p class="text-xs text-gray-700">
+                                تاريخ الاستحقاق:
+                                <span class="font-semibold">
+                                    {{ $employee->next_promotion_date ? \Carbon\Carbon::parse($employee->next_promotion_date)->format('Y-m-d') : 'غير محدد' }}
+                                </span>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
 
             <!-- معلومات أساسية -->
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
@@ -53,7 +131,8 @@
                         <div>
                             <span class="text-gray-600 text-sm">الشهادة الأكاديمية:</span>
                             <p class="font-semibold">
-                                {{ $employee->get_academic_achievement?->name ?? 'غير محدد' }}</p>
+                                {{ $employee->get_academic_achievement?->name ?? 'غير محدد' }}
+                            </p>
                         </div>
                     </div>
                 </div>
@@ -136,7 +215,8 @@
                             <div>
                                 <span class="text-gray-600 text-sm">مصدر التاريخ:</span>
                                 <p class="text-sm text-gray-700">
-                                    {{ $promotionDetails['grade_start_date_source'] ?? '-' }}</p>
+                                    {{ $promotionDetails['grade_start_date_source'] ?? '-' }}
+                                </p>
                             </div>
                         </div>
 
@@ -195,7 +275,8 @@
                             </div>
                             <div class="flex justify-between text-green-600">
                                 <span>القدم (كتب الشكر):</span>
-                                <span class="font-semibold">-{{ $promotionDetails['appreciation_credit_months'] ?? 0 }}
+                                <span
+                                    class="font-semibold">-{{ $promotionDetails['appreciation_credit_months'] ?? 0 }}
                                     شهر</span>
                             </div>
                             <div class="flex justify-between text-green-600">
@@ -225,7 +306,7 @@
                 </div>
             </div>
 
-            <!-- إحصائيات كتب الشكر والعقوبات -->
+            <!-- إحصائيات كتب الشكر والعقوبات والإجازات -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <!-- كتب الشكر -->
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
@@ -288,7 +369,8 @@
                             </div>
                             <div class="text-center p-3 bg-gray-50 rounded">
                                 <div class="text-2xl font-bold text-gray-600">
-                                    {{ $penaltyStats['total_delay_months'] }}</div>
+                                    {{ $penaltyStats['total_delay_months'] }}
+                                </div>
                                 <div class="text-xs text-gray-600">أشهر تأخير</div>
                             </div>
                         </div>
@@ -305,8 +387,9 @@
                                                 <span
                                                     class="text-gray-600">{{ \Carbon\Carbon::parse($penalty->penalty_date)->format('Y-m-d') }}</span>
                                             </div>
-                                            <div class="text-xs text-gray-600">تأخير: {{ $penalty->delay_months }}
-                                                شهر</div>
+                                            <div class="text-xs text-gray-600">
+                                                تأخير: {{ $penalty->delay_months }} شهر
+                                            </div>
                                         </div>
                                     @endforeach
                                 </div>
@@ -314,6 +397,54 @@
                         @endif
                     </div>
                 </div>
+
+                <!-- الإجازات -->
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg md:col-span-2">
+                    <div class="p-6">
+                        <h3 class="text-lg font-semibold mb-4 border-b pb-2">{{ __('الإجازات') }}</h3>
+
+                        <div class="grid grid-cols-3 gap-4 mb-4">
+                            <div class="text-center p-3 bg-blue-50 rounded">
+                                <div class="text-2xl font-bold text-blue-600">{{ $leaveStats['total_leaves'] }}</div>
+                                <div class="text-xs text-gray-600">إجمالي الإجازات</div>
+                            </div>
+                            <div class="text-center p-3 bg-green-50 rounded">
+                                <div class="text-2xl font-bold text-green-600">{{ $leaveStats['annual_leaves'] }}
+                                </div>
+                                <div class="text-xs text-gray-600">إجازات سنوية</div>
+                            </div>
+                            <div class="text-center p-3 bg-yellow-50 rounded">
+                                <div class="text-2xl font-bold text-yellow-600">{{ $leaveStats['sick_leaves'] }}</div>
+                                <div class="text-xs text-gray-600">إجازات مرضية</div>
+                            </div>
+                        </div>
+
+                        @if ($leaves->count() > 0)
+                            <div class="mt-4">
+                                <h4 class="font-semibold text-sm mb-2">آخر الإجازات:</h4>
+                                <div class="space-y-2 max-h-48 overflow-y-auto">
+                                    @foreach ($leaves->take(5) as $leave)
+                                        <div class="p-2 bg-gray-50 rounded text-sm">
+                                            <div class="flex justify-between">
+                                                <span
+                                                    class="font-semibold">{{ $leave->leaveType?->name ?? 'إجازة' }}</span>
+                                                <span class="text-gray-600">
+                                                    {{ optional($leave->start_date)->format('Y-m-d') ?? '—' }}
+                                                    -
+                                                    {{ optional($leave->end_date)->format('Y-m-d') ?? '—' }}
+                                                </span>
+                                            </div>
+                                            <div class="text-xs text-gray-600">
+                                                المدة: {{ $leave->days }} يوم
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
+                    </div>
+                </div>
+
             </div>
 
             <!-- آخر الحركات (Timeline) -->
