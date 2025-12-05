@@ -1,37 +1,59 @@
 name: Deploy Laravel Project on push
+
 on:
   push:
     branches:
       - main
+
 jobs:
   web-deploy:
-    name: Deploy
     runs-on: ubuntu-latest
+
     steps:
-      - name: Get the latest code
-        uses: actions/checkout@v2.3.2
-      - uses: actions/setup-node@master
+      - name: Get latest code
+        uses: actions/checkout@v3
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: mbstring, intl, sqlite, pdo, pdo_mysql
+          tools: composer
+
+      - name: Setup Node
+        uses: actions/setup-node@v3
+        with:
+          node-version: "18"
+
       - name: Copy .env
         run: php -r "file_exists('.env') || copy('.env.example', '.env');"
-      - name: Install Dependencies
-        run: composer update --ignore-platform-reqs
+
+      - name: Install PHP Dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
       - name: Generate key
-        run: php artisan key:generate
-      - name: Fix composer cache
-        run: php artisan config:cache
-      - name: Fix composer clear
-        run: php artisan config:clear 
-      - name: npm install
+        run: php artisan key:generate --force
+
+      - name: Clear Config Cache
+        run: |
+          php artisan config:clear
+          php artisan cache:clear
+          php artisan route:clear
+          php artisan view:clear
+
+      - name: Install Node Packages
         run: npm install
-      - name: npm audit fix
-        run: npm audit fix
-      - name: npm run build
+
+      - name: Build assets
         run: npm run build
-      - name: Generate storage link
-        run: php artisan storage:link
-      - name: Directory Permissions
+
+      - name: Storage link
+        run: php artisan storage:link || true
+
+      - name: Set permissions
         run: chmod -R 777 storage bootstrap/cache
-      - name: 📂 Sync files
+
+      - name: 📂 Deploy via FTP
         uses: SamKirkland/FTP-Deploy-Action@4.0.0
         with:
           server: ${{ secrets.FTP_HostName }}
