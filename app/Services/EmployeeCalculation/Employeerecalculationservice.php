@@ -3,6 +3,7 @@
 namespace App\Services\EmployeeCalculation;
 
 use App\Models\Basic\Employee\Employee;
+use App\Jobs\RecalculateEmployeesBatchJob;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -13,6 +14,11 @@ class EmployeeRecalculationService
     protected PromotionCalculationService $promotionService;
     protected AppreciationService $appreciationService;
     protected PenaltyService $penaltyService;
+
+    /**
+     * حجم الدفعة الواحدة (عدد الموظفين في كل Job)
+     */
+    const BATCH_SIZE = 100;
 
     public function __construct()
     {
@@ -32,10 +38,10 @@ class EmployeeRecalculationService
 
             DB::beginTransaction();
 
-            // 1. حساب تاريخ استحقاق العلاوة (مع احتساب الإجازات داخل الخدمة)
+            // 1. حساب تاريخ استحقاق العلاوة
             $nextAllowanceDate = $this->allowanceService->calculateNextAllowanceDate($employee);
 
-            // 2. حساب تاريخ استحقاق الترفيع (مع احتساب الإجازات داخل الخدمة)
+            // 2. حساب تاريخ استحقاق الترفيع
             $nextPromotionDate = $this->promotionService->calculateNextPromotionDate($employee);
 
             // 3. حساب مجموع أشهر كتب الشكر
@@ -77,9 +83,90 @@ class EmployeeRecalculationService
     }
 
     /**
-     * إعادة حساب جميع الموظفين
+     * ✅ إعادة حساب جميع الموظفين في الخلفية (محدّث)
+     * 
+     * @param string $reason سبب إعادة الحساب
+     * @param bool $async معالجة خلفية؟
+     * @return array
      */
-    public function recalculateAllEmployees(): array
+    public function recalculateAllEmployees(string $reason = 'manual', bool $async = true): array
+    {
+        $totalCount = Employee::count();
+
+        if ($async) {
+            // ✅ معالجة خلفية - إرسال Jobs
+            return $this->dispatchRecalculationJobs(null, $reason);
+        }
+
+        // ⚠️ معالجة متزامنة (للحالات الخاصة فقط)
+        return $this->recalculateAllEmployeesSync();
+    }
+
+    /**
+     * ✅ إرسال Jobs لإعادة حساب الموظفين (جديد)
+     * 
+     * @param array|null $employeeIds معرفات محددة (أو null للكل)
+     * @param string $reason
+     * @return array
+     */
+    public function dispatchRecalculationJobs(?array $employeeIds = null, string $reason = 'manual'): array
+    {
+        $query = Employee::query();
+
+        if ($employeeIds) {
+            $query->whereIn('id', $employeeIds);
+        }
+
+        $totalCount = $query->count();
+        $jobsDispatched = 0;
+
+        // تقسيم إلى دفعات وإرسال Jobs
+        $query->select('id')
+            ->chunk(self::BATCH_SIZE, function ($employees) use (&$jobsDispatched, $reason) {
+                $ids = $employees->pluck('id')->toArray();
+
+                RecalculateEmployeesBatchJob::dispatch($ids, $reason);
+                $jobsDispatched++;
+            });
+
+        Log::info("تم إرسال Jobs لإعادة حساب الموظفين", [
+            'total_employees' => $totalCount,
+            'jobs_dispatched' => $jobsDispatched,
+            'batch_size' => self::BATCH_SIZE,
+            'reason' => $reason,
+        ]);
+
+        return [
+            'success' => true,
+            'total_employees' => $totalCount,
+            'jobs_dispatched' => $jobsDispatched,
+            'message' => "تم إرسال {$jobsDispatched} وظيفة للمعالجة في الخلفية",
+            'estimated_time' => $this->estimateProcessingTime($totalCount),
+        ];
+    }
+
+    /**
+     * ✅ تقدير وقت المعالجة (جديد)
+     */
+    protected function estimateProcessingTime(int $employeeCount): string
+    {
+        // نفترض معالجة 50 موظف/دقيقة
+        $minutes = ceil($employeeCount / 50);
+
+        if ($minutes < 60) {
+            return "{$minutes} دقيقة تقريباً";
+        }
+
+        $hours = floor($minutes / 60);
+        $remainingMinutes = $minutes % 60;
+
+        return "{$hours} ساعة و {$remainingMinutes} دقيقة تقريباً";
+    }
+
+    /**
+     * ⚠️ إعادة حساب جميع الموظفين بشكل متزامن (للحالات الخاصة فقط)
+     */
+    protected function recalculateAllEmployeesSync(): array
     {
         $totalCount   = Employee::count();
         $successCount = 0;
@@ -108,19 +195,69 @@ class EmployeeRecalculationService
     }
 
     /**
-     * إعادة حساب موظفين حسب الدائرة/المنشأة
+     * ✅ إعادة حساب موظفين حسب الدائرة/المنشأة (محدّث مع دعم الخلفية)
      */
-    public function recalculateEmployeesByFacility(int $facilityId): array
+    public function recalculateEmployeesByFacility(int $facilityId, bool $async = true): array
     {
-        $employees = Employee::where('facility_id', $facilityId)->get();
+        $employeeIds = Employee::where('facility_id', $facilityId)
+            ->pluck('id')
+            ->toArray();
+
+        if ($async) {
+            return $this->dispatchRecalculationJobs($employeeIds, "facility:{$facilityId}");
+        }
+
+        // معالجة متزامنة
         $results = [
-            'total'   => $employees->count(),
+            'total'   => count($employeeIds),
             'success' => 0,
             'errors'  => 0,
         ];
 
-        foreach ($employees as $employee) {
-            $result = $this->recalculateSingleEmployee($employee->id);
+        foreach ($employeeIds as $employeeId) {
+            $result = $this->recalculateSingleEmployee($employeeId);
+
+            if ($result['success']) {
+                $results['success']++;
+            } else {
+                $results['errors']++;
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * ✅ إعادة حساب بعد إضافة كتاب شكر جماعي (محدّث)
+     */
+    public function recalculateAfterCollectiveLetter(int $letterId, bool $async = true): array
+    {
+        if ($async) {
+            // إرسال Jobs للخلفية
+            return $this->dispatchRecalculationJobs(null, "appreciation_letter:{$letterId}");
+        }
+
+        // معالجة متزامنة (للحالات الخاصة)
+        return $this->recalculateAllEmployeesSync();
+    }
+
+    /**
+     * ✅ إعادة حساب موظفين محددين (جديد)
+     */
+    public function recalculateSpecificEmployees(array $employeeIds, bool $async = true): array
+    {
+        if ($async) {
+            return $this->dispatchRecalculationJobs($employeeIds, 'specific_employees');
+        }
+
+        $results = [
+            'total'   => count($employeeIds),
+            'success' => 0,
+            'errors'  => 0,
+        ];
+
+        foreach ($employeeIds as $employeeId) {
+            $result = $this->recalculateSingleEmployee($employeeId);
 
             if ($result['success']) {
                 $results['success']++;
@@ -134,7 +271,6 @@ class EmployeeRecalculationService
 
     /**
      * إعادة حساب الموظفين المستحقين للعلاوة
-     * ⚠️ الآن يستخدم isEligibleForAllowance (تشمل الإجازات)
      */
     public function recalculateEligibleForAllowance(): array
     {
@@ -149,12 +285,10 @@ class EmployeeRecalculationService
         ];
 
         foreach ($employees as $employee) {
-            // التحقق من الأهلية وفق القواعد الكاملة (تشمل الإجازات)
             if (! $this->allowanceService->isEligibleForAllowance($employee)) {
                 continue;
             }
 
-            // تنفيذ العلاوة
             $this->allowanceService->executeAllowance($employee);
             $results['processed']++;
         }
@@ -164,7 +298,6 @@ class EmployeeRecalculationService
 
     /**
      * إعادة حساب الموظفين المستحقين للترفيع
-     * ⚠️ الآن يستخدم isEligibleForPromotion (تشمل الإجازات)
      */
     public function recalculateEligibleForPromotion(): array
     {
@@ -179,12 +312,10 @@ class EmployeeRecalculationService
         ];
 
         foreach ($employees as $employee) {
-            // التحقق من الأهلية وفق القواعد الكاملة (تشمل الإجازات)
             if (! $this->promotionService->isEligibleForPromotion($employee)) {
                 continue;
             }
 
-            // تنفيذ الترفيع
             $this->promotionService->executePromotion($employee);
             $results['processed']++;
         }
@@ -193,7 +324,7 @@ class EmployeeRecalculationService
     }
 
     /**
-     * معالجة العلاوات والترفيعات الدورية (للتشغيل اليومي/الشهري)
+     * معالجة العلاوات والترفيعات الدورية
      */
     public function processAutomaticPromotionsAndAllowances(): array
     {
@@ -208,21 +339,10 @@ class EmployeeRecalculationService
     }
 
     /**
-     * إعادة حساب بعد إضافة كتاب شكر جماعي
-     */
-    public function recalculateAfterCollectiveLetter(int $letterId): array
-    {
-        // حالياً: إعادة حساب للجميع (ممكن نخصصها لاحقاً)
-        return $this->recalculateAllEmployees();
-    }
-
-    /**
      * الحصول على تقرير الموظفين المستحقين
-     * ✅ تم تعديله ليأخذ منطق الأهلية (بما فيها الإجازات) بالحسبان
      */
     public function getEligibilityReport(): array
     {
-        // المرشحين للعلاوة (حسب التاريخ) ثم نفلترهم بمنطق الأهلية الكامل
         $allowanceCandidates = Employee::whereNotNull('next_allowance_date')
             ->whereDate('next_allowance_date', '<=', now())
             ->where('career_stage_id', '<', 11)
@@ -232,7 +352,6 @@ class EmployeeRecalculationService
             return $this->allowanceService->isEligibleForAllowance($employee);
         })->count();
 
-        // المرشحين للترفيع (حسب التاريخ) ثم نفلترهم بمنطق الأهلية الكامل
         $promotionCandidates = Employee::whereNotNull('next_promotion_date')
             ->whereDate('next_promotion_date', '<=', now())
             ->where('job_grade_id', '>', 1)
@@ -242,14 +361,12 @@ class EmployeeRecalculationService
             return $this->promotionService->isEligibleForPromotion($employee);
         })->count();
 
-        // المرشحين للعلاوة خلال الشهر القادم (حسب التاريخ فقط كـ "تنبيه")
         $allowanceNextMonth = Employee::whereNotNull('next_allowance_date')
             ->whereDate('next_allowance_date', '<=', now()->addMonth())
             ->whereDate('next_allowance_date', '>', now())
             ->where('career_stage_id', '<', 11)
             ->count();
 
-        // المرشحين للترفيع خلال الشهر القادم (حسب التاريخ فقط)
         $promotionNextMonth = Employee::whereNotNull('next_promotion_date')
             ->whereDate('next_promotion_date', '<=', now()->addMonth())
             ->whereDate('next_promotion_date', '>', now())

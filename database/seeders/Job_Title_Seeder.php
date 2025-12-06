@@ -3,62 +3,60 @@
 namespace Database\Seeders;
 
 use App\Models\Basic\Employee\Job_Title;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\HR\JobCategory;
 use Illuminate\Database\Seeder;
 
 class Job_Title_Seeder extends Seeder
 {
-
-  /**
-   * Run the database seeds.
-   */
   public function run(): void
   {
-    $jobtitles = [
-      [
-        'job_title' => 'غير محدد',
-        'next_job_title_id' => 1,
-        'job_grade_id' => 1
-      ],
-      [
-        'job_title' => 'مستشار',
-        'next_job_title_id' => null,
-        'job_grade_id' => 1
-      ],
-      [
-        'job_title' => 'مساعد مستشار',
-        'next_job_title_id' => 2,
-        'job_grade_id' => 2
-      ],
-      [
-        'job_title' => 'مشاور قانوني اقدم',
-        'next_job_title_id' => 3,
-        'job_grade_id' => 3
-      ],
-      [
-        'job_title' => 'مشاور قانوني',
-        'next_job_title_id' => 4,
-        'job_grade_id' => 4
-      ],
-      [
-        'job_title' => 'مشاور قانوني مساعد',
-        'next_job_title_id' => 5,
-        'job_grade_id' => 5
-      ],
-      [
-        'job_title' => 'قانوني',
-        'next_job_title_id' => 6,
-        'job_grade_id' => 6
-      ],
-      [
-        'job_title' => 'معاون قانوني',
-        'next_job_title_id' => 7,
-        'job_grade_id' => 7
-      ],
+    // ✅ جلب أو إنشاء فئة قانونية
+    $category = JobCategory::firstOrCreate([
+      'category_name' => 'المسار القانوني',
+    ], [
+      'is_active' => true,
+      'sort_order' => 1,
+    ]);
+
+    // ✅ تعريف المسميات من الأعلى إلى الأدنى
+    $titles = [
+      ['name' => 'مستشار', 'grade' => 1],
+      ['name' => 'مساعد مستشار', 'grade' => 2],
+      ['name' => 'مشاور قانوني اقدم', 'grade' => 3],
+      ['name' => 'مشاور قانوني', 'grade' => 4],
+      ['name' => 'مشاور قانوني مساعد', 'grade' => 5],
+      ['name' => 'قانوني', 'grade' => 6],
+      ['name' => 'معاون قانوني', 'grade' => 7],
     ];
-    foreach ($jobtitles as $jobtitle) {
-      Job_Title::create($jobtitle);
+
+    $created = [];
+
+    // ✅ 1. إنشاء المسميات بدون ربط
+    foreach ($titles as $item) {
+      $jobTitle = Job_Title::create([
+        'job_title' => $item['name'],
+        'job_category_id' => $category->id,
+        'job_grade_id' => $item['grade'],
+        'next_job_title_id' => null,
+      ]);
+
+      $created[] = $jobTitle;
     }
-    
+
+    // ✅ 2. ربط مسار الترقية
+    for ($i = 0; $i < count($created) - 1; $i++) {
+      $created[$i]->update([
+        'next_job_title_id' => $created[$i + 1]->id
+      ]);
+    }
+
+    // ✅ إضافة مسمى افتراضي "غير محدد" (اختياري)
+    Job_Title::firstOrCreate([
+      'job_title' => 'غير محدد',
+    ], [
+      'job_category_id' => $category->id,
+      'job_grade_id' => 99,
+      'next_job_title_id' => null,
+    ]);
   }
 }

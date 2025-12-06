@@ -58,7 +58,8 @@ class DatabaseSeeder extends Seeder
       Employee_Status_Seeder::class,
       Employment_type_seeder::class,
       Gender_Seeder::class,
-      Job_Title_Seeder::class,
+      JobCategoriesSeeder::class,
+      //Job_Title_Seeder::class,
       Marital_Status_seeder::class,
       Mother_Language_Seeder::class,
       Nationality_Seeder::class,
@@ -75,7 +76,6 @@ class DatabaseSeeder extends Seeder
       Academicplacementruleseeder::class,
       PenaltyTypeSeeder::class,
       JobGradeRuleSeeder::class,
-      JobTitleRulesSeeder::class,
     ]);
   }
 }

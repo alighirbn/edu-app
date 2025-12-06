@@ -6,16 +6,19 @@ use App\Http\Controllers\Controller;
 use App\Models\Basic\Employee\Employee;
 use App\Models\HR\AppreciationLetter;
 use App\Services\EmployeeCalculation\AppreciationService;
+use App\Services\EmployeeCalculation\EmployeeRecalculationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
 class AppreciationLetterController extends Controller
 {
     protected AppreciationService $service;
+    protected EmployeeRecalculationService $recalculationService;
 
     public function __construct()
     {
         $this->service = new AppreciationService();
+        $this->recalculationService = new EmployeeRecalculationService();
     }
 
     /**
@@ -48,7 +51,7 @@ class AppreciationLetterController extends Controller
     }
 
     /**
-     * حفظ كتاب شكر فردي
+     * ✅ حفظ كتاب شكر فردي (محدّث)
      */
     public function storeIndividual(Request $request)
     {
@@ -57,7 +60,7 @@ class AppreciationLetterController extends Controller
             'letter_number'   => 'required|string|max:100',
             'letter_date'     => 'required|date',
             'year'            => 'required|integer',
-            'letter_category' => 'required|in:regular,prime_minister', // ✅ مهم
+            'letter_category' => 'required|in:regular,prime_minister',
             'employee_ids'    => 'required|array|min:1',
             'employee_ids.*'  => 'exists:employees,id',
             'notes'           => 'nullable|string',
@@ -74,14 +77,14 @@ class AppreciationLetterController extends Controller
             $request->employee_ids
         );
 
-        // ✅ إعادة حساب تواريخ الاستحقاق للموظفين المتأثرين
-        $recalculationService = new \App\Services\EmployeeCalculation\EmployeeRecalculationService();
-        foreach ($request->employee_ids as $employeeId) {
-            $recalculationService->recalculateSingleEmployee($employeeId);
-        }
+        // ✅ إعادة حساب الموظفين المتأثرين فقط (خلفية)
+        $this->recalculationService->recalculateSpecificEmployees(
+            $request->employee_ids,
+            async: true
+        );
 
         return redirect()->route('hr.appreciation-letters.index')
-            ->with('success', 'تم حفظ كتاب الشكر بنجاح وإعادة حساب تواريخ الاستحقاق للموظفين');
+            ->with('success', 'تم حفظ كتاب الشكر بنجاح. جاري إعادة حساب تواريخ الموظفين في الخلفية...');
     }
 
     /**
@@ -107,7 +110,7 @@ class AppreciationLetterController extends Controller
     }
 
     /**
-     * حفظ كتاب شكر جماعي
+     * ✅ حفظ كتاب شكر جماعي (محدّث - معالجة خلفية)
      */
     public function storeCollective(Request $request)
     {
@@ -116,7 +119,7 @@ class AppreciationLetterController extends Controller
             'letter_number'   => 'required|string|max:100',
             'letter_date'     => 'required|date',
             'year'            => 'required|integer',
-            'letter_category' => 'required|in:regular,prime_minister', // ✅ مهم
+            'letter_category' => 'required|in:regular,prime_minister',
             'criteria'        => 'required|array|min:1',
             'criteria.*.type' => 'required|in:all,job_title,facility,employment_type,job_grade,gender,contract_type',
             'criteria.*.value' => 'nullable',
@@ -134,12 +137,14 @@ class AppreciationLetterController extends Controller
             $request->criteria
         );
 
-        // ✅ إعادة حساب تواريخ الاستحقاق لجميع الموظفين المتأثرين
-        $recalculationService = new \App\Services\EmployeeCalculation\EmployeeRecalculationService();
-        $recalculationService->recalculateAllEmployees();
+        // ✅ إعادة حساب جميع الموظفين في الخلفية
+        $result = $this->recalculationService->recalculateAfterCollectiveLetter(
+            $letter->id,
+            async: true
+        );
 
         return redirect()->route('hr.appreciation-letters.index')
-            ->with('success', 'تم إضافة كتاب الشكر الجماعي بنجاح وإعادة حساب تواريخ الاستحقاق');
+            ->with('success', 'تم إضافة كتاب الشكر الجماعي بنجاح. ' . $result['message']);
     }
 
     /**
@@ -152,7 +157,7 @@ class AppreciationLetterController extends Controller
     }
 
     /**
-     * حذف كتاب شكر
+     * ✅ حذف كتاب شكر (محدّث - معالجة خلفية)
      */
     public function destroy($id)
     {
@@ -164,26 +169,29 @@ class AppreciationLetterController extends Controller
         if ($letter->type === 'individual') {
             // كتاب فردي - نحصل على الموظفين المرتبطين مباشرة
             $affectedEmployeeIds = $letter->employees->pluck('id')->toArray();
-        } else {
-            // كتاب جماعي - يجب إعادة حساب جميع الموظفين للأمان
-            $affectedEmployeeIds = 'all';
         }
 
         $letter->delete();
 
-        // ✅ إعادة حساب تواريخ الاستحقاق للموظفين المتأثرين
-        $recalculationService = new \App\Services\EmployeeCalculation\EmployeeRecalculationService();
-
-        if ($affectedEmployeeIds === 'all') {
-            $recalculationService->recalculateAllEmployees();
+        // ✅ إعادة حساب تواريخ الاستحقاق في الخلفية
+        if ($letter->type === 'individual' && !empty($affectedEmployeeIds)) {
+            // كتاب فردي - إعادة حساب الموظفين المحددين فقط
+            $this->recalculationService->recalculateSpecificEmployees(
+                $affectedEmployeeIds,
+                async: true
+            );
+            $message = 'تم حذف كتاب الشكر بنجاح. جاري إعادة حساب تواريخ الموظفين في الخلفية...';
         } else {
-            foreach ($affectedEmployeeIds as $employeeId) {
-                $recalculationService->recalculateSingleEmployee($employeeId);
-            }
+            // كتاب جماعي - إعادة حساب الكل
+            $result = $this->recalculationService->recalculateAllEmployees(
+                reason: "delete_letter:{$id}",
+                async: true
+            );
+            $message = 'تم حذف كتاب الشكر بنجاح. ' . $result['message'];
         }
 
         return redirect()->route('hr.appreciation-letters.index')
-            ->with('success', 'تم حذف كتاب الشكر بنجاح وإعادة حساب تواريخ الاستحقاق');
+            ->with('success', $message);
     }
 
     /**
@@ -194,17 +202,15 @@ class AppreciationLetterController extends Controller
         $employee = Employee::findOrFail($employeeId);
 
         $year    = $request->get('year', now()->year);
-        $purpose = $request->get('purpose', 'allowance'); // علاوة افتراضياً
+        $purpose = $request->get('purpose', 'allowance');
 
-        // كتب الشكر مع معلومات الاستخدام
         $letters = $this->service->getEmployeeAppreciationLetters($employee, $year, $purpose);
 
-        // ✅ حساب القدم حسب القواعد (PM = 6 أشهر، حد أعلى... إلخ)
         $effectiveMonths = $this->service->calculateAdvancementMonthsForYear(
             $employee,
             $year,
             $purpose,
-            true // مع مراعاة الكتب المستخدمة مسبقاً لهذا الغرض
+            true
         );
 
         return view('hr.appreciation_letters.employee_letters', compact(

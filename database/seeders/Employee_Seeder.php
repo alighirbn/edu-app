@@ -44,6 +44,12 @@ class Employee_Seeder extends Seeder
     ];
 
     /**
+     * مجموعة أرقام الموظفين الموجودة مسبقاً في قاعدة البيانات
+     * حتى لا نعمل استعلام exists لكل رقم.
+     */
+    protected array $existingJobNumbers = [];
+
+    /**
      * تحويل التاريخ القادم من CSV (سلسلة نصية أو رقم تسلسلي Excel) إلى Y-m-d.
      */
     protected function parseDate(?string $val): ?string
@@ -56,7 +62,7 @@ class Employee_Seeder extends Seeder
         if (is_numeric($val)) {
             try {
                 $base = Carbon::create(1899, 12, 30);
-                $date = $base->copy()->addDays((int)$val);
+                $date = $base->copy()->addDays((int) $val);
                 return $date->format('Y-m-d');
             } catch (\Throwable $e) {
                 // تجاهل ونحاول كنص لاحقاً
@@ -82,6 +88,7 @@ class Employee_Seeder extends Seeder
 
     /**
      * تنظيف الرقم الوظيفي والتأكد من تفرده مع التحكم في الطول.
+     * تم إلغاء استعلامات DB المتكررة واستبدالها بفحص على مصفوفة في الذاكرة.
      */
     protected function sanitizeJobNumber(?string $num, array &$processed): string
     {
@@ -95,7 +102,15 @@ class Employee_Seeder extends Seeder
         if ($num === '' || $num === '0' || $num === '00000000') {
             do {
                 $num = str_pad(mt_rand(1, 999999), 6, '0', STR_PAD_LEFT);
-            } while (isset($processed[$num]) || DB::table('employees')->where('job_number', $num)->exists());
+            } while (
+                isset($processed[$num]) ||
+                isset($this->existingJobNumbers[$num])
+            );
+
+            // نضيفه إلى المصفوفة حتى لا يتكرر لاحقاً
+            $processed[$num] = true;
+            $this->existingJobNumbers[$num] = true;
+
             return $num;
         }
 
@@ -106,7 +121,10 @@ class Employee_Seeder extends Seeder
         $originalNum = $num;
         $attempt = 0;
 
-        while (isset($processed[$num]) || DB::table('employees')->where('job_number', $num)->exists()) {
+        while (
+            isset($processed[$num]) ||
+            isset($this->existingJobNumbers[$num])
+        ) {
             $attempt++;
             $suffix = $attempt;
             $newNum = $originalNum . $suffix;
@@ -115,12 +133,23 @@ class Employee_Seeder extends Seeder
             if ($attempt > 5) {
                 do {
                     $newNum = str_pad(mt_rand(100000, 999999), 6, '0', STR_PAD_LEFT);
-                } while (isset($processed[$newNum]) || DB::table('employees')->where('job_number', $newNum)->exists());
+                } while (
+                    isset($processed[$newNum]) ||
+                    isset($this->existingJobNumbers[$newNum])
+                );
+
+                $processed[$newNum] = true;
+                $this->existingJobNumbers[$newNum] = true;
+
                 return $newNum;
             }
 
             $num = $newNum;
         }
+
+        // خزن الرقم حتى لا يُعاد استخدامه لاحقاً
+        $processed[$num] = true;
+        $this->existingJobNumbers[$num] = true;
 
         return $num;
     }
@@ -145,7 +174,7 @@ class Employee_Seeder extends Seeder
         // تنظيف شامل للأسماء (إزالة فراغات زائدة + توحيد المسافات)
         $headers = array_map(function ($h) {
             if ($h === null) return null;
-            $h = trim(preg_replace('/\s+/u', ' ', $h)); // Keep single spaces
+            $h = trim(preg_replace('/\s+/u', ' ', $h)); // تبقي مسافة واحدة فقط
             return $h;
         }, $headers);
 
@@ -192,6 +221,18 @@ class Employee_Seeder extends Seeder
 
     public function run(): void
     {
+        // إيقاف تسجيل الاستعلامات لتخفيف الحمل
+        DB::connection()->disableQueryLog();
+
+        // تحميل أرقام الموظفين الموجودة مسبقاً في الجدول مرة واحدة
+        $this->existingJobNumbers = DB::table('employees')
+            ->pluck('job_number')
+            ->filter()
+            ->all();
+
+        // تحويلها إلى شكل [job_number => true] لسهولة الفحص
+        $this->existingJobNumbers = array_fill_keys($this->existingJobNumbers, true);
+
         $csvPath = database_path('seeders/data.csv');
         if (!file_exists($csvPath)) {
             $this->command->error("❌ لم يتم العثور على ملف CSV: {$csvPath}");
@@ -202,7 +243,7 @@ class Employee_Seeder extends Seeder
         $this->command->info("📘 قراءة الملف: database/seeders/data.csv");
 
         $batch = [];
-        $batchSize = 500;
+        $batchSize = 100; // تكبير حجم الدفعة لتقليل عدد عمليات الإدخال
         $inserted = 0;
         $skipped = 0;
         $seen = 0;
@@ -231,18 +272,17 @@ class Employee_Seeder extends Seeder
                     continue;
                 }
 
-                // Sanitize job number
+                // Sanitize job number (بدون استعلام DB متكرر)
                 $cleanJobNumber = $this->sanitizeJobNumber($jobNumber, $processedJobNumbers);
                 if ($cleanJobNumber !== $jobNumber && $inserted < 100) {
-                    $this->command->warn("⚠️  تم تعديل الرقم الوظيفي من {$jobNumber} إلى {$cleanJobNumber} بسبب التكرار");
+                    $this->command->warn("⚠️  تم تعديل الرقم الوظيفي من {$jobNumber} إلى {$cleanJobNumber} بسبب التكرار أو التصحيح");
                 }
-                $processedJobNumbers[$cleanJobNumber] = true;
 
                 // Parse dates
-                $firstJoin             = $this->parseDate($row['تاريخ اول مباشره'] ?? null);
-                $birthDate             = $this->parseDate($row['تاريخ الولاده صح'] ?? null);
-                $nationalCardDate      = $this->parseDate($row['تاريخ اصدار البطاقه الوطنيه'] ?? null);
-                $ministerialOrderDate  = $this->parseDate($row['تاريخ الامر الوزاري'] ?? null);
+                $firstJoin               = $this->parseDate($row['تاريخ اول مباشره'] ?? null);
+                $birthDate               = $this->parseDate($row['تاريخ الولاده صح'] ?? null);
+                $nationalCardDate        = $this->parseDate($row['تاريخ اصدار البطاقه الوطنيه'] ?? null);
+                $ministerialOrderDate    = $this->parseDate($row['تاريخ الامر الوزاري'] ?? null);
                 $administrativeOrderDate = $this->parseDate($row['تاريخ امر التعيين الاداري'] ?? null);
 
                 // 🔹 قراءة الدرجة والمرحلة من CSV (مطابقة لعناوين ملفك)
@@ -255,24 +295,24 @@ class Employee_Seeder extends Seeder
                 // Map CSV fields to database columns
                 $data = array_merge([
                     'url_address' => $this->randomUrlAddress(60),
-                    'job_number' => $cleanJobNumber,
+                    'job_number'  => $cleanJobNumber,
 
-                    'name'                 => trim($row['الاسم الاول'] ?? ''),
-                    'father_name'          => trim($row['الاسم الثاني'] ?? ''),
-                    'grandfather_name'     => trim($row['الاسم الثالث'] ?? ''),
-                    'fourth_grandfather_name' => trim($row['الاسم الرابع'] ?? ''),
-                    'surname'              => trim($row['اللقب'] ?? ''),
+                    'name'                     => trim($row['الاسم الاول'] ?? ''),
+                    'father_name'              => trim($row['الاسم الثاني'] ?? ''),
+                    'grandfather_name'         => trim($row['الاسم الثالث'] ?? ''),
+                    'fourth_grandfather_name'  => trim($row['الاسم الرابع'] ?? ''),
+                    'surname'                  => trim($row['اللقب'] ?? ''),
 
-                    'full_name'            => $fullName,
+                    'full_name' => $fullName,
 
-                    'mother_full_name'         => trim($row['اسم الام الكامل الصحيح'] ?? ''),
-                    'mother_name'              => trim($row['اسم الام'] ?? ''),
-                    'mother_father_name'       => trim($row['اب الام'] ?? ''),
-                    'mother_grandfather_name'  => trim($row['جد الام'] ?? ''),
+                    'mother_full_name'        => trim($row['اسم الام الكامل الصحيح'] ?? ''),
+                    'mother_name'             => trim($row['اسم الام'] ?? ''),
+                    'mother_father_name'      => trim($row['اب الام'] ?? ''),
+                    'mother_grandfather_name' => trim($row['جد الام'] ?? ''),
                     // ⚠️ ملاحظة: عندك عمودين بنفس الاسم "اللقب" في CSV (للموظف وللأم)
                     // حالياً الإثنين حيتخزنون على نفس المفتاح في $row، فالأخير يغلب.
                     // الأفضل تغيّر في ملف CSV الثاني إلى "لقب الام" مثلاً.
-                    'mother_surname'           => trim($row['اللقب'] ?? ''),
+                    'mother_surname'          => trim($row['اللقب'] ?? ''),
 
                     'first_husband_name' => trim($row['اسم الزوج/ه'] ?? ''),
 
@@ -292,7 +332,7 @@ class Employee_Seeder extends Seeder
                     'certificate_of_appointment_university_institute_school_name'
                     => trim($row['اسم المدرسه'] ?? ''),
 
-                    'housing_card_governorate' => trim($row['القضاء'] ?? ''),
+                    'housing_card_governorate'  => trim($row['القضاء'] ?? ''),
                     'housing_card_neighborhood' => trim($row['الحي'] ?? ''),
                     'housing_card_number'       => trim($row['رقم البطاقه التموينيه'] ?? ''),
                     'civil_status_registry_number' => trim($row['رقم المركز التمويني'] ?? ''),
@@ -303,8 +343,8 @@ class Employee_Seeder extends Seeder
                     'appointment_administrative_order_number' => trim($row['رقم امر التعيين الاداري'] ?? ''),
                     'appointment_administrative_order_date'   => $administrativeOrderDate,
 
-                    'certificate_of_appointment'        => trim($row['الشهاده'] ?? ''),
-                    'certificate_of_appointment_major'  => trim($row['التخصص الدقيق'] ?? ''),
+                    'certificate_of_appointment'       => trim($row['الشهاده'] ?? ''),
+                    'certificate_of_appointment_major' => trim($row['التخصص الدقيق'] ?? ''),
 
                     // 🔹 الدرجة والمرحلة من CSV
                     'job_grade_id'    => $jobGradeId,

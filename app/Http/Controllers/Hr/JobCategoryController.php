@@ -10,15 +10,19 @@ use App\Models\Basic\Employee\Job_Grade;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\Log;
 
 class JobCategoryController extends Controller
 {
     /**
-     * عرض قائمة الفئات الوظيفية
+     * ✅ عرض قائمة الفئات الوظيفية مع إحصائيات
      */
     public function index()
     {
         $categories = JobCategory::withCount('jobTitles')
+            ->with(['jobTitles' => function ($query) {
+                $query->orderBy('job_grade_id', 'desc');
+            }])
             ->ordered()
             ->paginate(20);
 
@@ -26,7 +30,7 @@ class JobCategoryController extends Controller
     }
 
     /**
-     * نموذج إضافة فئة جديدة مع مسمياتها
+     * ✅ نموذج إضافة فئة جديدة مع مسمياتها
      */
     public function create()
     {
@@ -35,7 +39,7 @@ class JobCategoryController extends Controller
     }
 
     /**
-     * ✅ حفظ فئة جديدة مع مسمياتها بشكل تلقائي
+     * ✅ حفظ فئة جديدة مع مسمياتها والقواعد بشكل مترابط
      */
     public function store(Request $request)
     {
@@ -44,8 +48,6 @@ class JobCategoryController extends Controller
             'category_name_en' => 'nullable|string|max:100',
             'description' => 'nullable|string',
             'job_grade_id' => 'required|integer|min:1|max:10',
-
-            // المسميات الوظيفية (نص مفصول بأسطر جديدة)
             'job_titles' => 'required|string',
         ], [
             'category_name.required' => 'يجب إدخال اسم الفئة',
@@ -73,60 +75,38 @@ class JobCategoryController extends Controller
             ]);
 
             // 2. معالجة المسميات الوظيفية
-            $jobTitlesText = $request->job_titles;
-
-            // تقسيم النص إلى أسطر وتنظيفها
-            $jobTitleLines = array_filter(
-                array_map('trim', explode("\n", $jobTitlesText)),
-                fn($line) => !empty($line)
-            );
+            $jobTitleLines = $this->parseJobTitles($request->job_titles);
 
             if (empty($jobTitleLines)) {
-                throw new \Exception('لم يتم إدخال أي مسميات وظيفية');
+                throw new \Exception('لم يتم إدخال أي مسميات وظيفية صالحة');
             }
 
-            // 3. إنشاء المسميات الوظيفية والقواعد
-            $previousJobTitleId = null;
-
-            foreach ($jobTitleLines as $index => $titleName) {
-                // إنشاء المسمى الوظيفي
-                $jobTitle = Job_Title::create([
-                    'job_title' => $titleName,
-                    'job_category_id' => $category->id,
-                    'next_job_title_id' => null, // سيتم تحديثه لاحقاً
-                    'job_grade_id' => $request->job_grade_id,
-                ]);
-
-                // إنشاء القاعدة
-                JobTitleRule::create([
-                    'job_title_id' => $jobTitle->id,
-                    'job_grade_id' => $request->job_grade_id,
-                    'next_job_title_id' => null, // سيتم تحديثه لاحقاً
-                    'job_category' => $request->category_name,
-                    'is_active' => true,
-                ]);
-
-                // 4. ربط المسمى السابق بالحالي
-                if ($previousJobTitleId) {
-                    // تحديث المسمى السابق
-                    Job_Title::where('id', $previousJobTitleId)
-                        ->update(['next_job_title_id' => $jobTitle->id]);
-
-                    // تحديث القاعدة السابقة
-                    JobTitleRule::where('job_title_id', $previousJobTitleId)
-                        ->where('job_grade_id', $request->job_grade_id)
-                        ->update(['next_job_title_id' => $jobTitle->id]);
-                }
-
-                $previousJobTitleId = $jobTitle->id;
-            }
+            // 3. إنشاء المسميات والقواعد بترتيب متسلسل مع الربط الكامل
+            $createdTitles = $this->createJobTitlesWithRules(
+                $category,
+                $jobTitleLines,
+                $request->job_grade_id
+            );
 
             DB::commit();
 
+            // تسجيل في Log
+            Log::info('تم إنشاء فئة وظيفية جديدة', [
+                'category_id' => $category->id,
+                'category_name' => $category->category_name,
+                'titles_count' => count($createdTitles),
+                'user_id' => auth()->id(),
+            ]);
+
             return redirect()->route('hr.job-categories.index')
-                ->with('success', "تم إضافة الفئة '{$category->category_name}' مع " . count($jobTitleLines) . " مسمى وظيفي بنجاح");
+                ->with('success', "✅ تم إضافة الفئة '{$category->category_name}' مع " . count($createdTitles) . " مسمى وظيفي و" . count($createdTitles) . " قاعدة بنجاح");
         } catch (\Exception $e) {
             DB::rollBack();
+
+            Log::error('خطأ في إنشاء فئة وظيفية', [
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
 
             return redirect()->back()
                 ->withErrors(['error' => 'حدث خطأ: ' . $e->getMessage()])
@@ -135,13 +115,17 @@ class JobCategoryController extends Controller
     }
 
     /**
-     * عرض تفاصيل فئة مع مسمياتها
+     * ✅ عرض تفاصيل فئة مع مسمياتها وإحصائيات كاملة
      */
     public function show($id)
     {
-        $category = JobCategory::with('jobTitles')->findOrFail($id);
+        $category = JobCategory::with([
+            'jobTitles' => function ($query) {
+                $query->orderBy('job_grade_id', 'desc');
+            }
+        ])->findOrFail($id);
 
-        // الحصول على مسار الترفيع لكل مسمى
+        // الحصول على مسار الترفيع لكل مسمى مع القواعد
         $jobTitlesWithPath = $category->jobTitles->map(function ($jobTitle) {
             return [
                 'job_title' => $jobTitle,
@@ -149,11 +133,14 @@ class JobCategoryController extends Controller
             ];
         });
 
-        return view('hr.job_categories.show', compact('category', 'jobTitlesWithPath'));
+        // ✅ إحصائيات القواعد للفئة
+        $rulesStats = JobTitleRule::getCategoryStatistics($category->id);
+
+        return view('hr.job_categories.show', compact('category', 'jobTitlesWithPath', 'rulesStats'));
     }
 
     /**
-     * نموذج تعديل فئة
+     * ✅ نموذج تعديل فئة
      */
     public function edit($id)
     {
@@ -164,7 +151,7 @@ class JobCategoryController extends Controller
     }
 
     /**
-     * تحديث فئة
+     * ✅ تحديث فئة
      */
     public function update(Request $request, $id)
     {
@@ -183,14 +170,43 @@ class JobCategoryController extends Controller
                 ->withInput();
         }
 
-        $category->update($request->all());
+        DB::beginTransaction();
 
-        return redirect()->route('hr.job-categories.index')
-            ->with('success', 'تم تحديث الفئة بنجاح');
+        try {
+            $oldName = $category->category_name;
+            $category->update($request->all());
+
+            // ✅ تحديث job_category في القواعد المرتبطة (للتوافق مع البيانات القديمة)
+            if ($request->filled('category_name') && $oldName !== $request->category_name) {
+                JobTitleRule::where('job_category_id', $category->id)
+                    ->update(['job_category' => $request->category_name]);
+            }
+
+            DB::commit();
+
+            Log::info('تم تحديث فئة وظيفية', [
+                'category_id' => $category->id,
+                'user_id' => auth()->id(),
+            ]);
+
+            return redirect()->route('hr.job-categories.index')
+                ->with('success', '✅ تم تحديث الفئة بنجاح');
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            Log::error('خطأ في تحديث فئة وظيفية', [
+                'category_id' => $id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()->back()
+                ->withErrors(['error' => 'حدث خطأ أثناء التحديث'])
+                ->withInput();
+        }
     }
 
     /**
-     * حذف فئة (مع حذف المسميات والقواعد)
+     * ✅ حذف فئة (مع حذف المسميات والقواعد بالتسلسل الصحيح)
      */
     public function destroy($id)
     {
@@ -199,23 +215,35 @@ class JobCategoryController extends Controller
         DB::beginTransaction();
 
         try {
-            // حذف القواعد المرتبطة
-            foreach ($category->jobTitles as $jobTitle) {
-                JobTitleRule::where('job_title_id', $jobTitle->id)->delete();
-            }
+            $categoryName = $category->category_name;
+            $titlesCount = $category->jobTitles->count();
 
-            // حذف المسميات
+            // 1. حذف القواعد المرتبطة بالفئة
+            JobTitleRule::where('job_category_id', $category->id)->delete();
+
+            // 2. حذف المسميات المرتبطة بالفئة
             $category->jobTitles()->delete();
 
-            // حذف الفئة
+            // 3. حذف الفئة
             $category->delete();
 
             DB::commit();
 
+            Log::info('تم حذف فئة وظيفية', [
+                'category_name' => $categoryName,
+                'titles_deleted' => $titlesCount,
+                'user_id' => auth()->id(),
+            ]);
+
             return redirect()->route('hr.job-categories.index')
-                ->with('success', 'تم حذف الفئة بنجاح');
+                ->with('success', "✅ تم حذف الفئة '$categoryName' و$titlesCount مسمى وظيفي بنجاح");
         } catch (\Exception $e) {
             DB::rollBack();
+
+            Log::error('خطأ في حذف فئة وظيفية', [
+                'category_id' => $id,
+                'error' => $e->getMessage(),
+            ]);
 
             return redirect()->back()
                 ->withErrors(['error' => 'حدث خطأ أثناء الحذف: ' . $e->getMessage()]);
@@ -232,7 +260,7 @@ class JobCategoryController extends Controller
         $validator = Validator::make($request->all(), [
             'job_titles' => 'required|string',
             'job_grade_id' => 'required|integer|min:1|max:10',
-            'insert_position' => 'required|in:start,end', // في البداية أو النهاية
+            'insert_position' => 'required|in:start,end',
         ]);
 
         if ($validator->fails()) {
@@ -244,24 +272,22 @@ class JobCategoryController extends Controller
         DB::beginTransaction();
 
         try {
-            // معالجة المسميات الجديدة
-            $jobTitleLines = array_filter(
-                array_map('trim', explode("\n", $request->job_titles)),
-                fn($line) => !empty($line)
-            );
+            $jobTitleLines = $this->parseJobTitles($request->job_titles);
+
+            if (empty($jobTitleLines)) {
+                throw new \Exception('لم يتم إدخال أي مسميات وظيفية صالحة');
+            }
 
             if ($request->insert_position == 'start') {
-                // الإضافة في البداية
                 $this->addJobTitlesAtStart($category, $jobTitleLines, $request->job_grade_id);
             } else {
-                // الإضافة في النهاية
                 $this->addJobTitlesAtEnd($category, $jobTitleLines, $request->job_grade_id);
             }
 
             DB::commit();
 
             return redirect()->route('hr.job-categories.show', $category->id)
-                ->with('success', 'تم إضافة المسميات الجديدة بنجاح');
+                ->with('success', '✅ تم إضافة ' . count($jobTitleLines) . ' مسمى جديد بنجاح');
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -271,39 +297,108 @@ class JobCategoryController extends Controller
     }
 
     /**
-     * إضافة مسميات في بداية المسار
+     * ✅ Helper: تحليل نص المسميات الوظيفية
      */
-    private function addJobTitlesAtStart($category, $jobTitleLines, $jobGradeId)
+    private function parseJobTitles(string $jobTitlesText): array
     {
-        $firstExistingJobTitle = $category->jobTitles()->first();
+        return array_filter(
+            array_map('trim', explode("\n", $jobTitlesText)),
+            fn($line) => !empty($line)
+        );
+    }
+
+    /**
+     * ✅ Helper: إنشاء المسميات الوظيفية مع القواعد مع الربط الكامل
+     */
+    private function createJobTitlesWithRules(JobCategory $category, array $jobTitleLines, int $jobGradeId): array
+    {
+        $createdTitles = [];
         $previousJobTitleId = null;
+        $currentGrade = $jobGradeId;
+
+        foreach ($jobTitleLines as $index => $titleName) {
+            // إنشاء المسمى الوظيفي مع ربطه بالفئة
+            $jobTitle = Job_Title::create([
+                'job_title' => $titleName,
+                'job_category_id' => $category->id,  // ✅ ربط بالفئة
+                'next_job_title_id' => null,
+                'job_grade_id' => $currentGrade,
+            ]);
+
+            // إنشاء القاعدة مع الربط الكامل
+            JobTitleRule::create([
+                'job_category_id' => $category->id,  // ✅ ربط بالفئة
+                'job_title_id' => $jobTitle->id,
+                'job_grade_id' => $currentGrade,
+                'next_job_title_id' => null,
+                'job_category' => $category->category_name,  // للتوافق
+                'is_active' => true,
+                'notes' => "تم الإنشاء تلقائياً للفئة: {$category->category_name}",
+            ]);
+
+            // ربط المسمى السابق بالحالي
+            if ($previousJobTitleId) {
+                Job_Title::where('id', $previousJobTitleId)
+                    ->update(['next_job_title_id' => $jobTitle->id]);
+
+                JobTitleRule::where('job_title_id', $previousJobTitleId)
+                    ->where('job_grade_id', $currentGrade + 1)
+                    ->where('job_category_id', $category->id)  // ✅ استخدام job_category_id
+                    ->update(['next_job_title_id' => $jobTitle->id]);
+            }
+
+            $createdTitles[] = [
+                'id' => $jobTitle->id,
+                'title' => $titleName,
+                'grade' => $currentGrade,
+            ];
+
+            $previousJobTitleId = $jobTitle->id;
+            $currentGrade--; // تقليل الدرجة لكل مسمى تالي
+        }
+
+        return $createdTitles;
+    }
+
+    /**
+     * ✅ Helper: إضافة مسميات في بداية المسار
+     */
+    private function addJobTitlesAtStart(JobCategory $category, array $jobTitleLines, int $jobGradeId): void
+    {
+        $firstExistingJobTitle = $category->jobTitles()
+            ->orderBy('job_grade_id', 'desc')
+            ->first();
+
+        $previousJobTitleId = null;
+        $currentGrade = $jobGradeId;
 
         foreach ($jobTitleLines as $titleName) {
             $jobTitle = Job_Title::create([
                 'job_title' => $titleName,
-                'job_category_id' => $category->id,
+                'job_category_id' => $category->id,  // ✅ ربط بالفئة
                 'next_job_title_id' => null,
-                'job_grade_id' => $jobGradeId,
+                'job_grade_id' => $currentGrade,
             ]);
 
             JobTitleRule::create([
+                'job_category_id' => $category->id,  // ✅ ربط بالفئة
                 'job_title_id' => $jobTitle->id,
-                'job_grade_id' => $jobGradeId,
+                'job_grade_id' => $currentGrade,
                 'next_job_title_id' => null,
                 'job_category' => $category->category_name,
                 'is_active' => true,
             ]);
 
             if ($previousJobTitleId) {
-                Job_Title::where('id', $previousJobTitleId)
-                    ->update(['next_job_title_id' => $jobTitle->id]);
+                Job_Title::where('id', $previousJobTitleId)->update(['next_job_title_id' => $jobTitle->id]);
 
                 JobTitleRule::where('job_title_id', $previousJobTitleId)
-                    ->where('job_grade_id', $jobGradeId)
+                    ->where('job_category_id', $category->id)  // ✅ استخدام job_category_id
                     ->update(['next_job_title_id' => $jobTitle->id]);
             }
 
             $previousJobTitleId = $jobTitle->id;
+            $currentGrade--;
         }
 
         // ربط آخر مسمى جديد بأول مسمى موجود
@@ -312,49 +407,83 @@ class JobCategoryController extends Controller
                 ->update(['next_job_title_id' => $firstExistingJobTitle->id]);
 
             JobTitleRule::where('job_title_id', $previousJobTitleId)
-                ->where('job_grade_id', $jobGradeId)
+                ->where('job_category_id', $category->id)  // ✅ استخدام job_category_id
                 ->update(['next_job_title_id' => $firstExistingJobTitle->id]);
         }
     }
 
     /**
-     * إضافة مسميات في نهاية المسار
+     * ✅ Helper: إضافة مسميات في نهاية المسار
      */
-    private function addJobTitlesAtEnd($category, $jobTitleLines, $jobGradeId)
+    private function addJobTitlesAtEnd(JobCategory $category, array $jobTitleLines, int $jobGradeId): void
     {
-        // البحث عن آخر مسمى (الذي next_job_title_id = null)
         $lastJobTitle = $category->jobTitles()
             ->whereNull('next_job_title_id')
             ->first();
 
         $previousJobTitleId = $lastJobTitle?->id;
+        $currentGrade = $lastJobTitle ? $lastJobTitle->job_grade_id - 1 : $jobGradeId;
 
         foreach ($jobTitleLines as $titleName) {
             $jobTitle = Job_Title::create([
                 'job_title' => $titleName,
-                'job_category_id' => $category->id,
+                'job_category_id' => $category->id,  // ✅ ربط بالفئة
                 'next_job_title_id' => null,
-                'job_grade_id' => $jobGradeId,
+                'job_grade_id' => $currentGrade,
             ]);
 
             JobTitleRule::create([
+                'job_category_id' => $category->id,  // ✅ ربط بالفئة
                 'job_title_id' => $jobTitle->id,
-                'job_grade_id' => $jobGradeId,
+                'job_grade_id' => $currentGrade,
                 'next_job_title_id' => null,
                 'job_category' => $category->category_name,
                 'is_active' => true,
             ]);
 
             if ($previousJobTitleId) {
-                Job_Title::where('id', $previousJobTitleId)
-                    ->update(['next_job_title_id' => $jobTitle->id]);
+                Job_Title::where('id', $previousJobTitleId)->update(['next_job_title_id' => $jobTitle->id]);
 
                 JobTitleRule::where('job_title_id', $previousJobTitleId)
-                    ->where('job_grade_id', $jobGradeId)
+                    ->where('job_category_id', $category->id)  // ✅ استخدام job_category_id
                     ->update(['next_job_title_id' => $jobTitle->id]);
             }
 
             $previousJobTitleId = $jobTitle->id;
+            $currentGrade--;
         }
+    }
+
+    /**
+     * ✅ API: الحصول على إحصائيات فئة معينة
+     */
+    public function getStatistics($id)
+    {
+        $category = JobCategory::findOrFail($id);
+        $stats = $category->getStatistics();
+        $rulesStats = JobTitleRule::getCategoryStatistics($id);
+
+        return response()->json([
+            'success' => true,
+            'statistics' => array_merge($stats, ['rules' => $rulesStats]),
+        ]);
+    }
+
+    /**
+     * ✅ API: التحقق من صحة مسار الترفيع
+     */
+    public function validatePath($id)
+    {
+        $category = JobCategory::findOrFail($id);
+        $categoryValidation = $category->validatePromotionPath();
+        $rulesValidation = JobTitleRule::validateCategoryPath($id);
+
+        return response()->json([
+            'success' => true,
+            'validation' => [
+                'category' => $categoryValidation,
+                'rules' => $rulesValidation,
+            ],
+        ]);
     }
 }

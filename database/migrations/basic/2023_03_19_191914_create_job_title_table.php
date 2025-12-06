@@ -6,25 +6,37 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('job_title', function (Blueprint $table) {
             $table->id();
+
+            // البيانات الأساسية
+            $table->string('job_title', 40);
+
+            // ✅ ربط بالفئة الوظيفية
+            $table->foreignId('job_category_id')
+                ->constrained('job_categories')
+                ->cascadeOnDelete();
+
+            // الربط التسلسلي للمسار
+            $table->foreignId('next_job_title_id')
+                ->nullable()
+                ->constrained('job_title')
+                ->nullOnDelete();
+
+            // الدرجة الوظيفية
+            $table->foreignId('job_grade_id')
+                ->constrained('job_grade')
+                ->cascadeOnDelete();
+
             $table->timestamps();
-            $table->string('job_title','40');
-            $table->unsignedBigInteger('next_job_title_id')->nullable()->default('1');
-            $table->foreign('next_job_title_id')->references('id')->on('job_title');
-            $table->unsignedBigInteger('job_grade_id')->nullable()->default('1');
-            $table->foreign('job_grade_id')->references('id')->on('job_grade');
+
+            // ✅ تحسين الأداء
+            $table->index(['job_category_id', 'job_grade_id']);
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('job_title');

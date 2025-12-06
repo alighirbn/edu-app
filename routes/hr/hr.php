@@ -12,41 +12,54 @@ use App\Http\Controllers\HR\HRDashboardController;
 use App\Http\Controllers\HR\JobCategoryController;
 use App\Http\Controllers\HR\JobTitleRuleController;
 use App\Http\Controllers\HR\LeaveController;
+use App\Http\Controllers\HR\RecalculationMonitorController;
 
 Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
         // ✅ لوحة تحكم الموارد البشرية
         Route::get('/dashboard', [HRDashboardController::class, 'index'])->name('dashboard');
-        // ✅ الفئات الوظيفية (الميزة الجديدة)
-        Route::resource('job-categories', JobCategoryController::class);
+        // ========== الفئات الوظيفية - Job Categories ==========
+        Route::prefix('job-categories')->name('job-categories.')->group(function () {
 
-        // إضافة مسميات جديدة لفئة موجودة
-        Route::post('job-categories/{id}/add-titles', [JobCategoryController::class, 'addJobTitles'])
-                ->name('job-categories.add-titles');
+                // CRUD الأساسية
+                Route::get('/', [JobCategoryController::class, 'index'])->name('index');
+                Route::get('/create', [JobCategoryController::class, 'create'])->name('create');
+                Route::post('/', [JobCategoryController::class, 'store'])->name('store');
+                Route::get('/{id}', [JobCategoryController::class, 'show'])->name('show');
+                Route::get('/{id}/edit', [JobCategoryController::class, 'edit'])->name('edit');
+                Route::put('/{id}', [JobCategoryController::class, 'update'])->name('update');
+                Route::delete('/{id}', [JobCategoryController::class, 'destroy'])->name('destroy');
+
+                // ✅ إضافة مسميات جديدة لفئة موجودة
+                Route::post('/{id}/add-titles', [JobCategoryController::class, 'addJobTitles'])
+                        ->name('add-titles');
+
+                // ✅ API Endpoints
+                Route::get('/{id}/statistics', [JobCategoryController::class, 'getStatistics'])
+                        ->name('api.statistics');
+
+                Route::get('/{id}/validate', [JobCategoryController::class, 'validatePath'])
+                        ->name('api.validate');
+        });
+
+        // ========== قواعد المسميات الوظيفية - Job Title Rules ==========
         Route::prefix('job-title-rules')->name('job-title-rules.')->group(function () {
 
-                // القائمة الرئيسية
+                // CRUD الأساسية
                 Route::get('/', [JobTitleRuleController::class, 'index'])->name('index');
-
-                // إضافة قاعدة جديدة
                 Route::get('/create', [JobTitleRuleController::class, 'create'])->name('create');
                 Route::post('/', [JobTitleRuleController::class, 'store'])->name('store');
-
-                // عرض تفاصيل قاعدة
                 Route::get('/{id}', [JobTitleRuleController::class, 'show'])->name('show');
-
-                // تعديل قاعدة
                 Route::get('/{id}/edit', [JobTitleRuleController::class, 'edit'])->name('edit');
                 Route::put('/{id}', [JobTitleRuleController::class, 'update'])->name('update');
-
-                // حذف قاعدة
                 Route::delete('/{id}', [JobTitleRuleController::class, 'destroy'])->name('destroy');
 
-                // عرض مسار الترفيع لعنوان وظيفي
+                // ✅ عرض مسار الترفيع لعنوان وظيفي
                 Route::get('/promotion-path/{jobTitleId}', [JobTitleRuleController::class, 'showPromotionPath'])
                         ->name('promotion-path');
 
-                // إحصائيات
-                Route::get('/stats/overview', [JobTitleRuleController::class, 'statistics'])->name('statistics');
+                // ✅ إحصائيات
+                Route::get('/stats/overview', [JobTitleRuleController::class, 'statistics'])
+                        ->name('statistics');
 
                 // ✅ API Endpoints
                 Route::get('/api/next-job-title', [JobTitleRuleController::class, 'getNextJobTitle'])
@@ -282,5 +295,52 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 // AJAX endpoints
                 Route::get('/suggestions', [AcademicPlacementController::class, 'getSuggestions'])->name('suggestions');
                 Route::get('/check-eligibility', [AcademicPlacementController::class, 'checkEligibility'])->name('check.eligibility');
+        });
+
+        Route::prefix('monitor')->name('monitor.')->group(function () {
+
+                // صفحة المراقبة الرئيسية
+                Route::get('/recalculation', [RecalculationMonitorController::class, 'index'])
+                        ->name('recalculation');
+
+                // API: إحصائيات مباشرة
+                Route::get('/live-stats', [RecalculationMonitorController::class, 'liveStats'])
+                        ->name('live-stats');
+
+                // إدارة Jobs الفاشلة
+                Route::post('/retry-all-failed', [RecalculationMonitorController::class, 'retryAllFailed'])
+                        ->name('retry-all-failed');
+
+                Route::post('/retry-failed/{id}', [RecalculationMonitorController::class, 'retryFailed'])
+                        ->name('retry-failed');
+
+                Route::delete('/delete-all-failed', [RecalculationMonitorController::class, 'deleteAllFailed'])
+                        ->name('delete-all-failed');
+
+                Route::delete('/delete-failed/{id}', [RecalculationMonitorController::class, 'deleteFailed'])
+                        ->name('delete-failed');
+
+                // إلغاء Jobs المعلقة
+                Route::post('/cancel-pending', [RecalculationMonitorController::class, 'cancelPending'])
+                        ->name('cancel-pending');
+
+                // عرض تفاصيل Job
+                Route::get('/job/{id}/{type}', [RecalculationMonitorController::class, 'showJob'])
+                        ->name('show-job');
+
+                // تنظيف Jobs القديمة
+                Route::post('/cleanup', [RecalculationMonitorController::class, 'cleanup'])
+                        ->name('cleanup');
+
+                // تصدير إحصائيات
+                Route::get('/export-stats', [RecalculationMonitorController::class, 'exportStats'])
+                        ->name('export-stats');
+
+                // إعادة حساب يدوية
+                Route::get('/manual-recalculation', [RecalculationMonitorController::class, 'manualRecalculation'])
+                        ->name('manual-recalculation');
+
+                Route::post('/manual-recalculation', [RecalculationMonitorController::class, 'executeManualRecalculation'])
+                        ->name('execute-manual-recalculation');
         });
 });

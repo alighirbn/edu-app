@@ -14,10 +14,11 @@ class JobTitleRule extends Model
     protected $table = 'job_title_rules';
 
     protected $fillable = [
+        'job_category_id',      // ✅ جديد: ربط بالفئة
         'job_title_id',
         'job_grade_id',
         'next_job_title_id',
-        'job_category',
+        'job_category',         // للتوافق مع البيانات القديمة
         'notes',
         'is_active',
     ];
@@ -25,7 +26,16 @@ class JobTitleRule extends Model
     protected $casts = [
         'is_active' => 'boolean',
         'job_grade_id' => 'integer',
+        'job_category_id' => 'integer',  // ✅ جديد
     ];
+
+    /**
+     * ✅ العلاقة: الفئة الوظيفية
+     */
+    public function category()
+    {
+        return $this->belongsTo(JobCategory::class, 'job_category_id');
+    }
 
     /**
      * ✅ العلاقة: المسمى الوظيفي الحالي
@@ -44,7 +54,7 @@ class JobTitleRule extends Model
     }
 
     /**
-     * ✅ العلاقة: الدرجة الوظيفية (إذا كان لديك جدول Job_Grade)
+     * ✅ العلاقة: الدرجة الوظيفية
      */
     public function jobGrade()
     {
@@ -60,7 +70,15 @@ class JobTitleRule extends Model
     }
 
     /**
-     * ✅ Scope: فلترة حسب الفئة الوظيفية
+     * ✅ Scope: فلترة حسب الفئة الوظيفية (ID)
+     */
+    public function scopeByCategoryId($query, $categoryId)
+    {
+        return $query->where('job_category_id', $categoryId);
+    }
+
+    /**
+     * ✅ Scope: فلترة حسب الفئة الوظيفية (اسم - للتوافق)
      */
     public function scopeByCategory($query, $category)
     {
@@ -98,7 +116,7 @@ class JobTitleRule extends Model
         $depth = 0;
 
         while ($currentId && $depth < $maxDepth) {
-            $rule = static::with(['currentJobTitle', 'nextJobTitle'])
+            $rule = static::with(['currentJobTitle', 'nextJobTitle', 'category'])
                 ->where('job_title_id', $currentId)
                 ->where('is_active', true)
                 ->first();
@@ -112,6 +130,7 @@ class JobTitleRule extends Model
                 'current_job_title' => $rule->currentJobTitle,
                 'next_job_title' => $rule->nextJobTitle,
                 'job_grade' => $rule->job_grade_id,
+                'category' => $rule->category,  // ✅ جديد
             ];
 
             $currentId = $rule->next_job_title_id;
@@ -150,5 +169,102 @@ class JobTitleRule extends Model
         return static::where('job_title_id', $jobTitleId)
             ->where('job_grade_id', $gradeId)
             ->exists();
+    }
+
+    /**
+     * ✅ جديد: الحصول على جميع قواعد فئة معينة
+     *
+     * @param int $categoryId
+     * @return \Illuminate\Database\Eloquent\Collection
+     */
+    public static function getCategoryRules($categoryId)
+    {
+        return static::with(['currentJobTitle', 'nextJobTitle'])
+            ->where('job_category_id', $categoryId)
+            ->where('is_active', true)
+            ->orderBy('job_grade_id', 'desc')
+            ->get();
+    }
+
+    /**
+     * ✅ جديد: إحصائيات القواعد حسب الفئة
+     *
+     * @param int $categoryId
+     * @return array
+     */
+    public static function getCategoryStatistics($categoryId)
+    {
+        $rules = static::where('job_category_id', $categoryId)->get();
+
+        return [
+            'total_rules' => $rules->count(),
+            'active_rules' => $rules->where('is_active', true)->count(),
+            'inactive_rules' => $rules->where('is_active', false)->count(),
+            'grades_covered' => $rules->pluck('job_grade_id')->unique()->count(),
+            'has_complete_path' => static::validateCategoryPath($categoryId)['complete'],
+        ];
+    }
+
+    /**
+     * ✅ جديد: التحقق من اكتمال مسار فئة معينة
+     *
+     * @param int $categoryId
+     * @return array
+     */
+    public static function validateCategoryPath($categoryId)
+    {
+        $rules = static::where('job_category_id', $categoryId)
+            ->where('is_active', true)
+            ->orderBy('job_grade_id', 'desc')
+            ->get();
+
+        $issues = [];
+
+        if ($rules->isEmpty()) {
+            return [
+                'complete' => false,
+                'issues' => ['لا توجد قواعد نشطة لهذه الفئة']
+            ];
+        }
+
+        // التحقق من وجود نقطة نهاية
+        $hasEndpoint = $rules->where('next_job_title_id', null)->count() === 1;
+        if (!$hasEndpoint) {
+            $issues[] = 'يجب أن يكون هناك قاعدة واحدة فقط بدون مسمى تالي (نهاية المسار)';
+        }
+
+        // التحقق من التسلسل
+        foreach ($rules as $rule) {
+            if ($rule->next_job_title_id) {
+                $nextRule = $rules->firstWhere('job_title_id', $rule->next_job_title_id);
+                if (!$nextRule) {
+                    $issues[] = "المسمى التالي للقاعدة #{$rule->id} غير موجود في نفس الفئة";
+                }
+            }
+        }
+
+        return [
+            'complete' => empty($issues),
+            'issues' => $issues,
+            'rules_count' => $rules->count(),
+        ];
+    }
+
+    /**
+     * ✅ Auto-sync: مزامنة job_category من job_category_id
+     */
+    protected static function boot()
+    {
+        parent::boot();
+
+        static::saving(function ($model) {
+            // إذا كان job_category_id موجود، احصل على اسم الفئة
+            if ($model->job_category_id && !$model->job_category) {
+                $category = JobCategory::find($model->job_category_id);
+                if ($category) {
+                    $model->job_category = $category->category_name;
+                }
+            }
+        });
     }
 }
