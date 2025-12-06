@@ -9,12 +9,42 @@ use App\Http\Controllers\HR\AdministrativeOrderController;
 use App\Http\Controllers\HR\EmployeeSearchAndDetailsController;
 use App\Http\Controllers\HR\EmployeeSearchController;
 use App\Http\Controllers\HR\HRDashboardController;
+use App\Http\Controllers\HR\JobTitleRuleController;
 use App\Http\Controllers\HR\LeaveController;
 
 Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
         // ✅ لوحة تحكم الموارد البشرية
         Route::get('/dashboard', [HRDashboardController::class, 'index'])->name('dashboard');
+        Route::prefix('job-title-rules')->name('job-title-rules.')->group(function () {
 
+                // القائمة الرئيسية
+                Route::get('/', [JobTitleRuleController::class, 'index'])->name('index');
+
+                // إضافة قاعدة جديدة
+                Route::get('/create', [JobTitleRuleController::class, 'create'])->name('create');
+                Route::post('/', [JobTitleRuleController::class, 'store'])->name('store');
+
+                // عرض تفاصيل قاعدة
+                Route::get('/{id}', [JobTitleRuleController::class, 'show'])->name('show');
+
+                // تعديل قاعدة
+                Route::get('/{id}/edit', [JobTitleRuleController::class, 'edit'])->name('edit');
+                Route::put('/{id}', [JobTitleRuleController::class, 'update'])->name('update');
+
+                // حذف قاعدة
+                Route::delete('/{id}', [JobTitleRuleController::class, 'destroy'])->name('destroy');
+
+                // عرض مسار الترفيع لعنوان وظيفي
+                Route::get('/promotion-path/{jobTitleId}', [JobTitleRuleController::class, 'showPromotionPath'])
+                        ->name('promotion-path');
+
+                // إحصائيات
+                Route::get('/stats/overview', [JobTitleRuleController::class, 'statistics'])->name('statistics');
+
+                // ✅ API Endpoints
+                Route::get('/api/next-job-title', [JobTitleRuleController::class, 'getNextJobTitle'])
+                        ->name('api.next-job-title');
+        });
         Route::prefix('leaves')->name('leaves.')->group(function () {
 
                 // قائمة الإجازات

@@ -81,9 +81,7 @@ class AdministrativeOrderService
     }
 
     /**
-     * ✅ تنفيذ ترفيع - مع تسجيل استخدام كتب الشكر
-     * 
-     * ⚠️ مهم جداً: تاريخ الدرجة والمرحلة الجديدة يجب أن يكون تاريخ الاستحقاق الأصلي
+     * ✅ تنفيذ ترفيع - مع تسجيل استخدام كتب الشكر وتحديث العنوان الوظيفي
      */
     private function executePromotionDetail(
         Employee $employee,
@@ -91,8 +89,9 @@ class AdministrativeOrderService
         AdministrativeOrder $order,
         Carbon $executionDate
     ): array {
-        // ✅ حفظ معرف الدرجة القديمة قبل التحديث
+        // ✅ حفظ معرف الدرجة والعنوان القديم قبل التحديث
         $oldJobGradeId = $employee->job_grade_id;
+        $oldJobTitleId = $employee->job_title_id;
 
         // ✅ تحديد تاريخ الدرجة الجديدة (تاريخ الاستحقاق الأصلي)
         $newJobGradeDate = $detail->eligibility_date
@@ -101,15 +100,28 @@ class AdministrativeOrderService
                 ? Carbon::parse($employee->next_promotion_date)
                 : $executionDate);
 
+        // ✅ تحديث العنوان الوظيفي
+        $newJobTitleId = $this->promotionService->updateJobTitleOnPromotion(
+            $employee,
+            $detail->to_job_grade
+        );
+
         // تحديث بيانات الموظف
-        $employee->update([
+        $updateData = [
             'job_grade_id'           => $detail->to_job_grade,
             'career_stage_id'        => $detail->to_career_stage,
             'nominal_salary'         => $detail->new_salary,
-            'job_grade_date'         => $newJobGradeDate,    // ✅ تاريخ الاستحقاق
-            'career_stage_date'      => $newJobGradeDate,    // ✅ تاريخ الاستحقاق
-            'carried_service_months' => 0, // تصفير الفترة المدورة
-        ]);
+            'job_grade_date'         => $newJobGradeDate,
+            'career_stage_date'      => $newJobGradeDate,
+            'carried_service_months' => 0,
+        ];
+
+        // ✅ إضافة العنوان الوظيفي الجديد إذا وُجد
+        if ($newJobTitleId) {
+            $updateData['job_title_id'] = $newJobTitleId;
+        }
+
+        $employee->update($updateData);
 
         // تسجيل في سجل الترفيعات
         PromotionHistory::create([
@@ -120,7 +132,7 @@ class AdministrativeOrderService
             'to_career_stage'    => $detail->to_career_stage,
             'old_salary'         => $detail->old_salary,
             'new_salary'         => $detail->new_salary,
-            'promotion_date'     => $newJobGradeDate, // ✅ تاريخ الاستحقاق
+            'promotion_date'     => $newJobGradeDate,
             'promotion_type'     => 'regular',
             'order_number'       => $order->order_number,
             'order_date'         => $order->order_date,
@@ -134,11 +146,25 @@ class AdministrativeOrderService
         $recalculationService = new EmployeeRecalculationService();
         $recalculationService->recalculateSingleEmployee($employee->id);
 
+        // ✅ Log التحديث
+        if ($newJobTitleId && $newJobTitleId !== $oldJobTitleId) {
+            Log::info("تم تحديث العنوان الوظيفي عند الترفيع", [
+                'employee_id' => $employee->id,
+                'old_job_title_id' => $oldJobTitleId,
+                'new_job_title_id' => $newJobTitleId,
+                'order_id' => $order->id,
+            ]);
+        }
+
         return [
             'success' => true,
             'message' => 'تم تنفيذ الترفيع بنجاح',
+            'job_title_updated' => $newJobTitleId && $newJobTitleId !== $oldJobTitleId,
         ];
     }
+
+
+
 
     /**
      * ✅ تسجيل استخدام كتب الشكر للعلاوة (محدّث)

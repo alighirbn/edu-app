@@ -75,6 +75,7 @@ class DatabaseSeeder extends Seeder
       Academicplacementruleseeder::class,
       PenaltyTypeSeeder::class,
       JobGradeRuleSeeder::class,
+      JobTitleRulesSeeder::class,
     ]);
   }
 }
