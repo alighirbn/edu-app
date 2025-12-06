@@ -1,8 +1,10 @@
-@extends('layouts.app')
+<x-app-layout>
+    <x-slot name="header">
+        <h2 class="font-semibold text-xl text-gray-800 leading-tight">
+            {{ __('إعادة حساب يدوية') }}
+        </h2>
 
-@section('title', 'إعادة حساب يدوية')
-
-@section('content')
+    </x-slot>
     <div class="container" dir="rtl">
         <div class="row justify-content-center">
             <div class="col-lg-10">
@@ -43,7 +45,8 @@
                             </div>
                             <div class="col-md-4 text-center mb-3">
                                 <div class="border rounded p-3 bg-light">
-                                    <h3 class="text-success mb-0">{{ number_format($stats['with_promotion_date']) }}</h3>
+                                    <h3 class="text-success mb-0">{{ number_format($stats['with_promotion_date']) }}
+                                    </h3>
                                     <small class="text-muted">لديهم تاريخ ترفيع</small>
                                 </div>
                             </div>
@@ -194,87 +197,84 @@
         </div>
     </div>
 
-    @push('styles')
-        <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
-        <style>
-            .select2-container--default .select2-selection--multiple {
-                border: 1px solid #ced4da;
-                border-radius: 0.25rem;
-            }
-        </style>
-    @endpush
+    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+    <style>
+        .select2-container--default .select2-selection--multiple {
+            border: 1px solid #ced4da;
+            border-radius: 0.25rem;
+        }
+    </style>
 
-    @push('scripts')
-        <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
-        <script>
-            $(document).ready(function() {
-                // Initialize Select2
-                $('#employee_ids').select2({
-                    placeholder: 'ابحث عن موظف...',
-                    ajax: {
-                        url: '{{ route('hr.employees.search') }}',
-                        dataType: 'json',
-                        delay: 250,
-                        data: function(params) {
-                            return {
-                                q: params.term
-                            };
-                        },
-                        processResults: function(data) {
-                            return {
-                                results: data
-                            };
-                        },
-                        cache: true
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+    <script>
+        $(document).ready(function() {
+            // Initialize Select2
+            $('#employee_ids').select2({
+                placeholder: 'ابحث عن موظف...',
+                ajax: {
+                    url: '{{ route('hr.employees.search') }}',
+                    dataType: 'json',
+                    delay: 250,
+                    data: function(params) {
+                        return {
+                            q: params.term
+                        };
                     },
-                    minimumInputLength: 2
-                });
-
-                // Toggle sections based on radio selection
-                $('input[name="type"]').change(function() {
-                    const type = $(this).val();
-
-                    $('#facility-section').hide();
-                    $('#employees-section').hide();
-
-                    if (type === 'facility') {
-                        $('#facility-section').show();
-                    } else if (type === 'employees') {
-                        $('#employees-section').show();
-                    }
-                });
-
-                // Form validation
-                $('#recalculation-form').submit(function(e) {
-                    const type = $('input[name="type"]:checked').val();
-
-                    if (type === 'facility' && !$('#facility_id').val()) {
-                        e.preventDefault();
-                        alert('يرجى اختيار الدائرة');
-                        return false;
-                    }
-
-                    if (type === 'employees' && $('#employee_ids').val().length === 0) {
-                        e.preventDefault();
-                        alert('يرجى اختيار موظف واحد على الأقل');
-                        return false;
-                    }
-
-                    // Confirm
-                    const confirmMsg = type === 'all' ?
-                        'هل أنت متأكد من إعادة حساب جميع الموظفين ({{ number_format($stats['total']) }} موظف)؟' :
-                        'هل أنت متأكد من المتابعة؟';
-
-                    if (!confirm(confirmMsg)) {
-                        e.preventDefault();
-                        return false;
-                    }
-
-                    // Disable button
-                    $('#submit-btn').prop('disabled', true)
-                        .html('<i class="fas fa-spinner fa-spin"></i> جاري الإرسال...');
-                });
+                    processResults: function(data) {
+                        return {
+                            results: data
+                        };
+                    },
+                    cache: true
+                },
+                minimumInputLength: 2
             });
-        </script>
-    @endpush
-@endsection
+
+            // Toggle sections based on radio selection
+            $('input[name="type"]').change(function() {
+                const type = $(this).val();
+
+                $('#facility-section').hide();
+                $('#employees-section').hide();
+
+                if (type === 'facility') {
+                    $('#facility-section').show();
+                } else if (type === 'employees') {
+                    $('#employees-section').show();
+                }
+            });
+
+            // Form validation
+            $('#recalculation-form').submit(function(e) {
+                const type = $('input[name="type"]:checked').val();
+
+                if (type === 'facility' && !$('#facility_id').val()) {
+                    e.preventDefault();
+                    alert('يرجى اختيار الدائرة');
+                    return false;
+                }
+
+                if (type === 'employees' && $('#employee_ids').val().length === 0) {
+                    e.preventDefault();
+                    alert('يرجى اختيار موظف واحد على الأقل');
+                    return false;
+                }
+
+                // Confirm
+                const confirmMsg = type === 'all' ?
+                    'هل أنت متأكد من إعادة حساب جميع الموظفين ({{ number_format($stats['total']) }} موظف)؟' :
+                    'هل أنت متأكد من المتابعة؟';
+
+                if (!confirm(confirmMsg)) {
+                    e.preventDefault();
+                    return false;
+                }
+
+                // Disable button
+                $('#submit-btn').prop('disabled', true)
+                    .html('<i class="fas fa-spinner fa-spin"></i> جاري الإرسال...');
+            });
+        });
+    </script>
+
+</x-app-layout>

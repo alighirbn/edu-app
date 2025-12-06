@@ -41,9 +41,9 @@ class RecalculateEmployeesBatchJob implements ShouldQueue
     public int $tries = 3;
 
     /**
-     * الوقت المسموح للتنفيذ (10 دقائق)
+     * الوقت المسموح للتنفيذ (15 دقيقة)
      */
-    public int $timeout = 600;
+    public int $timeout = 900;
 
     /**
      * Create a new job instance.

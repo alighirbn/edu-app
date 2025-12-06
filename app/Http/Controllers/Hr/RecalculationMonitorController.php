@@ -27,12 +27,14 @@ class RecalculationMonitorController extends Controller
         $stats = $this->getJobsStatistics();
         $recentJobs = $this->getRecentJobs();
         $failedJobs = $this->getRecentFailedJobs();
+        $completedJobs = $this->getRecentCompletedJobs();
         $employeeStats = $this->getEmployeeStatistics();
 
         return view('hr.monitor.recalculation', compact(
             'stats',
             'recentJobs',
             'failedJobs',
+            'completedJobs',
             'employeeStats'
         ));
     }
@@ -50,11 +52,14 @@ class RecalculationMonitorController extends Controller
 
         // Jobs المضافة في آخر ساعة
         $recentJobs = DB::table('jobs')
-            ->where('created_at', '>=', now()->subHour())
+            ->where('created_at', '>=', now()->subHour()->timestamp)
             ->count();
 
-        // Jobs المكتملة (تقريبي - حسب last_recalculation_date)
-        $completedRecently = Employee::where('last_recalculation_date', '>=', now()->subHour())
+        // Jobs المكتملة (حسب last_recalculation_date)
+        $completedToday = Employee::where('last_recalculation_date', '>=', now()->startOfDay())
+            ->count();
+
+        $completedThisHour = Employee::where('last_recalculation_date', '>=', now()->subHour())
             ->count();
 
         return [
@@ -62,7 +67,8 @@ class RecalculationMonitorController extends Controller
             'processing' => $processingJobs,
             'failed' => $failedJobs,
             'recent' => $recentJobs,
-            'completed_recently' => $completedRecently,
+            'completed_recently' => $completedThisHour,
+            'completed_today' => $completedToday,
             'total_employees' => Employee::count(),
         ];
     }
@@ -101,11 +107,40 @@ class RecalculationMonitorController extends Controller
             ->get();
 
         return $failedJobs->map(function ($job) {
+            $payload = json_decode($job->payload ?? '{}', true);
+
             return [
                 'id' => $job->id,
+                'uuid' => $job->uuid ?? null,
                 'queue' => $job->queue,
+                'job_name' => $payload['displayName'] ?? 'Unknown',
                 'exception' => substr($job->exception, 0, 200),
                 'failed_at' => \Carbon\Carbon::parse($job->failed_at)->diffForHumans(),
+                'failed_at_full' => \Carbon\Carbon::parse($job->failed_at)->format('Y-m-d H:i:s'),
+            ];
+        })->toArray();
+    }
+
+    /**
+     * ✅ آخر Jobs المكتملة بنجاح (حسب الموظفين المحدثين)
+     */
+    protected function getRecentCompletedJobs(): array
+    {
+        $recentlyUpdated = Employee::whereNotNull('last_recalculation_date')
+            ->where('last_recalculation_date', '>=', now()->subDay())
+            ->orderBy('last_recalculation_date', 'desc')
+            ->limit(20)
+            ->get(['id', 'job_number', 'full_name', 'last_recalculation_date', 'next_allowance_date', 'next_promotion_date']);
+
+        return $recentlyUpdated->map(function ($emp) {
+            return [
+                'employee_id' => $emp->id,
+                'employee_code' => $emp->job_number,
+                'employee_name' => $emp->full_name,
+                'recalculated_at' => \Carbon\Carbon::parse($emp->last_recalculation_date)->diffForHumans(),
+                'recalculated_at_full' => \Carbon\Carbon::parse($emp->last_recalculation_date)->format('Y-m-d H:i:s'),
+                'next_allowance' => $emp->next_allowance_date ? \Carbon\Carbon::parse($emp->next_allowance_date)->format('Y-m-d') : '-',
+                'next_promotion' => $emp->next_promotion_date ? \Carbon\Carbon::parse($emp->next_promotion_date)->format('Y-m-d') : '-',
             ];
         })->toArray();
     }
@@ -150,19 +185,24 @@ class RecalculationMonitorController extends Controller
     public function retryAllFailed()
     {
         try {
-            Artisan::call('queue:retry', ['id' => 'all']);
-
+            // احصل على العدد قبل الحذف
             $retriedCount = DB::table('failed_jobs')->count();
-            DB::table('failed_jobs')->delete();
+
+            if ($retriedCount == 0) {
+                return redirect()->back()->with('info', 'لا توجد وظائف فاشلة لإعادة محاولتها');
+            }
+
+            // إعادة محاولة الكل
+            Artisan::call('queue:retry', ['id' => 'all']);
 
             return redirect()->back()->with(
                 'success',
-                "تم إعادة محاولة {$retriedCount} وظيفة فاشلة"
+                "تم إعادة محاولة {$retriedCount} وظيفة فاشلة بنجاح"
             );
         } catch (\Exception $e) {
             return redirect()->back()->with(
                 'error',
-                'حدث خطأ: ' . $e->getMessage()
+                'حدث خطأ أثناء إعادة المحاولة: ' . $e->getMessage()
             );
         }
     }

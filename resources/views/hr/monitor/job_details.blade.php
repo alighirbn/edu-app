@@ -1,211 +1,268 @@
-@extends('layouts.app')
+<x-app-layout>
+    <x-slot name="header">
+        <h2 class="font-semibold text-xl text-gray-800 leading-tight">
+            {{ __('*A'5JD 'DH8JA)') }} #{{ $job->id }}
+        </h2>
+    </x-slot>
 
-@section('title', 'تفاصيل Job')
-
-@section('content')
-    <div class="container" dir="rtl">
-        <div class="row justify-content-center">
-            <div class="col-lg-10">
-                {{-- Header --}}
-                <div class="card shadow mb-4">
-                    <div class="card-header py-3">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <h5 class="m-0 font-weight-bold text-primary">
-                                <i class="fas fa-info-circle"></i>
-                                تفاصيل Job #{{ $job->id }}
-                            </h5>
-                            <a href="{{ route('hr.monitor.recalculation') }}" class="btn btn-sm btn-secondary">
-                                <i class="fas fa-arrow-right"></i>
-                                رجوع
-                            </a>
-                        </div>
-                    </div>
-                </div>
-
-                {{-- معلومات أساسية --}}
-                <div class="card shadow mb-4">
-                    <div class="card-header py-3">
-                        <h6 class="m-0 font-weight-bold text-primary">
-                            <i class="fas fa-list"></i>
-                            المعلومات الأساسية
-                        </h6>
-                    </div>
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <strong>معرف Job:</strong>
-                                <p class="text-muted">#{{ $job->id }}</p>
-                            </div>
-                            <div class="col-md-6 mb-3">
-                                <strong>Queue:</strong>
-                                <p>
-                                    <span class="badge badge-info">{{ $job->queue }}</span>
-                                </p>
-                            </div>
-                            @if ($type === 'pending')
-                                <div class="col-md-6 mb-3">
-                                    <strong>عدد المحاولات:</strong>
-                                    <p class="text-muted">{{ $job->attempts }}</p>
-                                </div>
-                                <div class="col-md-6 mb-3">
-                                    <strong>تاريخ الإنشاء:</strong>
-                                    <p class="text-muted">
-                                        {{ \Carbon\Carbon::createFromTimestamp($job->created_at)->format('Y-m-d H:i:s') }}
-                                    </p>
-                                </div>
-                                @if ($job->reserved_at)
-                                    <div class="col-md-6 mb-3">
-                                        <strong>بدء المعالجة:</strong>
-                                        <p class="text-success">
-                                            {{ \Carbon\Carbon::createFromTimestamp($job->reserved_at)->format('Y-m-d H:i:s') }}
-                                        </p>
-                                    </div>
-                                @endif
+    <div class="container-fluid" dir="rtl">
+        {{-- Header --}}
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h2 class="mb-1">
+                            <i class="fas fa-info-circle text-primary"></i>
+                            *A'5JD 'DH8JA) #{{ $job->id }}
+                        </h2>
+                        <p class="text-muted">
+                            @if($type === 'failed')
+                                <span class="badge badge-danger">
+                                    <i class="fas fa-exclamation-triangle"></i> H8JA) A'4D)
+                                </span>
                             @else
-                                <div class="col-md-6 mb-3">
-                                    <strong>تاريخ الفشل:</strong>
-                                    <p class="text-danger">
-                                        {{ \Carbon\Carbon::parse($job->failed_at)->format('Y-m-d H:i:s') }}
-                                    </p>
-                                </div>
+                                <span class="badge badge-warning">
+                                    <i class="fas fa-clock"></i> H8JA) E9DB)
+                                </span>
                             @endif
-                        </div>
+                        </p>
+                    </div>
+                    <div>
+                        <a href="{{ route('hr.monitor.recalculation') }}" class="btn btn-secondary">
+                            <i class="fas fa-arrow-right"></i> 'D9H/) DDE1'B()
+                        </a>
                     </div>
                 </div>
+            </div>
+        </div>
 
-                {{-- Payload --}}
-                <div class="card shadow mb-4">
-                    <div class="card-header py-3">
-                        <h6 class="m-0 font-weight-bold text-primary">
-                            <i class="fas fa-code"></i>
-                            Payload
-                        </h6>
+        {{-- E9DHE'* #3'3J) --}}
+        <div class="row mb-4">
+            <div class="col-md-6">
+                <div class="card shadow">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0">
+                            <i class="fas fa-database"></i>
+                            E9DHE'* #3'3J)
+                        </h5>
                     </div>
                     <div class="card-body">
-                        @if (isset($payload['displayName']))
-                            <div class="mb-3">
-                                <strong>اسم الJob:</strong>
-                                <p class="text-muted">{{ $payload['displayName'] }}</p>
-                            </div>
-                        @endif
-
-                        @if (isset($payload['data']['command']))
-                            @php
-                                $command = unserialize($payload['data']['command']);
-                            @endphp
-
-                            @if (isset($command->employeeIds))
-                                <div class="mb-3">
-                                    <strong>عدد الموظفين:</strong>
-                                    <p class="text-primary">{{ count($command->employeeIds) }} موظف</p>
-                                </div>
-
-                                <div class="mb-3">
-                                    <strong>معرفات الموظفين:</strong>
-                                    <div class="border rounded p-3 bg-light">
-                                        <code>{{ implode(', ', array_slice($command->employeeIds, 0, 20)) }}
-                                            @if (count($command->employeeIds) > 20)
-                                                ... و {{ count($command->employeeIds) - 20 }} آخرين
-                                            @endif
-                                        </code>
-                                    </div>
-                                </div>
-                            @endif
-
-                            @if (isset($command->reason))
-                                <div class="mb-3">
-                                    <strong>السبب:</strong>
-                                    <p class="text-muted">{{ $command->reason }}</p>
-                                </div>
-                            @endif
-                        @endif
-
-                        <div class="mb-0">
-                            <button class="btn btn-sm btn-secondary" type="button" data-toggle="collapse"
-                                data-target="#full-payload">
-                                <i class="fas fa-eye"></i>
-                                عرض Payload الكامل
-                            </button>
-                        </div>
-
-                        <div class="collapse mt-3" id="full-payload">
-                            <pre class="bg-light p-3 rounded"><code>{{ json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) }}</code></pre>
-                        </div>
+                        <table class="table table-bordered mb-0">
+                            <tbody>
+                                <tr>
+                                    <th width="180">1BE 'DH8JA)</th>
+                                    <td><code class="text-primary">#{{ $job->id }}</code></td>
+                                </tr>
+                                @if(isset($job->uuid))
+                                <tr>
+                                    <th>UUID</th>
+                                    <td><code class="text-muted">{{ $job->uuid }}</code></td>
+                                </tr>
+                                @endif
+                                <tr>
+                                    <th>'3E 'DH8JA)</th>
+                                    <td>
+                                        <strong>{{ $payload['displayName'] ?? 'Unknown' }}</strong>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th>Queue</th>
+                                    <td><span class="badge badge-info">{{ $job->queue }}</span></td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
+            </div>
 
-                {{-- Exception (للفاشلة فقط) --}}
-                @if ($type === 'failed' && isset($job->exception))
-                    <div class="card shadow mb-4 border-danger">
-                        <div class="card-header py-3 bg-danger text-white">
-                            <h6 class="m-0 font-weight-bold">
-                                <i class="fas fa-exclamation-triangle"></i>
-                                رسالة الخطأ
-                            </h6>
-                        </div>
-                        <div class="card-body">
-                            <pre class="text-danger mb-0"><code>{{ $job->exception }}</code></pre>
-                        </div>
+            <div class="col-md-6">
+                <div class="card shadow">
+                    <div class="card-header {{ $type === 'failed' ? 'bg-danger' : 'bg-warning' }} text-white">
+                        <h5 class="mb-0">
+                            <i class="fas fa-calendar-alt"></i>
+                            'D*HBJ* H'D-'D)
+                        </h5>
                     </div>
+                    <div class="card-body">
+                        <table class="table table-bordered mb-0">
+                            <tbody>
+                                @if($type === 'failed')
+                                    <tr>
+                                        <th width="180">*'1J. 'DA4D</th>
+                                        <td>
+                                            <strong class="text-danger">
+                                                {{ \Carbon\Carbon::parse($job->failed_at)->format('Y-m-d H:i:s') }}
+                                            </strong>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th>EF0</th>
+                                        <td>
+                                            <span class="badge badge-danger">
+                                                {{ \Carbon\Carbon::parse($job->failed_at)->diffForHumans() }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                @else
+                                    <tr>
+                                        <th width="180">*'1J. 'D%F4'!</th>
+                                        <td>
+                                            {{ \Carbon\Carbon::createFromTimestamp($job->created_at)->format('Y-m-d H:i:s') }}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th>EF0</th>
+                                        <td>
+                                            <span class="badge badge-info">
+                                                {{ \Carbon\Carbon::createFromTimestamp($job->created_at)->diffForHumans() }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th>'DE-'HD'*</th>
+                                        <td>
+                                            <span class="badge badge-{{ $job->attempts > 0 ? 'warning' : 'success' }}">
+                                                {{ $job->attempts }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                    @if($job->reserved_at)
+                                    <tr>
+                                        <th>E-,H2) EF0</th>
+                                        <td>
+                                            {{ \Carbon\Carbon::createFromTimestamp($job->reserved_at)->format('Y-m-d H:i:s') }}
+                                        </td>
+                                    </tr>
+                                    @endif
+                                @endif
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
 
-                    {{-- إجراءات للفاشلة --}}
-                    <div class="card shadow mb-4">
-                        <div class="card-body text-center">
-                            <h6 class="mb-4">ماذا تريد أن تفعل؟</h6>
+        {{-- Payload Details --}}
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card shadow">
+                    <div class="card-header bg-light">
+                        <h5 class="mb-0">
+                            <i class="fas fa-code"></i>
+                            Payload - E-*HI 'DH8JA)
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        @if(isset($payload['data']['command']))
+                            <h6 class="text-primary">
+                                <i class="fas fa-terminal"></i>
+                                Command:
+                            </h6>
+                            <pre class="bg-light p-3 border rounded mb-3"><code>{{ $payload['data']['command'] }}</code></pre>
+                        @endif
 
-                            <form method="POST" action="{{ route('hr.monitor.retry-failed', $job->id) }}"
-                                class="d-inline">
+                        <h6 class="text-primary">
+                            <i class="fas fa-file-code"></i>
+                            Full Payload:
+                        </h6>
+                        <pre class="bg-light p-3 border rounded" style="max-height: 400px; overflow-y: auto;"><code>{{ json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}</code></pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- Exception (DDH8'&A 'DA'4D) AB7) --}}
+        @if($type === 'failed' && isset($job->exception))
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card shadow border-danger">
+                    <div class="card-header bg-danger text-white">
+                        <h5 class="mb-0">
+                            <i class="fas fa-bug"></i>
+                            Exception - *A'5JD 'D.7#
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <pre class="bg-light p-3 border border-danger rounded text-danger" style="max-height: 500px; overflow-y: auto; white-space: pre-wrap; font-size: 0.9rem;">{{ $job->exception }}</pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+        @endif
+
+        {{-- Actions --}}
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card shadow">
+                    <div class="card-header bg-light">
+                        <h5 class="mb-0">
+                            <i class="fas fa-tools"></i>
+                            'D%,1'!'* 'DE*'-)
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        @if($type === 'failed')
+                            <div class="alert alert-warning mb-3">
+                                <i class="fas fa-exclamation-triangle"></i>
+                                <strong>'F*('G:</strong> G0G 'DH8JA) A4D* AJ 'D*FAJ0. JECFC %9'/) 'DE-'HD) #H -0AG' FG'&J'K.
+                            </div>
+
+                            <form action="{{ route('hr.monitor.retry-failed', $job->id) }}" method="POST" class="d-inline">
                                 @csrf
-                                <button type="submit" class="btn btn-warning btn-lg mx-2">
+                                <button type="submit" class="btn btn-success btn-lg" onclick="return confirm('GD *1J/ %9'/) E-'HD) G0G 'DH8JA)')">
                                     <i class="fas fa-redo"></i>
-                                    إعادة المحاولة
+                                    %9'/) 'DE-'HD)
                                 </button>
                             </form>
 
-                            <form method="POST" action="{{ route('hr.monitor.delete-failed', $job->id) }}"
-                                class="d-inline" onsubmit="return confirm('هل أنت متأكد من حذف هذا Job؟')">
+                            <form action="{{ route('hr.monitor.delete-failed', $job->id) }}" method="POST" class="d-inline">
                                 @csrf
                                 @method('DELETE')
-                                <button type="submit" class="btn btn-danger btn-lg mx-2">
+                                <button type="submit" class="btn btn-danger btn-lg" onclick="return confirm('GD *1J/ -0A G0G 'DH8JA) FG'&J'K\n\nED'-8): DF **ECF EF '3*1,'9G' (9/ 'D-0A.')">
                                     <i class="fas fa-trash"></i>
-                                    حذف
+                                    -0A FG'&J'K
                                 </button>
                             </form>
-
-                            <a href="{{ route('hr.monitor.recalculation') }}" class="btn btn-secondary btn-lg mx-2">
-                                <i class="fas fa-times"></i>
-                                إلغاء
-                            </a>
-                        </div>
-                    </div>
-                @endif
-
-                {{-- معلومات إضافية للمعلقة --}}
-                @if ($type === 'pending')
-                    <div class="card shadow mb-4">
-                        <div class="card-header py-3">
-                            <h6 class="m-0 font-weight-bold text-info">
-                                <i class="fas fa-info-circle"></i>
-                                معلومات إضافية
-                            </h6>
-                        </div>
-                        <div class="card-body">
+                        @else
                             <div class="alert alert-info mb-0">
-                                <i class="fas fa-clock"></i>
-                                <strong>ملاحظة:</strong>
-                                هذا Job في انتظار المعالجة. سيتم تنفيذه عندما يصل دوره في Queue.
-                                @if ($job->reserved_at)
-                                    <br>
-                                    <span class="text-success">
-                                        <i class="fas fa-cog fa-spin"></i>
-                                        <strong>قيد المعالجة حالياً</strong>
-                                    </span>
-                                @endif
+                                <i class="fas fa-info-circle"></i>
+                                <strong>E9DHE):</strong>
+                                G0G 'DH8JA) E9DB) AJ Queue HAJ 'F*8'1 'DE9'D,). 3J*E E9'D,*G' *DB'&J'K (H'37) 'D@ Worker.
+                                <br>
+                                <small class="text-muted">
+                                    <i class="fas fa-terminal"></i>
+                                    *#C/ EF *4:JD Queue Worker: <code>php artisan queue:work</code>
+                                </small>
                             </div>
-                        </div>
+                        @endif
                     </div>
-                @endif
+                </div>
             </div>
         </div>
     </div>
-@endsection
+
+    <style>
+        code {
+            color: #e83e8c;
+            background-color: #f8f9fa;
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        pre {
+            margin-bottom: 0;
+            font-size: 0.875rem;
+        }
+        pre code {
+            background-color: transparent;
+            padding: 0;
+        }
+        .table th {
+            background-color: #f8f9fa;
+            font-weight: 600;
+        }
+        .card-header h5 {
+            font-size: 1.1rem;
+        }
+    </style>
+
+</x-app-layout>

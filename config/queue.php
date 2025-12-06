@@ -38,7 +38,7 @@ return [
             'driver' => 'database',
             'table' => 'jobs',
             'queue' => 'default',
-            'retry_after' => 90,
+            'retry_after' => 900, // 15 دقيقة للسماح بمعالجة دفعات كبيرة
             'after_commit' => false,
         ],
 
