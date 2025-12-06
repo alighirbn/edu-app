@@ -122,11 +122,13 @@
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                                                 {{ $rule->id }}</td>
                                             <td class="px-6 py-4 text-sm text-gray-900">
-                                                {{ $rule->jobTitle->title ?? 'غير محدد' }}</td>
+                                                {{-- ✅ استخدام job_title بدلاً من title --}}
+                                                {{ $rule->currentJobTitle->job_title ?? 'غير محدد' }}</td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                                                 {{ $rule->job_grade_id }}</td>
                                             <td class="px-6 py-4 text-sm text-gray-900">
-                                                {{ $rule->nextJobTitle->title ?? 'لا يوجد (نهاية المسار)' }}
+                                                {{-- ✅ استخدام job_title بدلاً من title --}}
+                                                {{ $rule->nextJobTitle->job_title ?? 'لا يوجد (نهاية المسار)' }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 @if ($rule->job_category == 'قانوني')

@@ -9,12 +9,19 @@ use App\Http\Controllers\HR\AdministrativeOrderController;
 use App\Http\Controllers\HR\EmployeeSearchAndDetailsController;
 use App\Http\Controllers\HR\EmployeeSearchController;
 use App\Http\Controllers\HR\HRDashboardController;
+use App\Http\Controllers\HR\JobCategoryController;
 use App\Http\Controllers\HR\JobTitleRuleController;
 use App\Http\Controllers\HR\LeaveController;
 
 Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
         // ✅ لوحة تحكم الموارد البشرية
         Route::get('/dashboard', [HRDashboardController::class, 'index'])->name('dashboard');
+        // ✅ الفئات الوظيفية (الميزة الجديدة)
+        Route::resource('job-categories', JobCategoryController::class);
+
+        // إضافة مسميات جديدة لفئة موجودة
+        Route::post('job-categories/{id}/add-titles', [JobCategoryController::class, 'addJobTitles'])
+                ->name('job-categories.add-titles');
         Route::prefix('job-title-rules')->name('job-title-rules.')->group(function () {
 
                 // القائمة الرئيسية

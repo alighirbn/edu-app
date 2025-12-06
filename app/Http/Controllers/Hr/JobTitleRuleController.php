@@ -28,6 +28,11 @@ class JobTitleRuleController extends Controller
             $query->where('job_grade_id', $request->job_grade_id);
         }
 
+        // فلترة حسب الحالة
+        if ($request->filled('is_active')) {
+            $query->where('is_active', $request->is_active);
+        }
+
         $rules = $query->orderBy('job_category')
             ->orderBy('job_grade_id', 'desc')
             ->paginate(20);
@@ -90,21 +95,24 @@ class JobTitleRuleController extends Controller
     }
 
     /**
-     * عرض تفاصيل قاعدة
+     * ✅ عرض تفاصيل قاعدة
      */
     public function show($id)
     {
         $rule = JobTitleRule::with(['currentJobTitle', 'nextJobTitle'])->findOrFail($id);
 
-        return view('hr.job_title_rules.show', compact('rule'));
+        // ✅ الحصول على مسار الترفيع الكامل
+        $promotionPath = JobTitleRule::getPromotionPath($rule->job_title_id);
+
+        return view('hr.job_title_rules.show', compact('rule', 'promotionPath'));
     }
 
     /**
-     * نموذج تعديل قاعدة
+     * ✅ نموذج تعديل قاعدة
      */
     public function edit($id)
     {
-        $rule = JobTitleRule::findOrFail($id);
+        $rule = JobTitleRule::with(['currentJobTitle', 'nextJobTitle'])->findOrFail($id);
         $jobTitles = Job_Title::all();
         $jobGrades = Job_Grade::all();
 
@@ -176,8 +184,6 @@ class JobTitleRuleController extends Controller
 
     /**
      * ✅ API: الحصول على العنوان الوظيفي التالي
-     * 
-     * للاستخدام في AJAX من صفحات الترفيع
      */
     public function getNextJobTitle(Request $request)
     {
@@ -206,6 +212,7 @@ class JobTitleRuleController extends Controller
         return response()->json([
             'success' => true,
             'next_job_title_id' => $nextJobTitleId,
+            // ✅ استخدام الحقل الصحيح
             'next_job_title_name' => $nextJobTitle?->job_title,
         ]);
     }

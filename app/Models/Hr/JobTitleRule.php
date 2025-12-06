@@ -2,14 +2,16 @@
 
 namespace App\Models\HR;
 
-use App\Models\Basic\Employee\Job_Title;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use App\Models\Basic\Employee\Job_Title;
+use App\Models\Basic\Employee\Job_Grade;
 
 class JobTitleRule extends Model
 {
     use HasFactory;
+
+    protected $table = 'job_title_rules';
 
     protected $fillable = [
         'job_title_id',
@@ -21,106 +23,36 @@ class JobTitleRule extends Model
     ];
 
     protected $casts = [
-        'job_grade_id' => 'integer',
         'is_active' => 'boolean',
+        'job_grade_id' => 'integer',
     ];
 
     /**
-     * العنوان الوظيفي الحالي
+     * ✅ العلاقة: المسمى الوظيفي الحالي
      */
-    public function currentJobTitle(): BelongsTo
+    public function currentJobTitle()
     {
-        return $this->belongsTo(Job_Title::class, 'job_title_id');
+        return $this->belongsTo(Job_Title::class, 'job_title_id', 'id');
     }
 
     /**
-     * العنوان الوظيفي التالي
+     * ✅ العلاقة: المسمى الوظيفي التالي
      */
-    public function nextJobTitle(): BelongsTo
+    public function nextJobTitle()
     {
-        return $this->belongsTo(Job_Title::class, 'next_job_title_id');
+        return $this->belongsTo(Job_Title::class, 'next_job_title_id', 'id');
     }
 
     /**
-     * ✅ الحصول على العنوان الوظيفي التالي لموظف معين
-     * 
-     * @param int $currentJobTitleId العنوان الوظيفي الحالي
-     * @param int $currentJobGradeId الدرجة الوظيفية الحالية
-     * @return int|null معرف العنوان الوظيفي التالي
+     * ✅ العلاقة: الدرجة الوظيفية (إذا كان لديك جدول Job_Grade)
      */
-    public static function getNextJobTitle(int $currentJobTitleId, int $currentJobGradeId): ?int
+    public function jobGrade()
     {
-        $rule = self::where('job_title_id', $currentJobTitleId)
-            ->where('job_grade_id', $currentJobGradeId)
-            ->where('is_active', true)
-            ->first();
-
-        return $rule?->next_job_title_id;
+        return $this->belongsTo(Job_Grade::class, 'job_grade_id', 'id');
     }
 
     /**
-     * ✅ الحصول على مسار الترفيع الكامل لعنوان وظيفي معين
-     * 
-     * @param int $jobTitleId العنوان الوظيفي
-     * @return array مسار الترفيع من الدرجة الأدنى للأعلى
-     */
-    public static function getPromotionPath(int $jobTitleId): array
-    {
-        $path = [];
-        $rules = self::with(['currentJobTitle', 'nextJobTitle'])
-            ->where('job_title_id', $jobTitleId)
-            ->where('is_active', true)
-            ->orderBy('job_grade_id', 'desc')
-            ->get();
-
-        foreach ($rules as $rule) {
-            $path[] = [
-                'job_grade_id' => $rule->job_grade_id,
-                'current_title' => $rule->currentJobTitle?->job_title,
-                'next_title' => $rule->nextJobTitle?->job_title,
-                'next_title_id' => $rule->next_job_title_id,
-            ];
-        }
-
-        return $path;
-    }
-
-    /**
-     * ✅ البحث عن عنوان وظيفي مناسب بناءً على التصنيف والدرجة
-     * 
-     * عندما لا توجد قاعدة مباشرة، نبحث في نفس التصنيف
-     * 
-     * @param string $jobCategory تصنيف الوظيفة
-     * @param int $newJobGradeId الدرجة الجديدة
-     * @return int|null
-     */
-    public static function getJobTitleForGrade(string $jobCategory, int $newJobGradeId): ?int
-    {
-        $rule = self::where('job_category', $jobCategory)
-            ->where('job_grade_id', $newJobGradeId)
-            ->where('is_active', true)
-            ->first();
-
-        return $rule?->job_title_id;
-    }
-
-    /**
-     * ✅ التحقق من وجود قاعدة لعنوان ودرجة معينة
-     * 
-     * @param int $jobTitleId
-     * @param int $jobGradeId
-     * @return bool
-     */
-    public static function ruleExists(int $jobTitleId, int $jobGradeId): bool
-    {
-        return self::where('job_title_id', $jobTitleId)
-            ->where('job_grade_id', $jobGradeId)
-            ->where('is_active', true)
-            ->exists();
-    }
-
-    /**
-     * Scope للقواعد النشطة فقط
+     * ✅ Scope: القواعد النشطة فقط
      */
     public function scopeActive($query)
     {
@@ -128,10 +60,95 @@ class JobTitleRule extends Model
     }
 
     /**
-     * Scope حسب التصنيف
+     * ✅ Scope: فلترة حسب الفئة الوظيفية
      */
-    public function scopeByCategory($query, string $category)
+    public function scopeByCategory($query, $category)
     {
         return $query->where('job_category', $category);
+    }
+
+    /**
+     * ✅ الحصول على المسمى الوظيفي التالي بناءً على العنوان الحالي والدرجة
+     *
+     * @param int $currentJobTitleId
+     * @param int $jobGradeId
+     * @return int|null
+     */
+    public static function getNextJobTitle($currentJobTitleId, $jobGradeId)
+    {
+        $rule = static::where('job_title_id', $currentJobTitleId)
+            ->where('job_grade_id', $jobGradeId)
+            ->where('is_active', true)
+            ->first();
+
+        return $rule ? $rule->next_job_title_id : null;
+    }
+
+    /**
+     * ✅ الحصول على مسار الترفيع الكامل
+     *
+     * @param int $jobTitleId
+     * @param int $maxDepth الحد الأقصى للعمق لتجنب التكرار اللانهائي
+     * @return array
+     */
+    public static function getPromotionPath($jobTitleId, $maxDepth = 10)
+    {
+        $path = [];
+        $currentId = $jobTitleId;
+        $depth = 0;
+
+        while ($currentId && $depth < $maxDepth) {
+            $rule = static::with(['currentJobTitle', 'nextJobTitle'])
+                ->where('job_title_id', $currentId)
+                ->where('is_active', true)
+                ->first();
+
+            if (!$rule) {
+                break;
+            }
+
+            $path[] = [
+                'rule' => $rule,
+                'current_job_title' => $rule->currentJobTitle,
+                'next_job_title' => $rule->nextJobTitle,
+                'job_grade' => $rule->job_grade_id,
+            ];
+
+            $currentId = $rule->next_job_title_id;
+            $depth++;
+        }
+
+        return $path;
+    }
+
+    /**
+     * ✅ الحصول على المسمى الوظيفي حسب الدرجة
+     *
+     * @param int $jobTitleId
+     * @param int $gradeId
+     * @return int|null
+     */
+    public static function getJobTitleForGrade($jobTitleId, $gradeId)
+    {
+        $rule = static::where('job_title_id', $jobTitleId)
+            ->where('job_grade_id', $gradeId)
+            ->where('is_active', true)
+            ->first();
+
+        return $rule ? $rule->job_title_id : null;
+    }
+
+    /**
+     * ✅ التحقق من وجود قاعدة
+     *
+     * @param int $jobTitleId
+     * @param int $gradeId
+     * @return bool
+     */
+    public static function ruleExists($jobTitleId, $gradeId)
+    {
+        return static::where('job_title_id', $jobTitleId)
+            ->where('job_grade_id', $gradeId)
+            ->exists();
     }
 }
