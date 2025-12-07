@@ -153,6 +153,12 @@
                     </div>
 
                     <div class="card-body p-0">
+                        @if($order->employee_count > 100)
+                            <div class="alert alert-warning alert-sm m-3 mb-0">
+                                <i class="fas fa-info-circle"></i>
+                                <small>يتم عرض أول 100 موظف فقط. عند التنفيذ، سيتم تطبيق الأمر على جميع الـ {{ $order->employee_count }} موظف.</small>
+                            </div>
+                        @endif
                         <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
                             <table class="table table-sm table-striped mb-0">
                                 <thead class="thead-dark" style="position: sticky; top: 0;">

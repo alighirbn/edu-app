@@ -157,6 +157,12 @@
                             </span>
                         </div>
                         <div class="p-4">
+                            @if($order->employee_count > 100)
+                                <div class="mb-3 p-2 bg-yellow-50 border border-yellow-200 rounded text-xs text-yellow-800">
+                                    <i class="fas fa-info-circle"></i>
+                                    يتم عرض أول 100 موظف فقط. للاطلاع على القائمة الكاملة، راجع صفحة التفاصيل.
+                                </div>
+                            @endif
                             <div class="space-y-2 max-h-80 overflow-y-auto">
                                 @foreach ($order->details as $detail)
                                     <div

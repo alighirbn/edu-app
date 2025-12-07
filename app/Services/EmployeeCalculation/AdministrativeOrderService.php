@@ -362,6 +362,8 @@ class AdministrativeOrderService
 
     /**
      * ✅ إنشاء قائمة مستحقي العلاوات
+     *
+     * ⚡ محسّن للأداء: جلب سلم الرواتب مرة واحدة فقط
      */
     public function createAllowanceOrder(?array $employeeIds = null): array
     {
@@ -384,21 +386,27 @@ class AdministrativeOrderService
                 'created_by'   => auth()->id(),
             ]);
 
+            // ⚡ جلب سلم الرواتب مرة واحدة فقط وتخزينه في ذاكرة cache
+            $salaryScaleCache = [];
+            $salaryScales = Salary_Scale::select(['job_grade_id', 'career_stage_id', 'salary'])->get();
+            foreach ($salaryScales as $scale) {
+                $key = "{$scale->job_grade_id}_{$scale->career_stage_id}";
+                $salaryScaleCache[$key] = $scale->salary;
+            }
+
             $detailsAdded = 0;
+            $detailsToInsert = []; // ⚡ Bulk insert
 
             foreach ($eligibleEmployees as $employee) {
-                $calculationDetails = $this->allowanceService->getAllowanceCalculationDetails($employee);
-
                 $fromCareerStage = $employee->career_stage_id;
                 $toCareerStage   = $fromCareerStage + 1;
 
-                $oldSalary = Salary_Scale::where('job_grade_id', $employee->job_grade_id)
-                    ->where('career_stage_id', $fromCareerStage)
-                    ->value('salary') ?? 0;
+                // ⚡ استخدام الـ cache بدلاً من استعلامات منفصلة
+                $oldSalaryKey = "{$employee->job_grade_id}_{$fromCareerStage}";
+                $newSalaryKey = "{$employee->job_grade_id}_{$toCareerStage}";
 
-                $newSalary = Salary_Scale::where('job_grade_id', $employee->job_grade_id)
-                    ->where('career_stage_id', $toCareerStage)
-                    ->value('salary') ?? 0;
+                $oldSalary = $salaryScaleCache[$oldSalaryKey] ?? 0;
+                $newSalary = $salaryScaleCache[$newSalaryKey] ?? 0;
 
                 if ($oldSalary == 0 || $newSalary == 0) {
                     Log::warning('لم يتم العثور على راتب في السلم لموظف في قائمة العلاوات', [
@@ -410,7 +418,8 @@ class AdministrativeOrderService
                     continue;
                 }
 
-                AdministrativeOrderDetail::create([
+                // ⚡ تجميع البيانات للـ bulk insert بدلاً من insert فردي
+                $detailsToInsert[] = [
                     'administrative_order_id' => $order->id,
                     'employee_id'             => $employee->id,
                     'from_job_grade'          => $employee->job_grade_id,
@@ -419,13 +428,22 @@ class AdministrativeOrderService
                     'to_career_stage'         => $toCareerStage,
                     'old_salary'              => $oldSalary,
                     'new_salary'              => $newSalary,
-                    'salary_difference'       => $newSalary - $oldSalary,
-                    'eligibility_date'        => $calculationDetails['next_allowance_date'] ?? null,
-                    'calculation_details'     => $calculationDetails,
+                    'eligibility_date'        => $employee->next_allowance_date, // ⚡ استخدام البيانات المحسوبة مسبقاً
+                    'calculation_details'     => null, // ⚡ لا حاجة لحفظ التفاصيل هنا
                     'status'                  => 'pending',
-                ]);
+                    'created_at'              => now(),
+                    'updated_at'              => now(),
+                ];
 
                 $detailsAdded++;
+            }
+
+            // ⚡ Bulk insert على دفعات (لتجنب MySQL placeholder limit)
+            if (!empty($detailsToInsert)) {
+                $chunkSize = config('hr.administrative_orders.bulk_insert_chunk_size', 500);
+                foreach (array_chunk($detailsToInsert, $chunkSize) as $chunk) {
+                    AdministrativeOrderDetail::insert($chunk);
+                }
             }
 
             DB::commit();
@@ -456,6 +474,8 @@ class AdministrativeOrderService
 
     /**
      * ✅ إنشاء قائمة مستحقي الترفيعات
+     *
+     * ⚡ محسّن للأداء: جلب سلم الرواتب مرة واحدة فقط + bulk insert
      */
     public function createPromotionOrder(?array $employeeIds = null): array
     {
@@ -478,24 +498,30 @@ class AdministrativeOrderService
                 'created_by'   => auth()->id(),
             ]);
 
+            // ⚡ جلب سلم الرواتب مرة واحدة فقط
+            $salaryScaleCache = [];
+            $salaryScales = Salary_Scale::select(['job_grade_id', 'career_stage_id', 'salary'])->get();
+            foreach ($salaryScales as $scale) {
+                $key = "{$scale->job_grade_id}_{$scale->career_stage_id}";
+                $salaryScaleCache[$key] = $scale->salary;
+            }
+
             $detailsAdded = 0;
+            $detailsToInsert = [];
 
             foreach ($eligibleEmployees as $employee) {
-                $calculationDetails = $this->promotionService->getPromotionCalculationDetails($employee);
-
                 $fromGrade = $employee->job_grade_id;
                 $toGrade   = $fromGrade - 1;
 
                 $fromCareerStage = $employee->career_stage_id;
                 $toCareerStage   = 1;
 
-                $oldSalary = Salary_Scale::where('job_grade_id', $fromGrade)
-                    ->where('career_stage_id', $fromCareerStage)
-                    ->value('salary') ?? 0;
+                // ⚡ استخدام الـ cache
+                $oldSalaryKey = "{$fromGrade}_{$fromCareerStage}";
+                $newSalaryKey = "{$toGrade}_{$toCareerStage}";
 
-                $newSalary = Salary_Scale::where('job_grade_id', $toGrade)
-                    ->where('career_stage_id', $toCareerStage)
-                    ->value('salary') ?? 0;
+                $oldSalary = $salaryScaleCache[$oldSalaryKey] ?? 0;
+                $newSalary = $salaryScaleCache[$newSalaryKey] ?? 0;
 
                 if ($oldSalary == 0 || $newSalary == 0) {
                     Log::warning('لم يتم العثور على راتب في السلم لموظف في قائمة الترفيعات', [
@@ -508,7 +534,8 @@ class AdministrativeOrderService
                     continue;
                 }
 
-                AdministrativeOrderDetail::create([
+                // ⚡ تجميع البيانات للـ bulk insert
+                $detailsToInsert[] = [
                     'administrative_order_id' => $order->id,
                     'employee_id'             => $employee->id,
                     'from_job_grade'          => $fromGrade,
@@ -517,13 +544,22 @@ class AdministrativeOrderService
                     'to_career_stage'         => $toCareerStage,
                     'old_salary'              => $oldSalary,
                     'new_salary'              => $newSalary,
-                    'salary_difference'       => $newSalary - $oldSalary,
-                    'eligibility_date'        => $calculationDetails['next_promotion_date'] ?? null,
-                    'calculation_details'     => $calculationDetails,
+                    'eligibility_date'        => $employee->next_promotion_date, // ⚡ استخدام البيانات المحسوبة مسبقاً
+                    'calculation_details'     => null,
                     'status'                  => 'pending',
-                ]);
+                    'created_at'              => now(),
+                    'updated_at'              => now(),
+                ];
 
                 $detailsAdded++;
+            }
+
+            // ⚡ Bulk insert على دفعات (لتجنب MySQL placeholder limit)
+            if (!empty($detailsToInsert)) {
+                $chunkSize = config('hr.administrative_orders.bulk_insert_chunk_size', 500);
+                foreach (array_chunk($detailsToInsert, $chunkSize) as $chunk) {
+                    AdministrativeOrderDetail::insert($chunk);
+                }
             }
 
             DB::commit();
@@ -554,42 +590,62 @@ class AdministrativeOrderService
 
     /**
      * ✅ الحصول على الموظفين المستحقين للعلاوة
+     *
+     * ⚡ محسّن للأداء: يستخدم البيانات المحسوبة مسبقاً (next_allowance_date)
+     * بدلاً من إعادة حساب الأهلية لكل موظف
      */
-    public function getEligibleEmployeesForAllowance(?array $employeeIds = null)
+    public function getEligibleEmployeesForAllowance(?array $employeeIds = null, ?int $limit = null)
     {
-        $query = Employee::query();
-
-        $query->whereNotNull('next_allowance_date')
+        $query = Employee::query()
+            ->select(['id', 'full_name', 'job_number', 'job_grade_id', 'career_stage_id',
+                     'next_allowance_date', 'nominal_salary'])
+            ->whereNotNull('next_allowance_date')
             ->whereDate('next_allowance_date', '<=', now())
-            ->where('career_stage_id', '<', 11);
+            ->where('career_stage_id', '<', 11)
+            ->orderBy('next_allowance_date', 'asc'); // الأقدم أولاً
 
         if ($employeeIds && count($employeeIds) > 0) {
             $query->whereIn('id', $employeeIds);
         }
 
-        return $query->get()->filter(function ($employee) {
-            return $this->allowanceService->isEligibleForAllowance($employee);
-        });
+        // ✅ تحديد عدد النتائج للعرض (افتراضياً 500)
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        // ✅ جلب البيانات مباشرة بدون معالجة إضافية
+        // البيانات محسوبة مسبقاً في next_allowance_date عبر RecalculationService
+        return $query->get();
     }
 
     /**
      * ✅ الحصول على الموظفين المستحقين للترفيع
+     *
+     * ⚡ محسّن للأداء: يستخدم البيانات المحسوبة مسبقاً (next_promotion_date)
+     * بدلاً من إعادة حساب الأهلية لكل موظف
      */
-    public function getEligibleEmployeesForPromotion(?array $employeeIds = null)
+    public function getEligibleEmployeesForPromotion(?array $employeeIds = null, ?int $limit = null)
     {
-        $query = Employee::query();
-
-        $query->whereNotNull('next_promotion_date')
+        $query = Employee::query()
+            ->select(['id', 'full_name', 'job_number', 'job_grade_id', 'career_stage_id',
+                     'next_promotion_date', 'nominal_salary'])
+            ->whereNotNull('next_promotion_date')
             ->whereDate('next_promotion_date', '<=', now())
-            ->where('job_grade_id', '>', 1);
+            ->where('job_grade_id', '>', 1)
+            ->orderBy('next_promotion_date', 'asc'); // الأقدم أولاً
 
         if ($employeeIds && count($employeeIds) > 0) {
             $query->whereIn('id', $employeeIds);
         }
 
-        return $query->get()->filter(function ($employee) {
-            return $this->promotionService->isEligibleForPromotion($employee);
-        });
+        // ✅ تحديد عدد النتائج للعرض
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        // ✅ جلب البيانات مباشرة بدون معالجة إضافية
+        // البيانات محسوبة مسبقاً في next_promotion_date عبر RecalculationService
+        return $query->get();
     }
 
     /**
@@ -624,17 +680,18 @@ class AdministrativeOrderService
     }
 
     /**
-     * ✅ إصدار الأمر
+     * ✅ إصدار الأمر - مبسط
      */
     public function issueOrder(int $orderId, string $orderNumber, $orderDate): array
     {
         try {
             $order = AdministrativeOrder::findOrFail($orderId);
 
-            if (!$order->isPending()) {
+            // تبسيط: السماح بالإصدار من draft أو pending مباشرة
+            if (!$order->isDraft() && !$order->isPending()) {
                 return [
                     'success' => false,
-                    'message' => 'لا يمكن إصدار الأمر، يجب أن يكون في حالة معلق',
+                    'message' => 'لا يمكن إصدار الأمر في هذه المرحلة',
                 ];
             }
 
@@ -655,14 +712,12 @@ class AdministrativeOrderService
     }
 
     /**
-     * ✅ تنفيذ الأمر الإداري
+     * ✅ تنفيذ الأمر الإداري (محسّن للأعداد الكبيرة)
      */
     public function executeOrder(int $orderId, ?Carbon $executionDate = null): array
     {
         try {
-            DB::beginTransaction();
-
-            $order = AdministrativeOrder::with('details.employee')->findOrFail($orderId);
+            $order = AdministrativeOrder::findOrFail($orderId);
 
             if (!$order->isIssued()) {
                 return [
@@ -675,32 +730,82 @@ class AdministrativeOrderService
             $executed      = 0;
             $failed        = 0;
             $errors        = [];
+            $employeeIdsToRecalculate = [];
 
-            foreach ($order->details as $detail) {
-                if ($detail->isExecuted()) {
-                    continue;
-                }
+            // ⚡ معالجة على دفعات
+            $chunkSize = config('hr.administrative_orders.execution_chunk_size', 500);
+            $order->details()->where('status', '!=', 'executed')
+                ->chunkById($chunkSize, function ($detailsChunk) use (
+                    $order,
+                    $executionDate,
+                    &$executed,
+                    &$failed,
+                    &$errors,
+                    &$employeeIdsToRecalculate
+                ) {
+                    DB::beginTransaction();
 
-                $result = $this->executeOrderDetail($detail, $order, $executionDate);
+                    try {
+                        foreach ($detailsChunk as $detail) {
+                            $employee = Employee::find($detail->employee_id);
+                            if (!$employee) {
+                                $failed++;
+                                continue;
+                            }
 
-                if ($result['success']) {
-                    $detail->markAsExecuted();
-                    $executed++;
-                } else {
-                    $failed++;
-                    $errors[] = [
-                        'employee_id'   => $detail->employee_id,
-                        'employee_name' => $detail->employee->full_name,
-                        'error'         => $result['message'],
-                    ];
-                }
+                            // تنفيذ التفاصيل بدون إعادة حساب فورية
+                            $result = $this->executeOrderDetailOptimized(
+                                $employee,
+                                $detail,
+                                $order,
+                                $executionDate,
+                                false // تعطيل إعادة الحساب الفوري
+                            );
+
+                            if ($result['success']) {
+                                $detail->update(['status' => 'executed']);
+                                $executed++;
+                                $employeeIdsToRecalculate[] = $employee->id;
+                            } else {
+                                $failed++;
+                                $errors[] = [
+                                    'employee_id'   => $detail->employee_id,
+                                    'employee_name' => $employee->full_name,
+                                    'error'         => $result['message'],
+                                ];
+                            }
+                        }
+
+                        DB::commit();
+
+                        // تحرير الذاكرة
+                        unset($detailsChunk);
+
+                    } catch (\Exception $e) {
+                        DB::rollBack();
+                        Log::error('خطأ في معالجة دفعة: ' . $e->getMessage());
+                        $failed += $detailsChunk->count();
+                    }
+                });
+
+            // ✅ إعادة الحساب الجماعي بعد الانتهاء (في الخلفية)
+            if (!empty($employeeIdsToRecalculate)) {
+                Log::info("إرسال Jobs لإعادة حساب " . count($employeeIdsToRecalculate) . " موظف");
+                $this->batchRecalculateEmployees(
+                    $employeeIdsToRecalculate,
+                    $orderId,
+                    true // ✅ دائماً استخدم Queue للأداء الأفضل
+                );
             }
 
+            // تحديث حالة الأمر
             if ($failed === 0) {
-                $order->execute($executionDate);
+                $order->update([
+                    'status' => 'executed',
+                    'execution_date' => $executionDate,
+                    'executed_by' => auth()->id(),
+                ]);
             }
-
-            DB::commit();
 
             return [
                 'success'  => true,
@@ -710,7 +815,6 @@ class AdministrativeOrderService
                 'message'  => "تم تنفيذ الأمر: {$executed} نجح، {$failed} فشل",
             ];
         } catch (\Exception $e) {
-            DB::rollBack();
             Log::error('خطأ في تنفيذ الأمر: ' . $e->getMessage());
 
             return [
@@ -741,6 +845,211 @@ class AdministrativeOrderService
                 'success' => false,
                 'message' => $e->getMessage(),
             ];
+        }
+    }
+
+    /**
+     * ⚡ تنفيذ تفصيل محسّن (مع خيار تعطيل إعادة الحساب)
+     */
+    private function executeOrderDetailOptimized(
+        Employee $employee,
+        AdministrativeOrderDetail $detail,
+        AdministrativeOrder $order,
+        Carbon $executionDate,
+        bool $shouldRecalculate = false
+    ): array {
+        try {
+            if ($order->order_type === 'allowance') {
+                return $this->executeAllowanceDetailOptimized(
+                    $employee,
+                    $detail,
+                    $order,
+                    $executionDate,
+                    $shouldRecalculate
+                );
+            }
+
+            return $this->executePromotionDetailOptimized(
+                $employee,
+                $detail,
+                $order,
+                $executionDate,
+                $shouldRecalculate
+            );
+        } catch (\Exception $e) {
+            return [
+                'success' => false,
+                'message' => $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * ⚡ تنفيذ علاوة محسّن
+     */
+    private function executeAllowanceDetailOptimized(
+        Employee $employee,
+        AdministrativeOrderDetail $detail,
+        AdministrativeOrder $order,
+        Carbon $executionDate,
+        bool $shouldRecalculate = false
+    ): array {
+        $newCareerStageDate = $detail->eligibility_date
+            ? Carbon::parse($detail->eligibility_date)
+            : ($employee->next_allowance_date
+                ? Carbon::parse($employee->next_allowance_date)
+                : $executionDate);
+
+        // تحديث بيانات الموظف
+        $employee->update([
+            'career_stage_id'   => $detail->to_career_stage,
+            'nominal_salary'    => $detail->new_salary,
+            'career_stage_date' => $newCareerStageDate,
+        ]);
+
+        // تسجيل في سجل العلاوات
+        AllowanceHistory::create([
+            'employee_id'        => $employee->id,
+            'from_career_stage'  => $detail->from_career_stage,
+            'to_career_stage'    => $detail->to_career_stage,
+            'job_grade_id'       => $detail->to_job_grade,
+            'old_salary'         => $detail->old_salary,
+            'new_salary'         => $detail->new_salary,
+            'allowance_date'     => $newCareerStageDate,
+            'effective_date'     => $executionDate,
+            'notes'              => "تنفيذ أمر إداري رقم {$order->administrative_order_number}",
+        ]);
+
+        // تسجيل استخدام كتب الشكر
+        $this->recordAppreciationUsageForAllowance($employee, $order, $newCareerStageDate);
+
+        // إعادة الحساب (اختياري)
+        if ($shouldRecalculate) {
+            $recalculationService = new EmployeeRecalculationService();
+            $recalculationService->recalculateSingleEmployee($employee->id);
+        }
+
+        return [
+            'success' => true,
+            'message' => 'تم تنفيذ العلاوة بنجاح',
+        ];
+    }
+
+    /**
+     * ⚡ تنفيذ ترفيع محسّن
+     */
+    private function executePromotionDetailOptimized(
+        Employee $employee,
+        AdministrativeOrderDetail $detail,
+        AdministrativeOrder $order,
+        Carbon $executionDate,
+        bool $shouldRecalculate = false
+    ): array {
+        $oldJobGradeId = $employee->job_grade_id;
+        $oldJobTitleId = $employee->job_title_id;
+
+        $newJobGradeDate = $detail->eligibility_date
+            ? Carbon::parse($detail->eligibility_date)
+            : ($employee->next_promotion_date
+                ? Carbon::parse($employee->next_promotion_date)
+                : $executionDate);
+
+        $newJobTitleId = $this->promotionService->updateJobTitleOnPromotion(
+            $employee,
+            $detail->to_job_grade
+        );
+
+        $updateData = [
+            'job_grade_id'           => $detail->to_job_grade,
+            'career_stage_id'        => $detail->to_career_stage,
+            'nominal_salary'         => $detail->new_salary,
+            'job_grade_date'         => $newJobGradeDate,
+            'career_stage_date'      => $newJobGradeDate,
+            'carried_service_months' => 0,
+        ];
+
+        if ($newJobTitleId) {
+            $updateData['job_title_id'] = $newJobTitleId;
+        }
+
+        $employee->update($updateData);
+
+        PromotionHistory::create([
+            'employee_id'        => $employee->id,
+            'from_job_grade'     => $detail->from_job_grade,
+            'to_job_grade'       => $detail->to_job_grade,
+            'from_career_stage'  => $detail->from_career_stage,
+            'to_career_stage'    => $detail->to_career_stage,
+            'old_salary'         => $detail->old_salary,
+            'new_salary'         => $detail->new_salary,
+            'promotion_date'     => $newJobGradeDate,
+            'promotion_type'     => 'regular',
+            'order_number'       => $order->administrative_order_number,
+            'order_date'         => $order->administrative_order_date,
+            'notes'              => 'ترفيع دوري',
+        ]);
+
+        $this->recordAppreciationUsageForPromotion($employee, $order, $newJobGradeDate, $oldJobGradeId);
+
+        // إعادة الحساب (اختياري)
+        if ($shouldRecalculate) {
+            $recalculationService = new EmployeeRecalculationService();
+            $recalculationService->recalculateSingleEmployee($employee->id);
+        }
+
+        return [
+            'success' => true,
+            'message' => 'تم تنفيذ الترفيع بنجاح',
+            'job_title_updated' => $newJobTitleId && $newJobTitleId !== $oldJobTitleId,
+        ];
+    }
+
+    /**
+     * ⚡ إعادة حساب الموظفين على دفعات باستخدام Queue Jobs
+     *
+     * @param array $employeeIds معرفات الموظفين المطلوب إعادة حسابهم
+     * @param int $orderId معرف الأمر الإداري (للتتبع)
+     * @param bool|null $async استخدام Queue (null = استخدام القيمة من config)
+     */
+    private function batchRecalculateEmployees(
+        array $employeeIds,
+        ?int $orderId = null,
+        ?bool $async = null
+    ): void {
+        // ✅ استخدام القيمة من config إذا لم تُحدد
+        $async = $async ?? config('hr.administrative_orders.use_queue_for_recalculation', true);
+
+        $recalculationService = new EmployeeRecalculationService();
+
+        if ($async) {
+            // ✅ معالجة خلفية - إرسال Jobs للـ Queue
+            $reason = $orderId ? "administrative_order:{$orderId}" : 'batch_execution';
+
+            $result = $recalculationService->dispatchRecalculationJobs($employeeIds, $reason);
+
+            Log::info("تم إرسال Jobs لإعادة حساب الموظفين", [
+                'employee_count' => count($employeeIds),
+                'jobs_dispatched' => $result['jobs_dispatched'],
+                'order_id' => $orderId,
+            ]);
+        } else {
+            // ⚠️ معالجة متزامنة (للحالات الخاصة فقط - غير مستحسن للأعداد الكبيرة)
+            $chunkSize = config('hr.recalculation.batch_size', 100);
+            $chunks = array_chunk($employeeIds, $chunkSize);
+
+            foreach ($chunks as $chunk) {
+                try {
+                    foreach ($chunk as $employeeId) {
+                        $recalculationService->recalculateSingleEmployee($employeeId);
+                    }
+
+                    // تحرير الذاكرة
+                    unset($chunk);
+
+                } catch (\Exception $e) {
+                    Log::error("خطأ في إعادة حساب دفعة: " . $e->getMessage());
+                }
+            }
         }
     }
 
@@ -792,5 +1101,207 @@ class AdministrativeOrderService
                 'executed' => AdministrativeOrder::promotions()->executed()->count(),
             ],
         ];
+    }
+
+    // ========== مراحل الترفيع: المحضر ==========
+
+    /**
+     * ✅ إرسال الأمر للمحضر
+     */
+    public function sendToProtocol(int $orderId): array
+    {
+        try {
+            $order = AdministrativeOrder::findOrFail($orderId);
+
+            if (!$order->isDraft()) {
+                return [
+                    'success' => false,
+                    'message' => 'لا يمكن إرسال الأمر، حالته ليست مسودة',
+                ];
+            }
+
+            if ($order->order_type !== 'promotion') {
+                return [
+                    'success' => false,
+                    'message' => 'هذه المرحلة خاصة بالترفيعات فقط',
+                ];
+            }
+
+            $order->sendToProtocol();
+
+            return [
+                'success' => true,
+                'message' => 'تم إرسال الأمر للمحضر بنجاح',
+            ];
+        } catch (\Exception $e) {
+            Log::error('خطأ في إرسال الأمر للمحضر: ' . $e->getMessage());
+
+            return [
+                'success' => false,
+                'message' => $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * ✅ إنشاء المحضر
+     */
+    public function createProtocol(int $orderId, string $protocolNumber, $protocolDate): array
+    {
+        try {
+            $order = AdministrativeOrder::findOrFail($orderId);
+
+            // تبسيط: السماح بإنشاء المحضر من draft أو pending_protocol
+            if (!$order->isDraft() && !$order->isPendingProtocol()) {
+                return [
+                    'success' => false,
+                    'message' => 'لا يمكن إنشاء المحضر في هذه المرحلة',
+                ];
+            }
+
+            $order->createProtocol($protocolNumber, $protocolDate);
+
+            return [
+                'success' => true,
+                'message' => 'تم إنشاء المحضر بنجاح',
+            ];
+        } catch (\Exception $e) {
+            Log::error('خطأ في إنشاء المحضر: ' . $e->getMessage());
+
+            return [
+                'success' => false,
+                'message' => $e->getMessage(),
+            ];
+        }
+    }
+
+    // ========== مراحل الترفيع: القرار ==========
+
+    /**
+     * ✅ إرسال الأمر للقرار
+     */
+    public function sendToDecision(int $orderId): array
+    {
+        try {
+            $order = AdministrativeOrder::findOrFail($orderId);
+
+            if (!$order->hasProtocol()) {
+                return [
+                    'success' => false,
+                    'message' => 'يجب إنشاء المحضر أولاً',
+                ];
+            }
+
+            $order->sendToDecision();
+
+            return [
+                'success' => true,
+                'message' => 'تم إرسال الأمر للقرار بنجاح',
+            ];
+        } catch (\Exception $e) {
+            Log::error('خطأ في إرسال الأمر للقرار: ' . $e->getMessage());
+
+            return [
+                'success' => false,
+                'message' => $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * ✅ إصدار القرار
+     */
+    public function issueDecision(int $orderId, string $decisionNumber, $decisionDate): array
+    {
+        try {
+            $order = AdministrativeOrder::findOrFail($orderId);
+
+            // تبسيط: السماح بإصدار القرار من protocol أو pending_decision
+            if (!$order->hasProtocol() || $order->hasDecision()) {
+                return [
+                    'success' => false,
+                    'message' => 'لا يمكن إصدار القرار في هذه المرحلة',
+                ];
+            }
+
+            $order->issueDecision($decisionNumber, $decisionDate);
+
+            return [
+                'success' => true,
+                'message' => 'تم إصدار القرار بنجاح',
+            ];
+        } catch (\Exception $e) {
+            Log::error('خطأ في إصدار القرار: ' . $e->getMessage());
+
+            return [
+                'success' => false,
+                'message' => $e->getMessage(),
+            ];
+        }
+    }
+
+    // ========== مراحل الترفيع: الأمر الإداري ==========
+
+    /**
+     * ✅ إرسال للأمر الإداري
+     */
+    public function sendToAdministrativeOrder(int $orderId): array
+    {
+        try {
+            $order = AdministrativeOrder::findOrFail($orderId);
+
+            if (!$order->hasDecision()) {
+                return [
+                    'success' => false,
+                    'message' => 'يجب إصدار القرار أولاً',
+                ];
+            }
+
+            $order->sendToAdministrativeOrder();
+
+            return [
+                'success' => true,
+                'message' => 'تم إرسال الأمر للأمر الإداري بنجاح',
+            ];
+        } catch (\Exception $e) {
+            Log::error('خطأ في إرسال الأمر للأمر الإداري: ' . $e->getMessage());
+
+            return [
+                'success' => false,
+                'message' => $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * ✅ إصدار الأمر الإداري
+     */
+    public function issueAdministrativeOrder(int $orderId, string $orderNumber, $orderDate): array
+    {
+        try {
+            $order = AdministrativeOrder::findOrFail($orderId);
+
+            // تبسيط: السماح بإصدار الأمر الإداري إذا كان هناك قرار ولم يتم الإصدار بعد
+            if (!$order->hasDecision() || $order->isIssued() || $order->isExecuted()) {
+                return [
+                    'success' => false,
+                    'message' => 'لا يمكن إصدار الأمر الإداري في هذه المرحلة',
+                ];
+            }
+
+            $order->issueAdministrativeOrder($orderNumber, $orderDate);
+
+            return [
+                'success' => true,
+                'message' => 'تم إصدار الأمر الإداري بنجاح',
+            ];
+        } catch (\Exception $e) {
+            Log::error('خطأ في إصدار الأمر الإداري: ' . $e->getMessage());
+
+            return [
+                'success' => false,
+                'message' => $e->getMessage(),
+            ];
+        }
     }
 }

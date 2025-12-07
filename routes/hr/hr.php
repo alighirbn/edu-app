@@ -139,6 +139,25 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 Route::get('/{id}/execute', [AdministrativeOrderController::class, 'executeForm'])->name('execute-form');
                 Route::post('/{id}/execute', [AdministrativeOrderController::class, 'execute'])->name('execute');
 
+                // ========== مراحل الترفيع ==========
+                // المحضر
+                Route::get('/{id}/send-to-protocol', [AdministrativeOrderController::class, 'sendToProtocolForm'])->name('send-to-protocol-form');
+                Route::post('/{id}/send-to-protocol', [AdministrativeOrderController::class, 'sendToProtocol'])->name('send-to-protocol');
+                Route::get('/{id}/create-protocol', [AdministrativeOrderController::class, 'createProtocolForm'])->name('create-protocol-form');
+                Route::post('/{id}/create-protocol', [AdministrativeOrderController::class, 'createProtocol'])->name('create-protocol');
+
+                // القرار
+                Route::get('/{id}/send-to-decision', [AdministrativeOrderController::class, 'sendToDecisionForm'])->name('send-to-decision-form');
+                Route::post('/{id}/send-to-decision', [AdministrativeOrderController::class, 'sendToDecision'])->name('send-to-decision');
+                Route::get('/{id}/issue-decision', [AdministrativeOrderController::class, 'issueDecisionForm'])->name('issue-decision-form');
+                Route::post('/{id}/issue-decision', [AdministrativeOrderController::class, 'issueDecision'])->name('issue-decision');
+
+                // الأمر الإداري
+                Route::get('/{id}/send-to-administrative-order', [AdministrativeOrderController::class, 'sendToAdministrativeOrderForm'])->name('send-to-administrative-order-form');
+                Route::post('/{id}/send-to-administrative-order', [AdministrativeOrderController::class, 'sendToAdministrativeOrder'])->name('send-to-administrative-order');
+                Route::get('/{id}/issue-administrative-order', [AdministrativeOrderController::class, 'issueAdministrativeOrderForm'])->name('issue-administrative-order-form');
+                Route::post('/{id}/issue-administrative-order', [AdministrativeOrderController::class, 'issueAdministrativeOrder'])->name('issue-administrative-order');
+
                 // حذف
                 Route::delete('/{id}', [AdministrativeOrderController::class, 'destroy'])->name('destroy');
 

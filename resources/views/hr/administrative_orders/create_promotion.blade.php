@@ -200,9 +200,12 @@
                 $.ajax({
                     url: '{{ route('hr.administrative-orders.api.eligible-promotions') }}',
                     method: 'GET',
+                    data: {
+                        limit: 500 // عرض 500 موظف كحد أقصى
+                    },
                     success: function(response) {
                         if (response.success && response.employees_count > 0) {
-                            displayEligibleEmployees(response.employees);
+                            displayEligibleEmployees(response.employees, response.message);
                         } else {
                             showError(response.message || 'لا يوجد موظفين مستحقين');
                         }
@@ -213,8 +216,19 @@
                 });
             }
 
-            function displayEligibleEmployees(employees) {
+            function displayEligibleEmployees(employees, message) {
                 $('#eligible-count').text(employees.length);
+
+                // إضافة رسالة إذا كان هناك تحديد للعدد المعروض
+                if (message) {
+                    const infoHtml = `
+                        <div class="mb-4 p-3 rounded-md bg-blue-50 border border-blue-200 text-sm text-blue-800">
+                            <i class="fas fa-info-circle ml-2"></i>
+                            ${message}
+                        </div>
+                    `;
+                    $('#eligible-employees-content').prepend(infoHtml);
+                }
 
                 let html = '';
                 employees.forEach(function(emp, index) {

@@ -111,13 +111,21 @@ class AdministrativeOrderController extends Controller
     public function show($id)
     {
         $order = AdministrativeOrder::with([
-            'details.employee',
             'creator',
             'issuer',
             'executor'
         ])->findOrFail($id);
 
-        return view('hr.administrative_orders.show', compact('order'));
+        // Paginate the details instead of loading all at once
+        $details = $order->details()
+            ->with([
+                'employee.facility',
+                'employee.jobTitle',
+                'employee.jobGrade'
+            ])
+            ->paginate(50); // عرض 50 موظف في الصفحة
+
+        return view('hr.administrative_orders.show', compact('order', 'details'));
     }
 
     /**
@@ -140,7 +148,12 @@ class AdministrativeOrderController extends Controller
      */
     public function sendToPendingForm($id)
     {
-        $order = AdministrativeOrder::with('details')->findOrFail($id);
+        $order = AdministrativeOrder::with([
+            'details' => function($query) {
+                $query->limit(100); // حد أقصى 100 موظف للعرض
+            },
+            'details.employee'
+        ])->findOrFail($id);
 
         if (!$order->isDraft()) {
             return redirect()->route('hr.administrative-orders.show', $id)
@@ -167,15 +180,21 @@ class AdministrativeOrderController extends Controller
     }
 
     /**
-     * ✅ صفحة إصدار الأمر (إضافة رقم وتاريخ)
+     * ✅ صفحة إصدار الأمر (إضافة رقم وتاريخ) - مبسط
      */
     public function issueForm($id)
     {
-        $order = AdministrativeOrder::with('details')->findOrFail($id);
+        $order = AdministrativeOrder::with([
+            'details' => function($query) {
+                $query->limit(100); // حد أقصى 100 موظف للعرض
+            },
+            'details.employee'
+        ])->findOrFail($id);
 
-        if (!$order->isPending()) {
+        // تبسيط: السماح بالإصدار من draft أو pending مباشرة
+        if (!$order->isDraft() && !$order->isPending()) {
             return redirect()->route('hr.administrative-orders.show', $id)
-                ->with('error', 'الأمر ليس في حالة معلق');
+                ->with('error', 'لا يمكن إصدار الأمر في هذه المرحلة');
         }
 
         return view('hr.administrative_orders.issue', compact('order'));
@@ -221,7 +240,12 @@ class AdministrativeOrderController extends Controller
      */
     public function executeForm($id)
     {
-        $order = AdministrativeOrder::with('details.employee')->findOrFail($id);
+        $order = AdministrativeOrder::with([
+            'details' => function($query) {
+                $query->limit(100); // حد أقصى 100 موظف للعرض
+            },
+            'details.employee'
+        ])->findOrFail($id);
 
         if (!$order->isIssued()) {
             return redirect()->route('hr.administrative-orders.show', $id)
@@ -238,6 +262,7 @@ class AdministrativeOrderController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'execution_date' => 'required|date',
+            'use_queue' => 'nullable|boolean',
         ]);
 
         if ($validator->fails()) {
@@ -246,10 +271,35 @@ class AdministrativeOrderController extends Controller
                 ->withInput();
         }
 
-        $result = $this->service->executeOrder(
-            $id,
-            Carbon::parse($request->execution_date)
-        );
+        $order = AdministrativeOrder::findOrFail($id);
+        $executionDate = Carbon::parse($request->execution_date);
+        $useQueue = $request->input('use_queue', true); // افتراضياً استخدام Queue
+
+        // ✅ للأوامر الكبيرة (أكثر من 1000 موظف)، استخدم Queue دائماً
+        if ($order->employee_count > 1000) {
+            $useQueue = true;
+        }
+
+        if ($useQueue) {
+            // 🚀 تنفيذ في الخلفية
+            \App\Jobs\ExecuteAdministrativeOrderJob::dispatch($id, $executionDate);
+
+            return redirect()->route('hr.administrative-orders.show', $id)
+                ->with('success', 'تم إرسال الأمر للتنفيذ في الخلفية. ستتلقى إشعاراً عند الانتهاء. يمكنك متابعة التقدم في ملف الـ logs.')
+                ->with('info', 'عدد الموظفين: ' . $order->employee_count . ' - الوقت المتوقع: ' . $this->estimateExecutionTime($order->employee_count));
+        }
+
+        // ⚡ تنفيذ مباشر (للأوامر الصغيرة فقط)
+        set_time_limit(600);
+        ini_set('memory_limit', '1024M');
+
+        $startTime = microtime(true);
+        Log::info("بدء تنفيذ الأمر #$id مباشرة");
+
+        $result = $this->service->executeOrder($id, $executionDate);
+
+        $duration = round(microtime(true) - $startTime, 2);
+        Log::info("انتهى تنفيذ الأمر #$id في {$duration} ثانية");
 
         if ($result['success']) {
             $message = $result['message'];
@@ -258,13 +308,36 @@ class AdministrativeOrderController extends Controller
                 $message .= ' - يوجد ' . $result['failed'] . ' موظف فشل تنفيذه';
             }
 
+            $message .= " (المدة: {$duration} ثانية)";
+
+            // ✅ إضافة رسالة حول إعادة الحساب في الخلفية
+            $infoMessage = 'جاري إعادة حساب تواريخ الاستحقاق للموظفين في الخلفية';
+
             return redirect()->route('hr.administrative-orders.show', $id)
                 ->with('success', $message)
+                ->with('info', $infoMessage)
                 ->with('execution_details', $result);
         }
 
         return redirect()->back()
             ->with('error', $result['message']);
+    }
+
+    /**
+     * تقدير الوقت المتوقع للتنفيذ
+     */
+    private function estimateExecutionTime(int $employeeCount): string
+    {
+        // تقريباً 0.5 ثانية لكل موظف
+        $seconds = $employeeCount * 0.5;
+
+        if ($seconds < 60) {
+            return round($seconds) . ' ثانية';
+        } elseif ($seconds < 3600) {
+            return round($seconds / 60) . ' دقيقة';
+        } else {
+            return round($seconds / 3600, 1) . ' ساعة';
+        }
     }
 
     /**
@@ -288,53 +361,48 @@ class AdministrativeOrderController extends Controller
     {
         try {
             $employeeIds = $request->input('employee_ids');
+            $limit = $request->input('limit', 500); // افتراضياً 500 موظف للعرض
 
             // 📌 Log أولي — IDs المستلمة
             Log::info('Allowance Check: Received employee IDs', [
                 'employee_ids' => $employeeIds,
+                'limit' => $limit,
             ]);
 
-            $eligibleEmployees = $this->service->getEligibleEmployeesForAllowance($employeeIds);
+            // ⚡ جلب الموظفين مع تحديد عدد محدود للعرض
+            $eligibleEmployees = $this->service->getEligibleEmployeesForAllowance($employeeIds, $limit);
+
+            // 📊 حساب العدد الإجمالي (بدون limit)
+            $totalCount = $this->service->getEligibleEmployeesForAllowance($employeeIds)->count();
 
             // 📌 Log — عدد الموظفين المستحقين
             Log::info('Allowance Check: Eligible employees count', [
                 'count' => $eligibleEmployees->count(),
             ]);
 
+            // ⚡ تحسين الأداء: استخدام البيانات المحسوبة مسبقاً بدون إعادة حساب
             $employees = $eligibleEmployees->map(function ($employee) {
-                $calculationDetails = app(AllowanceCalculationService::class)
-                    ->getAllowanceCalculationDetails($employee);
-
-                // 📌 Log — تفاصيل الموظف قبل الإرجاع
-                Log::info('Allowance Check: Processed employee', [
-                    'employee_id'     => $employee->id,
-                    'full_name'       => $employee->full_name,
-                    'job_number'      => $employee->job_number,
-                    'next_allowance'  => $calculationDetails['next_allowance_date'] ?? null,
-                    'old_salary'      => $employee->nominal_salary,
-                    'new_salary'      => $calculationDetails['new_salary'] ?? 0,
-                ]);
-
                 return [
                     'id' => $employee->id,
                     'full_name' => $employee->full_name,
                     'job_number' => $employee->job_number,
                     'job_grade_id' => $employee->job_grade_id,
                     'career_stage_id' => $employee->career_stage_id,
-                    'next_allowance_date' => $calculationDetails['next_allowance_date'] ?? null,
+                    'next_allowance_date' => $employee->next_allowance_date,
                     'old_salary' => $employee->nominal_salary,
-                    'new_salary' => $calculationDetails['new_salary'] ?? 0,
+                    'new_salary' => 0, // سيتم حسابه عند إنشاء القائمة
                 ];
             });
-
-            Log::info('Allowance Check: Final response sent', [
-                'employees_count' => $employees->count()
-            ]);
 
             return response()->json([
                 'success' => true,
                 'employees' => $employees,
                 'employees_count' => $employees->count(),
+                'total_count' => $totalCount, // العدد الإجمالي
+                'showing' => $employees->count(), // العدد المعروض
+                'message' => $totalCount > $employees->count()
+                    ? "يتم عرض {$employees->count()} من أصل {$totalCount} موظف مستحق"
+                    : "جميع الموظفين المستحقين ({$totalCount})",
             ]);
         } catch (\Exception $e) {
 
@@ -360,19 +428,35 @@ class AdministrativeOrderController extends Controller
     {
         try {
             $employeeIds = $request->input('employee_ids');
-            $eligibleEmployees = $this->service->getEligibleEmployeesForPromotion($employeeIds);
+            $limit = $request->input('limit', 500); // افتراضياً 500 موظف للعرض
 
+            // 📌 Log أولي — IDs المستلمة
+            Log::info('Promotion Check: Received employee IDs', [
+                'employee_ids' => $employeeIds,
+                'limit' => $limit,
+            ]);
+
+            // ⚡ جلب الموظفين مع تحديد عدد محدود للعرض
+            $eligibleEmployees = $this->service->getEligibleEmployeesForPromotion($employeeIds, $limit);
+
+            // 📊 حساب العدد الإجمالي (بدون limit)
+            $totalCount = $this->service->getEligibleEmployeesForPromotion($employeeIds)->count();
+
+            // 📌 Log — عدد الموظفين المستحقين
+            Log::info('Promotion Check: Eligible employees count', [
+                'count' => $eligibleEmployees->count(),
+                'total' => $totalCount,
+            ]);
+
+            // ⚡ تحسين الأداء: استخدام البيانات المحسوبة مسبقاً بدون إعادة حساب
             $employees = $eligibleEmployees->map(function ($employee) {
-                $calculationDetails = app(PromotionCalculationService::class)
-                    ->getPromotionCalculationDetails($employee);
-
                 return [
                     'id' => $employee->id,
                     'full_name' => $employee->full_name,
                     'job_number' => $employee->job_number,
                     'job_grade_id' => $employee->job_grade_id,
                     'career_stage_id' => $employee->career_stage_id,
-                    'next_promotion_date' => $calculationDetails['next_promotion_date'] ?? null,
+                    'next_promotion_date' => $employee->next_promotion_date, // ✅ محسوب مسبقاً
                     'old_salary' => $employee->nominal_salary,
                     'new_grade' => $employee->job_grade_id - 1,
                 ];
@@ -382,8 +466,19 @@ class AdministrativeOrderController extends Controller
                 'success' => true,
                 'employees' => $employees,
                 'employees_count' => $employees->count(),
+                'total_count' => $totalCount, // العدد الإجمالي
+                'showing' => $employees->count(), // العدد المعروض
+                'message' => $totalCount > $employees->count()
+                    ? "يتم عرض {$employees->count()} من أصل {$totalCount} موظف مستحق"
+                    : "جميع الموظفين المستحقين ({$totalCount})",
             ]);
         } catch (\Exception $e) {
+            // ❌ Log — الخطأ بالتفصيل
+            Log::error('Promotion Check: Exception occurred', [
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
             return response()->json([
                 'success' => false,
                 'message' => $e->getMessage(),
@@ -454,5 +549,266 @@ class AdministrativeOrderController extends Controller
         $orders = $query->orderBy('created_date', 'desc')->paginate(20);
 
         return view('hr.administrative_orders.search_promotions', compact('orders'));
+    }
+
+    // ========== مراحل الترفيع: المحضر ==========
+
+    /**
+     * ✅ صفحة إرسال للمحضر
+     */
+    public function sendToProtocolForm($id)
+    {
+        $order = AdministrativeOrder::with(['details' => function($query) {
+            $query->limit(100);
+        }, 'details.employee'])->findOrFail($id);
+
+        if (!$order->isDraft()) {
+            return redirect()->route('hr.administrative-orders.show', $id)
+                ->with('error', 'الأمر ليس في حالة مسودة');
+        }
+
+        return view('hr.administrative_orders.send_to_protocol', compact('order'));
+    }
+
+    /**
+     * ✅ إرسال الأمر للمحضر
+     */
+    public function sendToProtocol($id)
+    {
+        $result = $this->service->sendToProtocol($id);
+
+        if ($result['success']) {
+            return redirect()->route('hr.administrative-orders.show', $id)
+                ->with('success', $result['message']);
+        }
+
+        return redirect()->back()
+            ->with('error', $result['message']);
+    }
+
+    /**
+     * ✅ صفحة إنشاء المحضر
+     */
+    public function createProtocolForm($id)
+    {
+        $order = AdministrativeOrder::with(['details' => function($query) {
+            $query->limit(100);
+        }, 'details.employee'])->findOrFail($id);
+
+        // تبسيط: السماح بإنشاء المحضر من حالة draft أو pending_protocol
+        if (!$order->isDraft() && !$order->isPendingProtocol()) {
+            return redirect()->route('hr.administrative-orders.show', $id)
+                ->with('error', 'لا يمكن إنشاء المحضر في هذه المرحلة');
+        }
+
+        return view('hr.administrative_orders.create_protocol', compact('order'));
+    }
+
+    /**
+     * ✅ إنشاء المحضر
+     */
+    public function createProtocol(Request $request, $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'protocol_number' => 'required|string|max:100|unique:administrative_orders,protocol_number',
+            'protocol_date' => 'required|date',
+        ], [
+            'protocol_number.unique' => 'رقم المحضر موجود مسبقاً',
+        ]);
+
+        if ($validator->fails()) {
+            return redirect()->back()
+                ->withErrors($validator)
+                ->withInput();
+        }
+
+        $result = $this->service->createProtocol(
+            $id,
+            $request->protocol_number,
+            Carbon::parse($request->protocol_date)
+        );
+
+        if ($result['success']) {
+            return redirect()->route('hr.administrative-orders.show', $id)
+                ->with('success', $result['message']);
+        }
+
+        return redirect()->back()
+            ->with('error', $result['message'])
+            ->withInput();
+    }
+
+    // ========== مراحل الترفيع: القرار ==========
+
+    /**
+     * ✅ صفحة إرسال للقرار
+     */
+    public function sendToDecisionForm($id)
+    {
+        $order = AdministrativeOrder::with(['details' => function($query) {
+            $query->limit(100);
+        }, 'details.employee'])->findOrFail($id);
+
+        if (!$order->hasProtocol()) {
+            return redirect()->route('hr.administrative-orders.show', $id)
+                ->with('error', 'يجب إنشاء المحضر أولاً');
+        }
+
+        return view('hr.administrative_orders.send_to_decision', compact('order'));
+    }
+
+    /**
+     * ✅ إرسال الأمر للقرار
+     */
+    public function sendToDecision($id)
+    {
+        $result = $this->service->sendToDecision($id);
+
+        if ($result['success']) {
+            return redirect()->route('hr.administrative-orders.show', $id)
+                ->with('success', $result['message']);
+        }
+
+        return redirect()->back()
+            ->with('error', $result['message']);
+    }
+
+    /**
+     * ✅ صفحة إصدار القرار
+     */
+    public function issueDecisionForm($id)
+    {
+        $order = AdministrativeOrder::with(['details' => function($query) {
+            $query->limit(100);
+        }, 'details.employee'])->findOrFail($id);
+
+        // تبسيط: السماح بإصدار القرار من حالة protocol أو pending_decision
+        if (!$order->hasProtocol() || $order->hasDecision()) {
+            return redirect()->route('hr.administrative-orders.show', $id)
+                ->with('error', 'لا يمكن إصدار القرار في هذه المرحلة');
+        }
+
+        return view('hr.administrative_orders.issue_decision', compact('order'));
+    }
+
+    /**
+     * ✅ إصدار القرار
+     */
+    public function issueDecision(Request $request, $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'decision_number' => 'required|string|max:100|unique:administrative_orders,decision_number',
+            'decision_date' => 'required|date',
+        ], [
+            'decision_number.unique' => 'رقم القرار موجود مسبقاً',
+        ]);
+
+        if ($validator->fails()) {
+            return redirect()->back()
+                ->withErrors($validator)
+                ->withInput();
+        }
+
+        $result = $this->service->issueDecision(
+            $id,
+            $request->decision_number,
+            Carbon::parse($request->decision_date)
+        );
+
+        if ($result['success']) {
+            return redirect()->route('hr.administrative-orders.show', $id)
+                ->with('success', $result['message']);
+        }
+
+        return redirect()->back()
+            ->with('error', $result['message'])
+            ->withInput();
+    }
+
+    // ========== مراحل الترفيع: الأمر الإداري ==========
+
+    /**
+     * ✅ صفحة إرسال للأمر الإداري
+     */
+    public function sendToAdministrativeOrderForm($id)
+    {
+        $order = AdministrativeOrder::with(['details' => function($query) {
+            $query->limit(100);
+        }, 'details.employee'])->findOrFail($id);
+
+        if (!$order->hasDecision()) {
+            return redirect()->route('hr.administrative-orders.show', $id)
+                ->with('error', 'يجب إصدار القرار أولاً');
+        }
+
+        return view('hr.administrative_orders.send_to_administrative_order', compact('order'));
+    }
+
+    /**
+     * ✅ إرسال للأمر الإداري
+     */
+    public function sendToAdministrativeOrder($id)
+    {
+        $result = $this->service->sendToAdministrativeOrder($id);
+
+        if ($result['success']) {
+            return redirect()->route('hr.administrative-orders.show', $id)
+                ->with('success', $result['message']);
+        }
+
+        return redirect()->back()
+            ->with('error', $result['message']);
+    }
+
+    /**
+     * ✅ صفحة إصدار الأمر الإداري
+     */
+    public function issueAdministrativeOrderForm($id)
+    {
+        $order = AdministrativeOrder::with(['details' => function($query) {
+            $query->limit(100);
+        }, 'details.employee'])->findOrFail($id);
+
+        // تبسيط: السماح بإصدار الأمر من حالة decision أو pending_order
+        if (!$order->hasDecision() || $order->isIssued() || $order->isExecuted()) {
+            return redirect()->route('hr.administrative-orders.show', $id)
+                ->with('error', 'لا يمكن إصدار الأمر الإداري في هذه المرحلة');
+        }
+
+        return view('hr.administrative_orders.issue_administrative_order', compact('order'));
+    }
+
+    /**
+     * ✅ إصدار الأمر الإداري
+     */
+    public function issueAdministrativeOrder(Request $request, $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'administrative_order_number' => 'required|string|max:100|unique:administrative_orders,administrative_order_number',
+            'administrative_order_date' => 'required|date',
+        ], [
+            'administrative_order_number.unique' => 'رقم الأمر الإداري موجود مسبقاً',
+        ]);
+
+        if ($validator->fails()) {
+            return redirect()->back()
+                ->withErrors($validator)
+                ->withInput();
+        }
+
+        $result = $this->service->issueAdministrativeOrder(
+            $id,
+            $request->administrative_order_number,
+            Carbon::parse($request->administrative_order_date)
+        );
+
+        if ($result['success']) {
+            return redirect()->route('hr.administrative-orders.show', $id)
+                ->with('success', $result['message']);
+        }
+
+        return redirect()->back()
+            ->with('error', $result['message'])
+            ->withInput();
     }
 }

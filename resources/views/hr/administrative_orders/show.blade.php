@@ -81,8 +81,8 @@
                 </div>
             </div>
 
-            {{-- الصف الأول: معلومات الأمر + الإجراءات المتاحة --}}
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+            {{-- الصف الأول: معلومات الأمر + مراحل الترفيع (إن وجدت) + الإجراءات --}}
+            <div class="grid grid-cols-1 md:grid-cols-{{ $order->order_type === 'promotion' ? '3' : '2' }} gap-6 mb-6">
                 {{-- معلومات الأمر --}}
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                     <div class="p-6">
@@ -113,27 +113,15 @@
                             <div class="flex justify-between">
                                 <span class="text-gray-600">الحالة:</span>
                                 <div>
-                                    @if ($order->isDraft())
-                                        <span
-                                            class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-gray-200 text-gray-800">
-                                            مسودة
-                                        </span>
-                                    @elseif($order->isPending())
-                                        <span
-                                            class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-800">
-                                            معلق (في الصادرة)
-                                        </span>
-                                    @elseif($order->isIssued())
-                                        <span
-                                            class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
-                                            صادر
-                                        </span>
-                                    @else
-                                        <span
-                                            class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
-                                            منفذ
-                                        </span>
-                                    @endif
+                                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold
+                                        @if($order->isDraft()) bg-gray-200 text-gray-800
+                                        @elseif($order->isPendingProtocol() || $order->isPending()) bg-yellow-100 text-yellow-800
+                                        @elseif($order->hasProtocol() && !$order->isIssued()) bg-blue-100 text-blue-800
+                                        @elseif($order->isIssued()) bg-indigo-100 text-indigo-800
+                                        @else bg-green-100 text-green-800
+                                        @endif">
+                                        {{ $order->current_stage }}
+                                    </span>
                                 </div>
                             </div>
 
@@ -151,10 +139,10 @@
                                 </div>
                             @endif
 
-                            @if ($order->order_date)
+                            @if ($order->administrative_order_date)
                                 <div class="flex justify-between">
                                     <span class="text-gray-600">تاريخ الأمر:</span>
-                                    <span class="font-medium">{{ $order->order_date->format('Y-m-d') }}</span>
+                                    <span class="font-medium">{{ $order->administrative_order_date->format('Y-m-d') }}</span>
                                 </div>
                             @endif
 
@@ -180,6 +168,85 @@
                     </div>
                 </div>
 
+                {{-- مراحل الترفيع (للترفيعات فقط) --}}
+                @if ($order->order_type === 'promotion')
+                    <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                        <div class="p-6">
+                            <h3 class="text-lg font-semibold mb-4 border-b pb-2">
+                                📊 مراحل الترفيع
+                            </h3>
+
+                            <div class="space-y-4">
+                                {{-- المحضر --}}
+                                <div class="flex items-start">
+                                    <div class="flex-shrink-0 ml-3">
+                                        @if($order->protocol_number)
+                                            <i class="fas fa-check-circle text-green-500 text-xl"></i>
+                                        @else
+                                            <i class="fas fa-circle text-gray-300 text-xl"></i>
+                                        @endif
+                                    </div>
+                                    <div class="flex-grow">
+                                        <h4 class="text-sm font-semibold text-gray-800">المحضر</h4>
+                                        @if($order->protocol_number)
+                                            <p class="text-xs text-gray-600 mt-1">
+                                                رقم: {{ $order->protocol_number }}<br>
+                                                تاريخ: {{ $order->protocol_date?->format('Y-m-d') }}
+                                            </p>
+                                        @else
+                                            <p class="text-xs text-gray-400 mt-1">لم يتم الإنشاء بعد</p>
+                                        @endif
+                                    </div>
+                                </div>
+
+                                {{-- القرار --}}
+                                <div class="flex items-start">
+                                    <div class="flex-shrink-0 ml-3">
+                                        @if($order->decision_number)
+                                            <i class="fas fa-check-circle text-green-500 text-xl"></i>
+                                        @else
+                                            <i class="fas fa-circle text-gray-300 text-xl"></i>
+                                        @endif
+                                    </div>
+                                    <div class="flex-grow">
+                                        <h4 class="text-sm font-semibold text-gray-800">القرار</h4>
+                                        @if($order->decision_number)
+                                            <p class="text-xs text-gray-600 mt-1">
+                                                رقم: {{ $order->decision_number }}<br>
+                                                تاريخ: {{ $order->decision_date?->format('Y-m-d') }}
+                                            </p>
+                                        @else
+                                            <p class="text-xs text-gray-400 mt-1">لم يتم الإصدار بعد</p>
+                                        @endif
+                                    </div>
+                                </div>
+
+                                {{-- الأمر الإداري --}}
+                                <div class="flex items-start">
+                                    <div class="flex-shrink-0 ml-3">
+                                        @if($order->administrative_order_number)
+                                            <i class="fas fa-check-circle text-green-500 text-xl"></i>
+                                        @else
+                                            <i class="fas fa-circle text-gray-300 text-xl"></i>
+                                        @endif
+                                    </div>
+                                    <div class="flex-grow">
+                                        <h4 class="text-sm font-semibold text-gray-800">الأمر الإداري</h4>
+                                        @if($order->administrative_order_number)
+                                            <p class="text-xs text-gray-600 mt-1">
+                                                رقم: {{ $order->administrative_order_number }}<br>
+                                                تاريخ: {{ $order->administrative_order_date?->format('Y-m-d') }}
+                                            </p>
+                                        @else
+                                            <p class="text-xs text-gray-400 mt-1">لم يتم الإصدار بعد</p>
+                                        @endif
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
                 {{-- الإجراءات المتاحة --}}
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                     <div class="p-6">
@@ -196,25 +263,48 @@
                                 طباعة القائمة
                             </a>
 
-                            {{-- إرسال للصادرة --}}
-                            @if ($order->isDraft())
-                                <a href="{{ route('hr.administrative-orders.send-pending-form', $order->id) }}"
-                                    class="flex items-center justify-center px-4 py-3 bg-yellow-500 hover:bg-yellow-600 text-white rounded-md font-semibold transition">
-                                    <i class="fas fa-paper-plane ml-2"></i>
-                                    إرسال للصادرة
-                                </a>
+                            {{-- ========== مراحل الترفيع (مبسط) ========== --}}
+                            @if ($order->order_type === 'promotion')
+                                {{-- 1. إنشاء المحضر --}}
+                                @if ($order->isDraft())
+                                    <a href="{{ route('hr.administrative-orders.create-protocol-form', $order->id) }}"
+                                        class="flex items-center justify-center px-4 py-3 bg-blue-500 hover:bg-blue-600 text-white rounded-md font-semibold transition">
+                                        <i class="fas fa-file-alt ml-2"></i>
+                                        إنشاء المحضر
+                                    </a>
+                                @endif
+
+                                {{-- 2. إصدار القرار --}}
+                                @if ($order->hasProtocol() && !$order->hasDecision())
+                                    <a href="{{ route('hr.administrative-orders.issue-decision-form', $order->id) }}"
+                                        class="flex items-center justify-center px-4 py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-md font-semibold transition">
+                                        <i class="fas fa-gavel ml-2"></i>
+                                        إصدار القرار
+                                    </a>
+                                @endif
+
+                                {{-- 3. إصدار الأمر الإداري --}}
+                                @if ($order->hasDecision() && !$order->isIssued() && !$order->isExecuted())
+                                    <a href="{{ route('hr.administrative-orders.issue-administrative-order-form', $order->id) }}"
+                                        class="flex items-center justify-center px-4 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md font-semibold transition">
+                                        <i class="fas fa-stamp ml-2"></i>
+                                        إصدار الأمر الإداري
+                                    </a>
+                                @endif
+
+                            @else
+                                {{-- ========== مراحل العلاوات (مبسط) ========== --}}
+                                {{-- إصدار الأمر مباشرة --}}
+                                @if ($order->isDraft())
+                                    <a href="{{ route('hr.administrative-orders.issue-form', $order->id) }}"
+                                        class="flex items-center justify-center px-4 py-3 bg-sky-600 hover:bg-sky-700 text-white rounded-md font-semibold transition">
+                                        <i class="fas fa-stamp ml-2"></i>
+                                        إصدار الأمر الإداري
+                                    </a>
+                                @endif
                             @endif
 
-                            {{-- إصدار الأمر --}}
-                            @if ($order->isPending())
-                                <a href="{{ route('hr.administrative-orders.issue-form', $order->id) }}"
-                                    class="flex items-center justify-center px-4 py-3 bg-sky-600 hover:bg-sky-700 text-white rounded-md font-semibold transition">
-                                    <i class="fas fa-stamp ml-2"></i>
-                                    إصدار الأمر (إضافة رقم وتاريخ)
-                                </a>
-                            @endif
-
-                            {{-- تنفيذ الأمر --}}
+                            {{-- تنفيذ الأمر (مشترك بين النوعين) --}}
                             @if ($order->isIssued())
                                 <a href="{{ route('hr.administrative-orders.execute-form', $order->id) }}"
                                     class="flex items-center justify-center px-4 py-3 bg-green-600 hover:bg-green-700 text-white rounded-md font-semibold transition">
@@ -275,10 +365,10 @@
                                 </tr>
                             </thead>
                             <tbody class="bg-white divide-y divide-gray-200">
-                                @foreach ($order->details as $index => $detail)
+                                @foreach ($details as $index => $detail)
                                     <tr>
                                         <td class="px-3 py-2 whitespace-nowrap">
-                                            {{ $index + 1 }}
+                                            {{ ($details->currentPage() - 1) * $details->perPage() + $index + 1 }}
                                         </td>
                                         <td class="px-3 py-2 whitespace-nowrap">
                                             <span class="font-semibold text-gray-800">
@@ -361,21 +451,26 @@
                             <tfoot class="bg-gray-50">
                                 <tr>
                                     <th colspan="6" class="px-3 py-2 text-right text-xs font-medium text-gray-700">
-                                        المجموع:
+                                        المجموع (الصفحة الحالية):
                                     </th>
                                     <th class="px-3 py-2 text-sm font-semibold text-gray-800">
-                                        {{ number_format($order->details->sum('old_salary'), 0) }}
+                                        {{ number_format($details->sum('old_salary'), 0) }}
                                     </th>
                                     <th class="px-3 py-2 text-sm font-semibold text-gray-800">
-                                        {{ number_format($order->details->sum('new_salary'), 0) }}
+                                        {{ number_format($details->sum('new_salary'), 0) }}
                                     </th>
                                     <th class="px-3 py-2 text-sm font-semibold text-green-700">
-                                        +{{ number_format($order->details->sum('salary_difference'), 0) }}
+                                        +{{ number_format($details->sum('salary_difference'), 0) }}
                                     </th>
                                     <th colspan="2"></th>
                                 </tr>
                             </tfoot>
                         </table>
+                    </div>
+
+                    {{-- Pagination Links --}}
+                    <div class="mt-4">
+                        {{ $details->links() }}
                     </div>
                 </div>
             </div>
@@ -430,7 +525,8 @@
         </div>
     </div>
 
-    {{-- DataTables (لو أنت تستخدمه فعلاً) --}}
+    {{-- DataTables معطلة - نستخدم Laravel Pagination --}}
+    {{--
     <script>
         $(document).ready(function() {
             $('.table').DataTable({
@@ -444,5 +540,6 @@
             });
         });
     </script>
+    --}}
 
 </x-app-layout>

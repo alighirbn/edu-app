@@ -1,7 +1,11 @@
 {
   "permissions": {
     "allow": [
-      "Bash(git checkout:*)"
+      "Bash(git checkout:*)",
+      "Bash(php artisan make:job:*)",
+      "Bash(php artisan queue:failed:*)",
+      "Bash(php artisan:*)",
+      "Bash(php:*)"
     ],
     "deny": [],
     "ask": []

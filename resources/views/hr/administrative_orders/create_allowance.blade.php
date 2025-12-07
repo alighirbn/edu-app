@@ -247,7 +247,7 @@
                         }
 
                         if (employees.length > 0) {
-                            displayEligibleEmployees(employees);
+                            displayEligibleEmployees(employees, response.total_count, response.message);
                             fillSelect2(employees);
                         } else {
                             showError(response.message || 'لا يوجد موظفين مستحقين');
@@ -260,9 +260,19 @@
             }
 
             // 📌 عرض جدول المستحقين
-            function displayEligibleEmployees(employees) {
+            function displayEligibleEmployees(employees, totalCount, message) {
 
-                $('#eligible-count').text(employees.length);
+                // عرض الرسالة
+                if (message) {
+                    $('#eligible-count').html(`
+                        <span class="font-bold text-green-700">${totalCount || employees.length}</span> موظف
+                        ${totalCount > employees.length ?
+                            '<br><span class="text-xs text-gray-600">(يتم عرض ' + employees.length + ' للمعاينة)</span>' :
+                            ''}
+                    `);
+                } else {
+                    $('#eligible-count').text(employees.length);
+                }
 
                 let html = '';
 

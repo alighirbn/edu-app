@@ -129,6 +129,12 @@
                     </div>
 
                     <div class="card-body">
+                        @if($order->employee_count > 100)
+                            <div class="alert alert-warning alert-sm mb-2">
+                                <i class="fas fa-info-circle"></i>
+                                <small>يتم عرض أول 100 موظف فقط. للاطلاع على القائمة الكاملة، راجع صفحة التفاصيل.</small>
+                            </div>
+                        @endif
                         <div class="list-group" style="max-height: 300px; overflow-y: auto;">
                             @foreach ($order->details as $detail)
                                 <div class="list-group-item list-group-item-action">

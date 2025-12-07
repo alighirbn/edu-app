@@ -16,9 +16,11 @@ class EmployeeRecalculationService
     protected PenaltyService $penaltyService;
 
     /**
-     * حجم الدفعة الواحدة (عدد الموظفين في كل Job)
+     * ✅ حجم الدفعة الواحدة (عدد الموظفين في كل Job)
+     * تم نقله إلى config/hr.php
+     * @deprecated استخدم config('hr.recalculation.batch_size') بدلاً منه
      */
-    const BATCH_SIZE = 100;
+    const BATCH_SIZE = 100; // للتوافق مع الكود القديم فقط
 
     public function __construct()
     {
@@ -84,13 +86,16 @@ class EmployeeRecalculationService
 
     /**
      * ✅ إعادة حساب جميع الموظفين في الخلفية (محدّث)
-     * 
+     *
      * @param string $reason سبب إعادة الحساب
-     * @param bool $async معالجة خلفية؟
+     * @param bool|null $async معالجة خلفية؟ (null = استخدام القيمة من config)
      * @return array
      */
-    public function recalculateAllEmployees(string $reason = 'manual', bool $async = true): array
+    public function recalculateAllEmployees(string $reason = 'manual', ?bool $async = null): array
     {
+        // ✅ استخدام القيمة من config إذا لم تُحدد
+        $async = $async ?? config('hr.recalculation.use_queue', true);
+
         $totalCount = Employee::count();
 
         if ($async) {
@@ -111,6 +116,9 @@ class EmployeeRecalculationService
      */
     public function dispatchRecalculationJobs(?array $employeeIds = null, string $reason = 'manual'): array
     {
+        // ✅ الحصول على حجم الدفعة من config
+        $batchSize = config('hr.recalculation.batch_size', 100);
+
         $query = Employee::query();
 
         if ($employeeIds) {
@@ -122,7 +130,7 @@ class EmployeeRecalculationService
 
         // تقسيم إلى دفعات وإرسال Jobs
         $query->select('id')
-            ->chunk(self::BATCH_SIZE, function ($employees) use (&$jobsDispatched, $reason) {
+            ->chunk($batchSize, function ($employees) use (&$jobsDispatched, $reason) {
                 $ids = $employees->pluck('id')->toArray();
 
                 RecalculateEmployeesBatchJob::dispatch($ids, $reason);
@@ -132,7 +140,7 @@ class EmployeeRecalculationService
         Log::info("تم إرسال Jobs لإعادة حساب الموظفين", [
             'total_employees' => $totalCount,
             'jobs_dispatched' => $jobsDispatched,
-            'batch_size' => self::BATCH_SIZE,
+            'batch_size' => $batchSize,
             'reason' => $reason,
         ]);
 
@@ -197,8 +205,11 @@ class EmployeeRecalculationService
     /**
      * ✅ إعادة حساب موظفين حسب الدائرة/المنشأة (محدّث مع دعم الخلفية)
      */
-    public function recalculateEmployeesByFacility(int $facilityId, bool $async = true): array
+    public function recalculateEmployeesByFacility(int $facilityId, ?bool $async = null): array
     {
+        // ✅ استخدام القيمة من config إذا لم تُحدد
+        $async = $async ?? config('hr.recalculation.use_queue', true);
+
         $employeeIds = Employee::where('facility_id', $facilityId)
             ->pluck('id')
             ->toArray();
@@ -230,8 +241,11 @@ class EmployeeRecalculationService
     /**
      * ✅ إعادة حساب بعد إضافة كتاب شكر جماعي (محدّث)
      */
-    public function recalculateAfterCollectiveLetter(int $letterId, bool $async = true): array
+    public function recalculateAfterCollectiveLetter(int $letterId, ?bool $async = null): array
     {
+        // ✅ استخدام القيمة من config إذا لم تُحدد
+        $async = $async ?? config('hr.recalculation.use_queue', true);
+
         if ($async) {
             // إرسال Jobs للخلفية
             return $this->dispatchRecalculationJobs(null, "appreciation_letter:{$letterId}");
@@ -244,8 +258,11 @@ class EmployeeRecalculationService
     /**
      * ✅ إعادة حساب موظفين محددين (جديد)
      */
-    public function recalculateSpecificEmployees(array $employeeIds, bool $async = true): array
+    public function recalculateSpecificEmployees(array $employeeIds, ?bool $async = null): array
     {
+        // ✅ استخدام القيمة من config إذا لم تُحدد
+        $async = $async ?? config('hr.recalculation.use_queue', true);
+
         if ($async) {
             return $this->dispatchRecalculationJobs($employeeIds, 'specific_employees');
         }

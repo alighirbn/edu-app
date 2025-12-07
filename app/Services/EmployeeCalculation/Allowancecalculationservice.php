@@ -49,21 +49,53 @@ class AllowanceCalculationService
         // حساب عدد العلاوات في الدرجة الحالية
         $allowancesInGrade = $this->countAllowancesInCurrentGrade($employee);
 
+        // ✅ الحصول على الإعدادات من config
+        $maxCareerStage = config('hr.allowances.max_career_stage', 11);
+        $allowAfterMaxGrade = config('hr.allowances.allow_after_max_grade', true);
+        $absoluteMaxStage = config('hr.allowances.absolute_max_career_stage', null);
+
         // التحقق من عدد العلاوات المتبقية
         if ($allowancesInGrade > 0) {
             // يوجد سجل تاريخي - التحقق من الحد الأقصى
             if ($allowancesInGrade >= $gradeRule->max_allowances) {
-                return null; // لا علاوة، يحتاج ترفيع
+                // ✅ التحقق: هل يمكن الترفيع؟
+                $canPromote = $this->canEmployeeBePromoted($employee);
+
+                if ($canPromote) {
+                    // يمكن ترفيعه → لا علاوة
+                    return null;
+                } elseif ($allowAfterMaxGrade) {
+                    // ✅ لا يمكن ترفيعه (آخر درجة) لكن يسمح بالعلاوة
+                    // نستمر في حساب العلاوة
+                } else {
+                    // لا يمكن ترفيعه ولا يسمح بالعلاوة
+                    return null;
+                }
             }
         } else {
             // لا يوجد سجل تاريخي - التحقق بناءً على المرحلة الحالية
-            // إذا كان في المرحلة الأخيرة (11)، لا يستحق علاوة
-            if ($employee->career_stage_id >= 11) {
+
+            // ✅ التحقق من الحد الأقصى المطلق
+            if ($absoluteMaxStage !== null && $employee->career_stage_id >= $absoluteMaxStage) {
                 return null;
             }
 
-            // إذا كانت المرحلة الحالية تساوي أو تزيد عن الحد الأقصى للعلاوات
-            if ($employee->career_stage_id > $gradeRule->max_allowances) {
+            // ✅ إذا كان في المرحلة القصوى، نتحقق من إمكانية الترفيع
+            if ($employee->career_stage_id >= $maxCareerStage) {
+                $canPromote = $this->canEmployeeBePromoted($employee);
+
+                if ($canPromote) {
+                    // يمكن ترفيعه → لا علاوة، يحتاج ترفيع
+                    return null;
+                } elseif (!$allowAfterMaxGrade) {
+                    // لا يمكن ترفيعه ولا يسمح بالعلاوة بعد آخر درجة
+                    return null;
+                }
+                // ✅ else: يستمر في الحصول على علاوة
+            }
+
+            // إذا كانت المرحلة الحالية تزيد عن الحد الأقصى للعلاوات (قبل الوصول للمرحلة القصوى)
+            if ($employee->career_stage_id > $gradeRule->max_allowances && $employee->career_stage_id < $maxCareerStage) {
                 return null;
             }
         }
@@ -385,5 +417,28 @@ class AllowanceCalculationService
         }
 
         return 'تاريخ التعيين';
+    }
+
+    /**
+     * ✅ التحقق من إمكانية ترفيع الموظف
+     *
+     * @param Employee $employee
+     * @return bool
+     */
+    protected function canEmployeeBePromoted(Employee $employee): bool
+    {
+        // الدرجة الأولى (أعلى درجة) - لا يمكن ترفيعه
+        if ($employee->job_grade_id <= 1) {
+            return false;
+        }
+
+        // التحقق من قاعدة الدرجة
+        $gradeRule = JobGradeRule::forGrade($employee->job_grade_id);
+        if (!$gradeRule || !$gradeRule->can_promote) {
+            return false;
+        }
+
+        // ✅ إذا وصل هنا، يمكن ترفيعه
+        return true;
     }
 }

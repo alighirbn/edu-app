@@ -292,6 +292,7 @@ class AdministrativeOrder extends Model
     {
         return match ($this->status) {
             'draft' => 'مسودة',
+            'pending' => 'في انتظار الإصدار',
             'pending_protocol' => 'في انتظار المحضر',
             'protocol' => 'تم إنشاء المحضر',
             'pending_decision' => 'في انتظار القرار',
