@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('job_grade', function (Blueprint $table) {
             $table->id();
             $table->timestamps();
-            $table->string('job_grade','20');
+            $table->string('job_grade', '30');
         });
     }
 
