@@ -113,12 +113,15 @@ class EmployeeRecalculationService
      *
      * @param array|null $employeeIds معرفات محددة (أو null للكل)
      * @param string $reason
+     * @param bool $queueIfBusy إضافة للـ Queue حتى لو كان هناك عملية جارية (default: false)
      * @return array
      */
-    public function dispatchRecalculationJobs(?array $employeeIds = null, string $reason = 'manual'): array
+    public function dispatchRecalculationJobs(?array $employeeIds = null, string $reason = 'manual', bool $queueIfBusy = false): array
     {
         // ✅ التحقق من وجود عملية قيد التنفيذ
-        if (RecalculationLock::hasActiveRecalculation()) {
+        $hasActiveRecalculation = RecalculationLock::hasActiveRecalculation();
+
+        if ($hasActiveRecalculation && !$queueIfBusy) {
             $activeLock = RecalculationLock::getActiveRecalculation();
 
             return [
@@ -145,16 +148,16 @@ class EmployeeRecalculationService
         $totalCount = $query->count();
         $jobsToDispatch = (int)ceil($totalCount / $batchSize);
 
-        // ✅ إنشاء Lock قبل dispatch الـ Jobs
+        // ✅ إنشاء Lock قبل dispatch الـ Jobs (إذا لم يكن هناك عملية جارية)
         $lockKey = uniqid($reason . '_', true);
         $lock = RecalculationLock::create([
             'lock_key' => $lockKey,
             'lock_type' => 'recalculation',
-            'status' => 'processing',
+            'status' => $hasActiveRecalculation ? 'queued' : 'processing',
             'total_jobs' => $jobsToDispatch,
             'total_employees' => $totalCount,
             'description' => $this->getDescriptionForReason($reason),
-            'started_at' => now(),
+            'started_at' => $hasActiveRecalculation ? null : now(),
         ]);
 
         $jobsDispatched = 0;
@@ -175,7 +178,12 @@ class EmployeeRecalculationService
             'jobs_dispatched' => $jobsDispatched,
             'batch_size' => $batchSize,
             'reason' => $reason,
+            'queued_due_to_active_recalculation' => $hasActiveRecalculation,
         ]);
+
+        $message = $hasActiveRecalculation
+            ? "تم إضافة {$jobsDispatched} وظيفة لقائمة الانتظار. سيتم المعالجة بعد انتهاء العملية الحالية."
+            : "تم إرسال {$jobsDispatched} وظيفة للمعالجة في الخلفية";
 
         return [
             'success' => true,
@@ -183,7 +191,8 @@ class EmployeeRecalculationService
             'lock_key' => $lockKey,
             'total_employees' => $totalCount,
             'jobs_dispatched' => $jobsDispatched,
-            'message' => "تم إرسال {$jobsDispatched} وظيفة للمعالجة في الخلفية",
+            'queued' => $hasActiveRecalculation,
+            'message' => $message,
             'estimated_time' => $this->estimateProcessingTime($totalCount),
         ];
     }
@@ -308,8 +317,12 @@ class EmployeeRecalculationService
         $async = $async ?? config('hr.recalculation.use_queue', true);
 
         if ($async) {
-            // إرسال Jobs للخلفية
-            return $this->dispatchRecalculationJobs(null, "appreciation_letter:{$letterId}");
+            // ✅ إرسال Jobs للخلفية - مع السماح بالإضافة للـ Queue حتى لو كانت هناك عملية جارية
+            return $this->dispatchRecalculationJobs(
+                employeeIds: null,
+                reason: "appreciation_letter:{$letterId}",
+                queueIfBusy: true  // ✅ السماح بالإضافة للـ Queue دائماً
+            );
         }
 
         // معالجة متزامنة (للحالات الخاصة)

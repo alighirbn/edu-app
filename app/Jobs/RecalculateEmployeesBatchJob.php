@@ -71,6 +71,20 @@ class RecalculateEmployeesBatchJob implements ShouldQueue
         $errorCount = 0;
         $hasFailed = false;
 
+        // ✅ تحديث الـ Lock من queued إلى processing عند بدء التنفيذ
+        if ($this->lockKey) {
+            $lock = RecalculationLock::where('lock_key', $this->lockKey)->first();
+            if ($lock && $lock->isQueued()) {
+                $lock->update([
+                    'status' => 'processing',
+                    'started_at' => now(),
+                ]);
+                Log::info("تم بدء معالجة عملية كانت في قائمة الانتظار", [
+                    'lock_key' => $this->lockKey,
+                ]);
+            }
+        }
+
         Log::info("بدء معالجة دفعة الموظفين", [
             'count' => count($this->employeeIds),
             'reason' => $this->reason,

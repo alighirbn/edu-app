@@ -135,6 +135,11 @@ class RecalculationLock extends Model
         return $this->status === 'processing';
     }
 
+    public function isQueued(): bool
+    {
+        return $this->status === 'queued';
+    }
+
     public function isCompleted(): bool
     {
         return $this->status === 'completed';
