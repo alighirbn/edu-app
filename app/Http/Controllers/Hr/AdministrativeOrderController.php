@@ -4,6 +4,7 @@ namespace App\Http\Controllers\HR;
 
 use App\Http\Controllers\Controller;
 use App\Models\HR\AdministrativeOrder;
+use App\Models\HR\RecalculationLock;
 use App\Services\EmployeeCalculation\AdministrativeOrderService;
 use App\Services\EmployeeCalculation\AllowanceCalculationService;
 use App\Services\EmployeeCalculation\PromotionCalculationService;
@@ -54,26 +55,70 @@ class AdministrativeOrderController extends Controller
     }
 
     /**
-     * صفحة إنشاء قائمة علاوات جديدة
+     * صفحة إنشاء قائمة علاوات جديدة (محدّث مع التحقق من Lock)
      */
     public function createAllowanceList()
     {
+        // ✅ التحقق من وجود عملية إعادة حساب جارية
+        $activeLock = RecalculationLock::getActiveRecalculation();
+
+        if ($activeLock) {
+            // تمرير معلومات Lock للـ view
+            return view('hr.administrative_orders.create_allowance')
+                ->with('activeLock', $activeLock)
+                ->with('warning', 'يوجد عملية إعادة حساب قيد التنفيذ حالياً.')
+                ->with('lock_info', [
+                    'description' => $activeLock->description,
+                    'progress' => $activeLock->progress_percentage,
+                    'estimated_time' => $activeLock->estimated_time_remaining,
+                ]);
+        }
+
         return view('hr.administrative_orders.create_allowance');
     }
 
     /**
-     * صفحة إنشاء قائمة ترفيعات جديدة
+     * صفحة إنشاء قائمة ترفيعات جديدة (محدّث مع التحقق من Lock)
      */
     public function createPromotionList()
     {
+        // ✅ التحقق من وجود عملية إعادة حساب جارية
+        $activeLock = RecalculationLock::getActiveRecalculation();
+
+        if ($activeLock) {
+            // تمرير معلومات Lock للـ view
+            return view('hr.administrative_orders.create_promotion')
+                ->with('activeLock', $activeLock)
+                ->with('warning', 'يوجد عملية إعادة حساب قيد التنفيذ حالياً.')
+                ->with('lock_info', [
+                    'description' => $activeLock->description,
+                    'progress' => $activeLock->progress_percentage,
+                    'estimated_time' => $activeLock->estimated_time_remaining,
+                ]);
+        }
+
         return view('hr.administrative_orders.create_promotion');
     }
 
     /**
-     * ✅ إنشاء قائمة علاوات
+     * ✅ إنشاء قائمة علاوات (محدّث مع التحقق من Lock)
      */
     public function storeAllowanceList(Request $request)
     {
+        // ✅ التحقق من وجود عملية إعادة حساب قيد التنفيذ
+        if (RecalculationLock::hasActiveRecalculation()) {
+            $activeLock = RecalculationLock::getActiveRecalculation();
+
+            return redirect()->back()
+                ->with('warning', 'يوجد عملية إعادة حساب قيد التنفيذ حالياً.')
+                ->with('lock_info', [
+                    'description' => $activeLock->description,
+                    'progress' => $activeLock->progress_percentage,
+                    'estimated_time' => $activeLock->estimated_time_remaining,
+                ])
+                ->withInput();
+        }
+
         $employeeIds = $request->input('employee_ids');
 
         $result = $this->service->createAllowanceOrder($employeeIds);
@@ -88,10 +133,24 @@ class AdministrativeOrderController extends Controller
     }
 
     /**
-     * ✅ إنشاء قائمة ترفيعات
+     * ✅ إنشاء قائمة ترفيعات (محدّث مع التحقق من Lock)
      */
     public function storePromotionList(Request $request)
     {
+        // ✅ التحقق من وجود عملية إعادة حساب قيد التنفيذ
+        if (RecalculationLock::hasActiveRecalculation()) {
+            $activeLock = RecalculationLock::getActiveRecalculation();
+
+            return redirect()->back()
+                ->with('warning', 'يوجد عملية إعادة حساب قيد التنفيذ حالياً.')
+                ->with('lock_info', [
+                    'description' => $activeLock->description,
+                    'progress' => $activeLock->progress_percentage,
+                    'estimated_time' => $activeLock->estimated_time_remaining,
+                ])
+                ->withInput();
+        }
+
         $employeeIds = $request->input('employee_ids');
 
         $result = $this->service->createPromotionOrder($employeeIds);
@@ -103,6 +162,62 @@ class AdministrativeOrderController extends Controller
 
         return redirect()->back()
             ->with('error', $result['message']);
+    }
+
+    /**
+     * ✅ Dashboard لمراقبة عمليات إعادة الحساب
+     */
+    public function recalculationMonitor()
+    {
+        $activeLock = RecalculationLock::getActiveRecalculation();
+
+        $recentLocks = RecalculationLock::where('status', '!=', 'processing')
+            ->orderBy('completed_at', 'desc')
+            ->limit(10)
+            ->get();
+
+        $statistics = [
+            'total_completed' => RecalculationLock::where('status', 'completed')->count(),
+            'total_failed' => RecalculationLock::where('status', 'failed')->count(),
+            'avg_duration' => RecalculationLock::where('status', 'completed')
+                ->selectRaw('AVG(TIMESTAMPDIFF(SECOND, started_at, completed_at)) as avg_seconds')
+                ->value('avg_seconds'),
+        ];
+
+        return view('hr.administrative_orders.recalculation_monitor', compact(
+            'activeLock',
+            'recentLocks',
+            'statistics'
+        ));
+    }
+
+    /**
+     * ✅ API: فحص حالة إعادة الحساب
+     */
+    public function checkRecalculationStatus()
+    {
+        $activeLock = RecalculationLock::getActiveRecalculation();
+
+        if (!$activeLock) {
+            return response()->json([
+                'has_active_recalculation' => false,
+                'message' => 'لا يوجد عملية إعادة حساب قيد التنفيذ',
+            ]);
+        }
+
+        return response()->json([
+            'has_active_recalculation' => true,
+            'lock' => [
+                'id' => $activeLock->id,
+                'description' => $activeLock->description,
+                'progress_percentage' => $activeLock->progress_percentage,
+                'completed_jobs' => $activeLock->completed_jobs,
+                'total_jobs' => $activeLock->total_jobs,
+                'total_employees' => $activeLock->total_employees,
+                'started_at' => $activeLock->started_at->format('Y-m-d H:i:s'),
+                'estimated_time_remaining' => $activeLock->estimated_time_remaining,
+            ],
+        ]);
     }
 
     /**
@@ -272,6 +387,13 @@ class AdministrativeOrderController extends Controller
         }
 
         $order = AdministrativeOrder::findOrFail($id);
+
+        // ✅ منع التنفيذ المزدوج - التحقق من أن الأمر لم يتم تنفيذه مسبقاً
+        if ($order->isExecuted()) {
+            return redirect()->route('hr.administrative-orders.index')
+                ->with('error', 'هذا الأمر تم تنفيذه مسبقاً في تاريخ ' . optional($order->execution_date)->format('Y-m-d'));
+        }
+
         $executionDate = Carbon::parse($request->execution_date);
         $useQueue = $request->input('use_queue', true); // افتراضياً استخدام Queue
 
@@ -281,11 +403,11 @@ class AdministrativeOrderController extends Controller
         }
 
         if ($useQueue) {
-            // 🚀 تنفيذ في الخلفية
+            // 🚀 تنفيذ في الخلفية (محسّن بدون إعادة حساب منفصلة)
             \App\Jobs\ExecuteAdministrativeOrderJob::dispatch($id, $executionDate);
 
-            return redirect()->route('hr.administrative-orders.show', $id)
-                ->with('success', 'تم إرسال الأمر للتنفيذ في الخلفية. ستتلقى إشعاراً عند الانتهاء. يمكنك متابعة التقدم في ملف الـ logs.')
+            return redirect()->route('hr.administrative-orders.index')
+                ->with('success', 'تم إرسال الأمر للتنفيذ في الخلفية. ستتلقى إشعاراً عند الانتهاء.')
                 ->with('info', 'عدد الموظفين: ' . $order->employee_count . ' - الوقت المتوقع: ' . $this->estimateExecutionTime($order->employee_count));
         }
 
@@ -310,12 +432,8 @@ class AdministrativeOrderController extends Controller
 
             $message .= " (المدة: {$duration} ثانية)";
 
-            // ✅ إضافة رسالة حول إعادة الحساب في الخلفية
-            $infoMessage = 'جاري إعادة حساب تواريخ الاستحقاق للموظفين في الخلفية';
-
-            return redirect()->route('hr.administrative-orders.show', $id)
+            return redirect()->route('hr.administrative-orders.index')
                 ->with('success', $message)
-                ->with('info', $infoMessage)
                 ->with('execution_details', $result);
         }
 

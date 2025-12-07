@@ -21,7 +21,9 @@
             @endif
 
             <!-- زر إضافة -->
-            <div class="mb-6">
+            <div class="mb-6 flex gap-4">
+                <x-hr-dashboard-button />
+
                 <a href="{{ route('hr.penalties.create') }}"
                     class="inline-flex items-center px-4 py-2 bg-red-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-red-700 transition">
                     <svg class="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">

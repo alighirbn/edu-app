@@ -43,6 +43,9 @@
                 </nav>
             </div>
 
+            {{-- ✅ تحذير إعادة الحساب --}}
+            <x-recalculation-warning />
+
             {{-- بانر علوي بنفس ستايل الشاشات الأخرى --}}
             <div
                 class="bg-gradient-to-r from-blue-50 to-green-50 border-l-4 border-blue-500 p-6 mb-6 rounded-lg shadow">

@@ -52,8 +52,8 @@ class AppreciationService
     }
 
     /**
-     * ✅ حساب القدم لسنة واحدة محددة (مع دعم كتب رئيس الوزراء)
-     * 
+     * ⚡ حساب القدم لسنة واحدة محددة (محسّن - استعلام واحد بدلاً من 3)
+     *
      * @param Employee $employee
      * @param int $year السنة
      * @param string $purpose 'allowance' or 'promotion'
@@ -66,15 +66,91 @@ class AppreciationService
         string $purpose = 'allowance',
         bool $checkUsage = true
     ): int {
-        // 1. كتب الشكر من رئيس الوزراء (6 أشهر لكل كتاب)
-        $pmLettersCount = $this->getPmLettersCount($employee, $year, $purpose, $checkUsage);
+        // ⚡ تحسين: جلب كل الكتب في استعلام واحد مع Eager Loading
+        $pmLettersCount = 0;
+        $regularIndividualCount = 0;
+        $regularCollectiveCount = 0;
+
+        // استعلام واحد لكل الكتب الفردية
+        $individualLettersQuery = AppreciationLetter::where('type', 'individual')
+            ->where('year', $year)
+            ->whereHas('employees', fn($q) => $q->where('employee_id', $employee->id));
+
+        if ($checkUsage) {
+            $individualLettersQuery->with([
+                'regularUsages' => fn($q) => $q->where('employee_id', $employee->id)
+                    ->where('year', $year)
+                    ->where('used_for', $purpose),
+                'pmUsages' => fn($q) => $q->where('employee_id', $employee->id)
+                    ->where('year', $year)
+                    ->where('used_for', $purpose)
+            ]);
+        }
+
+        $individualLetters = $individualLettersQuery->get();
+
+        foreach ($individualLetters as $letter) {
+            $isUsed = false;
+
+            if ($checkUsage) {
+                if ($letter->letter_category === 'prime_minister') {
+                    $isUsed = $letter->pmUsages->isNotEmpty();
+                } else {
+                    $isUsed = $letter->regularUsages->isNotEmpty();
+                }
+            }
+
+            if (!$isUsed) {
+                if ($letter->letter_category === 'prime_minister') {
+                    $pmLettersCount++;
+                } else {
+                    $regularIndividualCount++;
+                }
+            }
+        }
+
+        // استعلام للكتب الجماعية
+        $collectiveLettersQuery = AppreciationLetter::with('criteria')
+            ->where('type', 'collective')
+            ->where('year', $year);
+
+        if ($checkUsage) {
+            $collectiveLettersQuery->with([
+                'regularUsages' => fn($q) => $q->where('employee_id', $employee->id)
+                    ->where('year', $year)
+                    ->where('used_for', $purpose),
+                'pmUsages' => fn($q) => $q->where('employee_id', $employee->id)
+                    ->where('year', $year)
+                    ->where('used_for', $purpose)
+            ]);
+        }
+
+        $collectiveLetters = $collectiveLettersQuery->get();
+
+        foreach ($collectiveLetters as $letter) {
+            if ($letter->appliesToEmployee($employee)) {
+                $isUsed = false;
+
+                if ($checkUsage) {
+                    if ($letter->letter_category === 'prime_minister') {
+                        $isUsed = $letter->pmUsages->isNotEmpty();
+                    } else {
+                        $isUsed = $letter->regularUsages->isNotEmpty();
+                    }
+                }
+
+                if (!$isUsed) {
+                    if ($letter->letter_category === 'prime_minister') {
+                        $pmLettersCount++;
+                    } else {
+                        $regularCollectiveCount++;
+                    }
+                }
+            }
+        }
+
+        // حساب الأشهر
         $pmMonths = min($pmLettersCount, 1) * 6; // كتاب واحد فقط من رئيس الوزراء في السنة
-
-        // 2. كتب الشكر الاعتيادية الفردية
-        $regularIndividualCount = $this->getRegularIndividualLettersCount($employee, $year, $purpose, $checkUsage);
-
-        // 3. كتب الشكر الاعتيادية الجماعية
-        $regularCollectiveCount = $this->getRegularCollectiveLettersCount($employee, $year, $purpose, $checkUsage);
 
         // مجموع الكتب الاعتيادية
         $regularTotalCount = $regularIndividualCount + $regularCollectiveCount;
@@ -201,7 +277,7 @@ class AppreciationService
     }
 
     /**
-     * ✅ الحصول على كل كتب الشكر للموظف مع حالة الاستخدام (مع تمييز كتب رئيس الوزراء)
+     * ✅ الحصول على كل كتب الشكر للموظف مع حالة الاستخدام (محسّن - مع Eager Loading)
      */
     public function getEmployeeAppreciationLetters(
         Employee $employee,
@@ -210,11 +286,26 @@ class AppreciationService
     ): array {
         $letters = [];
 
-        // كتب الشكر الفردية
+        // ⚡ تحسين: Eager Loading لاستخدامات الكتب لتجنب N+1 Query
+        $usagesQuery = function ($query) use ($employee, $purpose, $year) {
+            $query->where('employee_id', $employee->id);
+            if ($year) {
+                $query->where('year', $year);
+            }
+            if ($purpose) {
+                $query->where('used_for', $purpose);
+            }
+        };
+
+        // كتب الشكر الفردية مع Eager Loading
         $individualQuery = AppreciationLetter::where('type', 'individual')
             ->whereHas('employees', function ($query) use ($employee) {
                 $query->where('employee_id', $employee->id);
-            });
+            })
+            ->with([
+                'regularUsages' => $usagesQuery,
+                'pmUsages' => $usagesQuery,
+            ]);
 
         if ($year) {
             $individualQuery->where('year', $year);
@@ -222,9 +313,8 @@ class AppreciationService
 
         $individualLetters = $individualQuery->get();
 
+        // ⚡ معالجة الكتب الفردية مع البيانات المحملة مسبقاً
         foreach ($individualLetters as $letter) {
-            $usageInfo = $this->getLetterUsageInfo($letter->id, $employee->id, $purpose, $letter->year, $letter->letter_category);
-
             $letters[] = [
                 'id' => $letter->id,
                 'title' => $letter->title,
@@ -234,12 +324,16 @@ class AppreciationService
                 'type' => 'فردي',
                 'category' => $letter->letter_category === 'prime_minister' ? 'رئيس وزراء' : 'اعتيادي',
                 'credit_months' => $letter->letter_category === 'prime_minister' ? 6 : 1,
-                'usage' => $usageInfo,
+                'usage' => $this->getLetterUsageInfoFromLoaded($letter, $purpose),
             ];
         }
 
-        // كتب الشكر الجماعية
-        $collectiveQuery = AppreciationLetter::with('criteria')
+        // كتب الشكر الجماعية مع Eager Loading
+        $collectiveQuery = AppreciationLetter::with([
+                'criteria',
+                'regularUsages' => $usagesQuery,
+                'pmUsages' => $usagesQuery,
+            ])
             ->where('type', 'collective');
 
         if ($year) {
@@ -248,10 +342,9 @@ class AppreciationService
 
         $collectiveLetters = $collectiveQuery->get();
 
+        // ⚡ معالجة الكتب الجماعية - تصفية في الذاكرة
         foreach ($collectiveLetters as $letter) {
             if ($letter->appliesToEmployee($employee)) {
-                $usageInfo = $this->getLetterUsageInfo($letter->id, $employee->id, $purpose, $letter->year, $letter->letter_category);
-
                 $letters[] = [
                     'id' => $letter->id,
                     'title' => $letter->title,
@@ -261,7 +354,7 @@ class AppreciationService
                     'type' => 'جماعي',
                     'category' => $letter->letter_category === 'prime_minister' ? 'رئيس وزراء' : 'اعتيادي',
                     'credit_months' => $letter->letter_category === 'prime_minister' ? 6 : 1,
-                    'usage' => $usageInfo,
+                    'usage' => $this->getLetterUsageInfoFromLoaded($letter, $purpose),
                 ];
             }
         }
@@ -270,7 +363,33 @@ class AppreciationService
     }
 
     /**
-     * الحصول على معلومات استخدام كتاب شكر
+     * ⚡ الحصول على معلومات استخدام كتاب من البيانات المحملة مسبقاً (محسّن)
+     */
+    private function getLetterUsageInfoFromLoaded(AppreciationLetter $letter, ?string $purpose): array
+    {
+        // ⚡ استخدام البيانات المحملة مسبقاً بدلاً من استعلام جديد
+        if ($letter->letter_category === 'prime_minister') {
+            $usageRecords = $letter->pmUsages ?? collect();
+        } else {
+            $usageRecords = $letter->regularUsages ?? collect();
+        }
+
+        return [
+            'is_used' => $usageRecords->isNotEmpty(),
+            'used_for_allowance' => $usageRecords->where('used_for', 'allowance')->isNotEmpty(),
+            'used_for_promotion' => $usageRecords->where('used_for', 'promotion')->isNotEmpty(),
+            'usage_details' => $usageRecords->map(function ($usage) {
+                return [
+                    'used_for' => $usage->used_for === 'allowance' ? 'علاوة' : 'ترفيع',
+                    'used_date' => $usage->used_date->format('Y-m-d'),
+                    'order_number' => $usage->administrativeOrder?->order_number ?? null,
+                ];
+            })->toArray(),
+        ];
+    }
+
+    /**
+     * الحصول على معلومات استخدام كتاب شكر (الدالة القديمة - للتوافق)
      */
     private function getLetterUsageInfo(int $letterId, int $employeeId, ?string $purpose, int $year, string $category): array
     {

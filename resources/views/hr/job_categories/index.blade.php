@@ -56,7 +56,9 @@
                                 </h4>
                                 <p class="mb-0 opacity-75">إدارة الفئات الوظيفية ومسارات الترفيع</p>
                             </div>
-                            <a href="{{ route('hr.job-categories.create') }}" class="btn btn-light btn-lg">
+                            <div class="d-flex gap-2">
+                                <x-hr-dashboard-button class="btn btn-secondary btn-lg" />
+                                <a href="{{ route('hr.job-categories.create') }}" class="btn btn-light btn-lg">
                                 <i class="fas fa-plus me-2"></i>
                                 إضافة فئة جديدة
                             </a>

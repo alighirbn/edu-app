@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\HR\RecalculationLock;
 use App\Services\EmployeeCalculation\EmployeeRecalculationService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -36,6 +37,11 @@ class RecalculateEmployeesBatchJob implements ShouldQueue
     public string $reason;
 
     /**
+     * مفتاح الـ Lock (لتحديث التقدم)
+     */
+    public ?string $lockKey;
+
+    /**
      * عدد محاولات التنفيذ
      */
     public int $tries = 3;
@@ -48,10 +54,11 @@ class RecalculateEmployeesBatchJob implements ShouldQueue
     /**
      * Create a new job instance.
      */
-    public function __construct(array $employeeIds, string $reason = 'manual')
+    public function __construct(array $employeeIds, string $reason = 'manual', ?string $lockKey = null)
     {
         $this->employeeIds = $employeeIds;
         $this->reason = $reason;
+        $this->lockKey = $lockKey;
     }
 
     /**
@@ -62,10 +69,12 @@ class RecalculateEmployeesBatchJob implements ShouldQueue
         $service = new EmployeeRecalculationService();
         $successCount = 0;
         $errorCount = 0;
+        $hasFailed = false;
 
         Log::info("بدء معالجة دفعة الموظفين", [
             'count' => count($this->employeeIds),
             'reason' => $this->reason,
+            'lock_key' => $this->lockKey,
         ]);
 
         foreach ($this->employeeIds as $employeeId) {
@@ -80,7 +89,23 @@ class RecalculateEmployeesBatchJob implements ShouldQueue
                 }
             } catch (\Exception $e) {
                 $errorCount++;
+                $hasFailed = true;
                 Log::error("خطأ في إعادة حساب الموظف {$employeeId}: " . $e->getMessage());
+            }
+        }
+
+        // ✅ تحديث progress في الـ Lock
+        if ($this->lockKey) {
+            $lock = RecalculationLock::where('lock_key', $this->lockKey)->first();
+            if ($lock) {
+                $lock->incrementProgress($hasFailed);
+
+                Log::info("تم تحديث تقدم إعادة الحساب", [
+                    'lock_key' => $this->lockKey,
+                    'progress' => $lock->progress_percentage . '%',
+                    'completed_jobs' => $lock->completed_jobs,
+                    'total_jobs' => $lock->total_jobs,
+                ]);
             }
         }
 
@@ -99,7 +124,16 @@ class RecalculateEmployeesBatchJob implements ShouldQueue
         Log::error("فشل Job إعادة حساب الدفعة", [
             'employee_count' => count($this->employeeIds),
             'reason' => $this->reason,
+            'lock_key' => $this->lockKey,
             'error' => $exception->getMessage(),
         ]);
+
+        // ✅ تحديث Lock عند الفشل
+        if ($this->lockKey) {
+            $lock = RecalculationLock::where('lock_key', $this->lockKey)->first();
+            if ($lock) {
+                $lock->incrementProgress(true); // failed = true
+            }
+        }
     }
 }

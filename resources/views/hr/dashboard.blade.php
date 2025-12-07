@@ -140,6 +140,22 @@
                     </div>
                 </a>
 
+                {{-- مراقبة Jobs وإعادة الحساب --}}
+                <a href="{{ route('hr.monitor.recalculation') }}"
+                    class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition">
+                    <div class="p-6">
+                        <h3 class="text-lg font-semibold mb-4 border-b pb-2">
+                            📊 مراقبة Jobs وإعادة الحساب
+                        </h3>
+                        <div class="space-y-2 text-sm text-gray-700">
+                            <p>• مراقبة حالة Jobs (المعلقة، الجارية، الفاشلة).</p>
+                            <p>• عرض إحصائيات الأداء والموظفين المحدثين.</p>
+                            <p>• إدارة Jobs الفاشلة وإعادة محاولتها.</p>
+                            <p>• إعادة حساب يدوية للموظفين والدوائر.</p>
+                        </div>
+                    </div>
+                </a>
+
             </div>
 
         </div>

@@ -44,6 +44,22 @@ class AppreciationLetter extends Model
     }
 
     /**
+     * ⚡ استخدامات الكتب الاعتيادية (للأداء - Eager Loading)
+     */
+    public function regularUsages(): HasMany
+    {
+        return $this->hasMany(AppreciationLetterUsage::class, 'appreciation_letter_id');
+    }
+
+    /**
+     * ⚡ استخدامات كتب رئيس الوزراء (للأداء - Eager Loading)
+     */
+    public function pmUsages(): HasMany
+    {
+        return $this->hasMany(PmAppreciationUsage::class, 'appreciation_letter_id');
+    }
+
+    /**
      * هل هذا كتاب شكر فردي؟
      */
     public function isIndividual(): bool

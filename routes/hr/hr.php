@@ -168,6 +168,14 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 // API للحصول على المستحقين
                 Route::get('/api/eligible-allowances', [AdministrativeOrderController::class, 'getEligibleForAllowance'])->name('api.eligible-allowances');
                 Route::get('/api/eligible-promotions', [AdministrativeOrderController::class, 'getEligibleForPromotion'])->name('api.eligible-promotions');
+
+                // ✅ API لفحص حالة إعادة الحساب
+                Route::get('/check-recalculation', [AdministrativeOrderController::class, 'checkRecalculationStatus'])
+                        ->name('check-recalculation');
+
+                // ✅ Dashboard لمراقبة عمليات إعادة الحساب
+                Route::get('/recalculation-monitor', [AdministrativeOrderController::class, 'recalculationMonitor'])
+                        ->name('recalculation-monitor');
         });
 
         // ========== البحث الشامل عن الموظفين وعرض التفاصيل ==========

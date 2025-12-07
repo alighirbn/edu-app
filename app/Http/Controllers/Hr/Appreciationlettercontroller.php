@@ -9,6 +9,7 @@ use App\Services\EmployeeCalculation\AppreciationService;
 use App\Services\EmployeeCalculation\EmployeeRecalculationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\Cache;
 
 class AppreciationLetterController extends Controller
 {
@@ -22,11 +23,22 @@ class AppreciationLetterController extends Controller
     }
 
     /**
-     * عرض قائمة كتب الشكر
+     * ⚡ عرض قائمة كتب الشكر (محسّن - حقول محددة + pagination)
      */
     public function index(Request $request)
     {
-        $query = AppreciationLetter::with(['employees', 'criteria']);
+        // ⚡ تحديد الحقول المطلوبة فقط لتقليل البيانات المنقولة
+        $query = AppreciationLetter::select([
+                'id',
+                'title',
+                'letter_number',
+                'letter_date',
+                'year',
+                'type',
+                'letter_category',
+                'created_at'
+            ])
+            ->withCount('employees'); // ⚡ عدد الموظفين بدلاً من جلبهم جميعاً
 
         if ($request->has('type')) {
             $query->where('type', $request->type);
@@ -42,11 +54,17 @@ class AppreciationLetterController extends Controller
     }
 
     /**
-     * عرض صفحة إضافة كتاب شكر فردي
+     * ⚡ عرض صفحة إضافة كتاب شكر فردي (محسّن مع Cache)
      */
     public function createIndividual()
     {
-        $employees = Employee::select('id', 'full_name', 'job_number')->get();
+        // ⚡ Cache للموظفين لمدة ساعة (بيانات نسبياً ثابتة)
+        $employees = Cache::remember('employees_list_for_appreciation', 3600, function () {
+            return Employee::select('id', 'full_name', 'job_number')
+                ->orderBy('full_name')
+                ->get();
+        });
+
         return view('hr.appreciation_letters.create_individual', compact('employees'));
     }
 
@@ -72,7 +90,8 @@ class AppreciationLetterController extends Controller
                 ->withInput();
         }
 
-        $letter = $this->service->createIndividualLetter(
+        // ⚡ إنشاء كتاب الشكر
+        $this->service->createIndividualLetter(
             $request->only(['title', 'letter_number', 'letter_date', 'year', 'letter_category', 'notes']),
             $request->employee_ids
         );
@@ -88,16 +107,35 @@ class AppreciationLetterController extends Controller
     }
 
     /**
-     * عرض صفحة إضافة كتاب شكر جماعي
+     * ⚡ عرض صفحة إضافة كتاب شكر جماعي (محسّن مع Cache)
      */
     public function createCollective()
     {
-        $job_titles       = \App\Models\Basic\Employee\Job_Title::all();
-        $facilities       = \App\Models\Basic\Facility\Facility::all();
-        $employment_types = \App\Models\Basic\Employee\Employment_Type::all();
-        $job_grades       = \App\Models\Basic\Employee\Job_Grade::all();
-        $genders          = \App\Models\Basic\Employee\Gender::all();
-        $contract_types   = \App\Models\Basic\Employee\Contract_Type::all();
+        // ⚡ Cache للبيانات الثابتة لمدة 24 ساعة
+        // استخدام all() لتجنب مشاكل أسماء الأعمدة المختلفة بين الجداول
+        $job_titles = Cache::remember('job_titles_lookup', 86400, fn() =>
+            \App\Models\Basic\Employee\Job_Title::all()
+        );
+
+        $facilities = Cache::remember('facilities_lookup', 86400, fn() =>
+            \App\Models\Basic\Facility\Facility::all()
+        );
+
+        $employment_types = Cache::remember('employment_types_lookup', 86400, fn() =>
+            \App\Models\Basic\Employee\Employment_Type::all()
+        );
+
+        $job_grades = Cache::remember('job_grades_lookup', 86400, fn() =>
+            \App\Models\Basic\Employee\Job_Grade::all()
+        );
+
+        $genders = Cache::remember('genders_lookup', 86400, fn() =>
+            \App\Models\Basic\Employee\Gender::all()
+        );
+
+        $contract_types = Cache::remember('contract_types_lookup', 86400, fn() =>
+            \App\Models\Basic\Employee\Contract_Type::all()
+        );
 
         return view('hr.appreciation_letters.create_collective', compact(
             'job_titles',
@@ -148,27 +186,41 @@ class AppreciationLetterController extends Controller
     }
 
     /**
-     * عرض تفاصيل كتاب شكر
+     * ⚡ عرض تفاصيل كتاب شكر (محسّن - حقول محددة + pagination للموظفين)
      */
     public function show($id)
     {
-        $letter = AppreciationLetter::with(['employees', 'criteria'])->findOrFail($id);
-        return view('hr.appreciation_letters.show', compact('letter'));
+        $letter = AppreciationLetter::with([
+            // ⚡ جلب المعايير فقط للكتب الجماعية
+            'criteria',
+        ])->findOrFail($id);
+
+        // ⚡ pagination للموظفين بدلاً من جلبهم جميعاً (للكتب الفردية الكبيرة)
+        if ($letter->type === 'individual') {
+            $employees = $letter->employees()
+                ->select(['employees.id', 'employees.full_name', 'employees.job_number'])
+                ->paginate(50);
+        } else {
+            $employees = null; // للكتب الجماعية نعرض المعايير فقط
+        }
+
+        return view('hr.appreciation_letters.show', compact('letter', 'employees'));
     }
 
     /**
-     * ✅ حذف كتاب شكر (محدّث - معالجة خلفية)
+     * ⚡ حذف كتاب شكر (محسّن - جلب IDs فقط)
      */
     public function destroy($id)
     {
-        $letter = AppreciationLetter::with('employees')->findOrFail($id);
+        // ⚡ جلب IDs فقط بدلاً من كل البيانات
+        $letter = AppreciationLetter::select('id', 'type')->findOrFail($id);
 
         // حفظ معرفات الموظفين المتأثرين قبل الحذف
         $affectedEmployeeIds = [];
 
         if ($letter->type === 'individual') {
-            // كتاب فردي - نحصل على الموظفين المرتبطين مباشرة
-            $affectedEmployeeIds = $letter->employees->pluck('id')->toArray();
+            // ⚡ كتاب فردي - جلب IDs فقط
+            $affectedEmployeeIds = $letter->employees()->pluck('employee_id')->toArray();
         }
 
         $letter->delete();

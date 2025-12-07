@@ -5,7 +5,8 @@
       "Bash(php artisan make:job:*)",
       "Bash(php artisan queue:failed:*)",
       "Bash(php artisan:*)",
-      "Bash(php:*)"
+      "Bash(php:*)",
+      "Bash(curl:*)"
     ],
     "deny": [],
     "ask": []

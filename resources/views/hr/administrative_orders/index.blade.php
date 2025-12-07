@@ -116,6 +116,10 @@
             </div>
 
             {{-- أزرار الإجراءات --}}
+            <div class="mb-4">
+                <x-hr-dashboard-button />
+            </div>
+
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                 <a href="{{ route('hr.administrative-orders.allowances.create') }}"
                     class="inline-flex items-center justify-center px-6 py-4 bg-blue-600 border border-transparent rounded-md font-semibold text-sm text-white tracking-widest hover:bg-blue-700 active:bg-blue-800 focus:outline-none focus:ring ring-blue-300 transition w-full">

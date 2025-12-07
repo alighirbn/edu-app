@@ -3,6 +3,7 @@
 namespace App\Services\EmployeeCalculation;
 
 use App\Models\Basic\Employee\Employee;
+use App\Models\HR\RecalculationLock;
 use App\Jobs\RecalculateEmployeesBatchJob;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -108,14 +109,30 @@ class EmployeeRecalculationService
     }
 
     /**
-     * ✅ إرسال Jobs لإعادة حساب الموظفين (جديد)
-     * 
+     * ✅ إرسال Jobs لإعادة حساب الموظفين (محدّث مع Lock)
+     *
      * @param array|null $employeeIds معرفات محددة (أو null للكل)
      * @param string $reason
      * @return array
      */
     public function dispatchRecalculationJobs(?array $employeeIds = null, string $reason = 'manual'): array
     {
+        // ✅ التحقق من وجود عملية قيد التنفيذ
+        if (RecalculationLock::hasActiveRecalculation()) {
+            $activeLock = RecalculationLock::getActiveRecalculation();
+
+            return [
+                'success' => false,
+                'message' => 'يوجد عملية إعادة حساب قيد التنفيذ حالياً',
+                'active_lock' => [
+                    'description' => $activeLock->description,
+                    'progress' => $activeLock->progress_percentage . '%',
+                    'started_at' => $activeLock->started_at->format('Y-m-d H:i:s'),
+                    'estimated_time_remaining' => $activeLock->estimated_time_remaining,
+                ],
+            ];
+        }
+
         // ✅ الحصول على حجم الدفعة من config
         $batchSize = config('hr.recalculation.batch_size', 100);
 
@@ -126,18 +143,34 @@ class EmployeeRecalculationService
         }
 
         $totalCount = $query->count();
+        $jobsToDispatch = (int)ceil($totalCount / $batchSize);
+
+        // ✅ إنشاء Lock قبل dispatch الـ Jobs
+        $lockKey = uniqid($reason . '_', true);
+        $lock = RecalculationLock::create([
+            'lock_key' => $lockKey,
+            'lock_type' => 'recalculation',
+            'status' => 'processing',
+            'total_jobs' => $jobsToDispatch,
+            'total_employees' => $totalCount,
+            'description' => $this->getDescriptionForReason($reason),
+            'started_at' => now(),
+        ]);
+
         $jobsDispatched = 0;
 
         // تقسيم إلى دفعات وإرسال Jobs
         $query->select('id')
-            ->chunk($batchSize, function ($employees) use (&$jobsDispatched, $reason) {
+            ->chunk($batchSize, function ($employees) use (&$jobsDispatched, $reason, $lockKey) {
                 $ids = $employees->pluck('id')->toArray();
 
-                RecalculateEmployeesBatchJob::dispatch($ids, $reason);
+                // ✅ تمرير lockKey للـ Job
+                RecalculateEmployeesBatchJob::dispatch($ids, $reason, $lockKey);
                 $jobsDispatched++;
             });
 
         Log::info("تم إرسال Jobs لإعادة حساب الموظفين", [
+            'lock_key' => $lockKey,
             'total_employees' => $totalCount,
             'jobs_dispatched' => $jobsDispatched,
             'batch_size' => $batchSize,
@@ -146,11 +179,39 @@ class EmployeeRecalculationService
 
         return [
             'success' => true,
+            'lock_id' => $lock->id,
+            'lock_key' => $lockKey,
             'total_employees' => $totalCount,
             'jobs_dispatched' => $jobsDispatched,
             'message' => "تم إرسال {$jobsDispatched} وظيفة للمعالجة في الخلفية",
             'estimated_time' => $this->estimateProcessingTime($totalCount),
         ];
+    }
+
+    /**
+     * ✅ الحصول على وصف العملية بناءً على السبب
+     */
+    protected function getDescriptionForReason(string $reason): string
+    {
+        if (str_starts_with($reason, 'appreciation_letter:')) {
+            $letterId = str_replace('appreciation_letter:', '', $reason);
+            return "إعادة حساب بعد إضافة كتاب شكر جماعي (رقم: {$letterId})";
+        }
+
+        if (str_starts_with($reason, 'facility:')) {
+            $facilityId = str_replace('facility:', '', $reason);
+            return "إعادة حساب موظفي الدائرة (رقم: {$facilityId})";
+        }
+
+        if ($reason === 'manual') {
+            return 'إعادة حساب يدوية لجميع الموظفين';
+        }
+
+        if ($reason === 'specific_employees') {
+            return 'إعادة حساب موظفين محددين';
+        }
+
+        return "إعادة حساب: {$reason}";
     }
 
     /**

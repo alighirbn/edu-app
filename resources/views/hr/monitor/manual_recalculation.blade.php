@@ -16,10 +16,13 @@
                                 <i class="fas fa-calculator"></i>
                                 إعادة حساب تواريخ الاستحقاق
                             </h5>
-                            <a href="{{ route('hr.monitor.recalculation') }}" class="btn btn-sm btn-secondary">
-                                <i class="fas fa-arrow-right"></i>
-                                رجوع
-                            </a>
+                            <div class="d-flex gap-2">
+                                <x-hr-dashboard-button class="btn btn-sm btn-secondary" />
+                                <a href="{{ route('hr.monitor.recalculation') }}" class="btn btn-sm btn-secondary">
+                                    <i class="fas fa-arrow-right"></i>
+                                    رجوع
+                                </a>
+                            </div>
                         </div>
                     </div>
                     <div class="card-body">
