@@ -215,14 +215,28 @@ class AppreciationLetterController extends Controller
         // ⚡ جلب IDs فقط بدلاً من كل البيانات
         $letter = AppreciationLetter::select('id', 'type')->findOrFail($id);
 
+        // ✅ التحقق من عدم استخدام الكتاب قبل الحذف (قيد إداري وقانوني)
+        $usageCount = $letter->regularUsages()->count() + $letter->pmUsages()->count();
+
+        if ($usageCount > 0) {
+            return redirect()->route('hr.appreciation-letters.index')
+                ->with('error', 'لا يمكن حذف كتاب الشكر لأنه مستخدم في سجلات الموظفين (' . $usageCount . ' استخدام). الحذف غير مسموح لأسباب إدارية وقانونية.');
+        }
+
         // حفظ معرفات الموظفين المتأثرين قبل الحذف
         $affectedEmployeeIds = [];
 
         if ($letter->type === 'individual') {
             // ⚡ كتاب فردي - جلب IDs فقط
             $affectedEmployeeIds = $letter->employees()->pluck('employee_id')->toArray();
+            // حذف السجلات المحورية
+            $letter->employees()->detach();
         }
 
+        // حذف المعايير (للكتب الجماعية)
+        $letter->criteria()->delete();
+
+        // حذف الكتاب
         $letter->delete();
 
         // ✅ إعادة حساب تواريخ الاستحقاق في الخلفية
