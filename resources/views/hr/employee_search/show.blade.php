@@ -195,6 +195,71 @@
                 @endif
             </div>
 
+            {{-- السجل التاريخي للعلاوات والترفيعات --}}
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+                {{-- سجل العلاوات --}}
+                <div class="bg-white shadow rounded-lg p-6">
+                    <h3 class="text-lg font-semibold mb-4 border-b pb-2">سجل العلاوات</h3>
+
+                    @if ($allowanceHistory->count() > 0)
+                        <div class="space-y-2 max-h-96 overflow-y-auto">
+                            @foreach ($allowanceHistory as $history)
+                                <div class="p-3 bg-blue-50 rounded text-sm">
+                                    <div class="flex justify-between items-start mb-1">
+                                        <span class="font-semibold text-blue-700">
+                                            من المرحلة {{ $history->from_career_stage }} → {{ $history->to_career_stage }}
+                                        </span>
+                                        <span class="text-gray-500 text-xs">
+                                            {{ \Carbon\Carbon::parse($history->allowance_date)->format('Y-m-d') }}
+                                        </span>
+                                    </div>
+                                    <div class="text-gray-600 text-xs">
+                                        الراتب: {{ number_format($history->old_salary) }} ← {{ number_format($history->new_salary) }} دينار
+                                        @if ($history->to_career_stage > 11)
+                                            <span class="text-green-600 font-semibold">(مرحلة إضافية)</span>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    @else
+                        <p class="text-gray-500 text-center py-8">لا يوجد سجل علاوات</p>
+                    @endif
+                </div>
+
+                {{-- سجل الترفيعات --}}
+                <div class="bg-white shadow rounded-lg p-6">
+                    <h3 class="text-lg font-semibold mb-4 border-b pb-2">سجل الترفيعات</h3>
+
+                    @if ($promotionHistory->count() > 0)
+                        <div class="space-y-2 max-h-96 overflow-y-auto">
+                            @foreach ($promotionHistory as $history)
+                                <div class="p-3 bg-green-50 rounded text-sm">
+                                    <div class="flex justify-between items-start mb-1">
+                                        <span class="font-semibold text-green-700">
+                                            من الدرجة {{ $history->from_job_grade }} → {{ $history->to_job_grade }}
+                                        </span>
+                                        <span class="text-gray-500 text-xs">
+                                            {{ \Carbon\Carbon::parse($history->promotion_date)->format('Y-m-d') }}
+                                        </span>
+                                    </div>
+                                    <div class="text-gray-600 text-xs">
+                                        الراتب: {{ number_format($history->old_salary) }} ← {{ number_format($history->new_salary) }} دينار
+                                    </div>
+                                    <div class="text-gray-500 text-xs">
+                                        المرحلة: {{ $history->from_career_stage }} → {{ $history->to_career_stage }}
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    @else
+                        <p class="text-gray-500 text-center py-8">لا يوجد سجل ترفيعات</p>
+                    @endif
+                </div>
+
+            </div>
+
             {{-- آخر الحركات --}}
             <div class="bg-white shadow rounded-lg p-6">
                 <h3 class="text-lg font-semibold mb-4">آخر الحركات</h3>

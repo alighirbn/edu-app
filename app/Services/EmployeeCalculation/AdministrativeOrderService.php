@@ -423,6 +423,9 @@ class AdministrativeOrderService
             $detailsAdded = 0;
             $detailsToInsert = []; // ⚡ Bulk insert
 
+            // ✅ الحصول على إعدادات المراحل الإضافية
+            $maxCareerStage = config('hr.allowances.max_career_stage', 11);
+
             foreach ($eligibleEmployees as $employee) {
                 $fromCareerStage = $employee->career_stage_id;
                 $toCareerStage   = $fromCareerStage + 1;
@@ -433,6 +436,36 @@ class AdministrativeOrderService
 
                 $oldSalary = $salaryScaleCache[$oldSalaryKey] ?? 0;
                 $newSalary = $salaryScaleCache[$newSalaryKey] ?? 0;
+
+                // ✅ إذا لم نجد الراتب القديم (مرحلة إضافية)، نحاول من آخر مرحلة متاحة
+                if ($oldSalary == 0 && $fromCareerStage > $maxCareerStage) {
+                    $lastStageKey = "{$employee->job_grade_id}_{$maxCareerStage}";
+                    $prevStageKey = "{$employee->job_grade_id}_" . ($maxCareerStage - 1);
+                    $lastStageSalary = $salaryScaleCache[$lastStageKey] ?? 0;
+                    $prevStageSalary = $salaryScaleCache[$prevStageKey] ?? 0;
+
+                    if ($lastStageSalary > 0 && $prevStageSalary > 0) {
+                        $allowanceAmount = $lastStageSalary - $prevStageSalary;
+                        // حساب الراتب للمراحل الإضافية
+                        $stagesAfterMax = $fromCareerStage - $maxCareerStage;
+                        $oldSalary = $lastStageSalary + ($allowanceAmount * $stagesAfterMax);
+                    }
+                }
+
+                // ✅ إذا لم نجد الراتب الجديد (مرحلة إضافية 12، 13، ...)
+                if ($newSalary == 0 && $toCareerStage > $maxCareerStage) {
+                    $lastStageKey = "{$employee->job_grade_id}_{$maxCareerStage}";
+                    $prevStageKey = "{$employee->job_grade_id}_" . ($maxCareerStage - 1);
+                    $lastStageSalary = $salaryScaleCache[$lastStageKey] ?? 0;
+                    $prevStageSalary = $salaryScaleCache[$prevStageKey] ?? 0;
+
+                    if ($lastStageSalary > 0 && $prevStageSalary > 0) {
+                        $allowanceAmount = $lastStageSalary - $prevStageSalary;
+                        // حساب الراتب للمرحلة الجديدة
+                        $stagesAfterMax = $toCareerStage - $maxCareerStage;
+                        $newSalary = $lastStageSalary + ($allowanceAmount * $stagesAfterMax);
+                    }
+                }
 
                 if ($oldSalary == 0 || $newSalary == 0) {
                     Log::warning('لم يتم العثور على راتب في السلم لموظف في قائمة العلاوات', [

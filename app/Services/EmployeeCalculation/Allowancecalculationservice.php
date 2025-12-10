@@ -189,11 +189,12 @@ class AllowanceCalculationService
 
     /**
      * ✅ التحقق من أهلية الموظف للعلاوة - الطريقة الصحيحة
-     * 
+     *
      * المنطق الصحيح:
      * 1. احسب تاريخ الاستحقاق (مع احتساب القدم والتأخير + الإجازات)
      * 2. إذا تاريخ الاستحقاق <= اليوم → مستحق
      * 3. أثناء وجود إجازة مؤثرة فعّالة → غير مستحق حتى لو التاريخ وصل
+     * 4. ✅ إذا وصل للحد الأقصى ولا يمكن ترفيعه → يستمر بالعلاوات (حسب الإعدادات)
      */
     public function isEligibleForAllowance(Employee $employee): bool
     {
@@ -204,10 +205,29 @@ class AllowanceCalculationService
             return false;
         }
 
+        // ✅ الحصول على الإعدادات من config
+        $allowAfterMaxGrade = config('hr.allowances.allow_after_max_grade', true);
+        $absoluteMaxStage = config('hr.allowances.absolute_max_career_stage', null);
+
+        // ✅ التحقق من الحد الأقصى المطلق (إذا كان محدداً)
+        if ($absoluteMaxStage !== null && $employee->career_stage_id >= $absoluteMaxStage) {
+            return false;
+        }
+
         // التحقق من عدد العلاوات
         $allowancesInGrade = $this->countAllowancesInCurrentGrade($employee);
         if ($allowancesInGrade >= $gradeRule->max_allowances) {
-            return false;
+            // ✅ وصل للحد الأقصى - نتحقق من إمكانية الترفيع
+            $canPromote = $this->canEmployeeBePromoted($employee);
+
+            if ($canPromote) {
+                // يمكن ترفيعه → لا علاوة، يحتاج ترفيع أولاً
+                return false;
+            } elseif (!$allowAfterMaxGrade) {
+                // لا يمكن ترفيعه ولا يسمح بالعلاوة بعد آخر درجة
+                return false;
+            }
+            // ✅ else: لا يمكن ترفيعه ويسمح بالعلاوة → نستمر
         }
 
         // ✅ منع العلاوة أثناء وجود إجازة فعّالة تؤثر على العلاوة
@@ -241,6 +261,12 @@ class AllowanceCalculationService
                 throw new \Exception('الموظف غير مستحق للعلاوة حالياً');
             }
 
+            // ✅ الحصول على الإعدادات
+            $maxCareerStage = config('hr.allowances.max_career_stage', 11);
+            $allowAfterMaxGrade = config('hr.allowances.allow_after_max_grade', true);
+            $behaviorAfterMax = config('hr.allowances.behavior_after_max_stage', 'continue');
+            $absoluteMaxStage = config('hr.allowances.absolute_max_career_stage', null);
+
             // المرحلة القديمة
             $oldCareerStage = $employee->career_stage_id;
 
@@ -249,17 +275,41 @@ class AllowanceCalculationService
                 ->where('career_stage_id', $oldCareerStage)
                 ->value('salary') ?? 0;
 
+            // ✅ إذا لم نجد الراتب القديم، نحاول من آخر مرحلة متاحة
+            if ($oldSalary == 0 && $oldCareerStage > $maxCareerStage) {
+                $oldSalary = Salary_Scale::where('job_grade_id', $employee->job_grade_id)
+                    ->where('career_stage_id', $maxCareerStage)
+                    ->value('salary') ?? 0;
+            }
+
             // المرحلة الجديدة
             $newCareerStage = $oldCareerStage + 1;
 
-            if ($newCareerStage > 11) {
-                throw new \Exception('الموظف وصل للمرحلة الأخيرة في الدرجة');
+            // ✅ التحقق من الحد الأقصى المطلق
+            if ($absoluteMaxStage !== null && $newCareerStage > $absoluteMaxStage) {
+                throw new \Exception('الموظف وصل للحد الأقصى المطلق للمراحل (' . $absoluteMaxStage . ')');
             }
 
-            // الراتب الجديد من سلم الرواتب
-            $newSalary = Salary_Scale::where('job_grade_id', $employee->job_grade_id)
-                ->where('career_stage_id', $newCareerStage)
-                ->value('salary') ?? 0;
+            // ✅ التحقق من تجاوز المرحلة 11
+            if ($newCareerStage > $maxCareerStage) {
+                $canPromote = $this->canEmployeeBePromoted($employee);
+
+                if ($canPromote) {
+                    throw new \Exception('الموظف وصل للمرحلة الأخيرة ويجب ترفيعه');
+                }
+
+                if (!$allowAfterMaxGrade) {
+                    throw new \Exception('الموظف وصل للمرحلة الأخيرة في الدرجة');
+                }
+
+                // ✅ السماح بالمرحلة الجديدة حسب الإعدادات
+                if ($behaviorAfterMax === 'stop') {
+                    throw new \Exception('الموظف وصل للمرحلة الأخيرة ولا يسمح بعلاوات إضافية');
+                }
+            }
+
+            // ✅ حساب الراتب الجديد
+            $newSalary = $this->calculateNewSalary($employee->job_grade_id, $newCareerStage, $oldSalary);
 
             if ($newSalary == 0) {
                 throw new \Exception('لم يتم العثور على راتب في سلم الرواتب.');
@@ -282,7 +332,9 @@ class AllowanceCalculationService
                 'new_salary'         => $newSalary,
                 'allowance_date'     => now(),
                 'effective_date'     => now(),
-                'notes'              => 'علاوة سنوية',
+                'notes'              => $newCareerStage > $maxCareerStage
+                    ? 'علاوة سنوية (مرحلة إضافية - آخر درجة)'
+                    : 'علاوة سنوية',
             ]);
 
             // إعادة حساب تاريخ العلاوة القادمة
@@ -298,6 +350,7 @@ class AllowanceCalculationService
                 'new_stage'    => $newCareerStage,
                 'old_salary'   => $oldSalary,
                 'new_salary'   => $newSalary,
+                'is_extended_stage' => $newCareerStage > $maxCareerStage,
             ];
         } catch (\Exception $e) {
             DB::rollBack();
@@ -325,7 +378,54 @@ class AllowanceCalculationService
     }
 
     /**
+     * ✅ حساب الراتب الجديد للمرحلة المحددة
+     *
+     * المنطق:
+     * 1. إذا كانت المرحلة موجودة في سلم الرواتب → نستخدمها مباشرة
+     * 2. إذا كانت المرحلة أعلى من الحد (مثلاً 12، 13، ...) → نحسب الفرق ونضيفه
+     *
+     * @param int $jobGradeId الدرجة الوظيفية
+     * @param int $newCareerStage المرحلة الجديدة
+     * @param float $currentSalary الراتب الحالي (للمراحل الإضافية)
+     * @return float
+     */
+    protected function calculateNewSalary(int $jobGradeId, int $newCareerStage, float $currentSalary): float
+    {
+        $maxCareerStage = config('hr.allowances.max_career_stage', 11);
+
+        // الحالة 1: المرحلة موجودة في سلم الرواتب
+        $salaryFromScale = $this->getSalaryFromScale($jobGradeId, $newCareerStage);
+        if ($salaryFromScale !== null) {
+            return $salaryFromScale;
+        }
+
+        // الحالة 2: المرحلة أعلى من الحد الأقصى (12، 13، ...)
+        // نحسب قيمة العلاوة من الفرق بين آخر مرحلتين في سلم الرواتب
+        $lastStageSalary = $this->getSalaryFromScale($jobGradeId, $maxCareerStage);
+        $prevStageSalary = $this->getSalaryFromScale($jobGradeId, $maxCareerStage - 1);
+
+        if ($lastStageSalary && $prevStageSalary) {
+            // قيمة العلاوة = الفرق بين المرحلة 11 والمرحلة 10
+            $allowanceAmount = $lastStageSalary - $prevStageSalary;
+
+            // الراتب الجديد = الراتب الحالي + قيمة العلاوة
+            return $currentSalary + $allowanceAmount;
+        }
+
+        // إذا لم نتمكن من حساب الفرق، نستخدم الراتب الحالي + قيمة افتراضية من JobGradeRule
+        $gradeRule = JobGradeRule::forGrade($jobGradeId);
+        if ($gradeRule && $gradeRule->allowance_amount > 0) {
+            return $currentSalary + $gradeRule->allowance_amount;
+        }
+
+        // الملاذ الأخير: نرجع الراتب الحالي بدون تغيير (لن يحدث عملياً)
+        return $currentSalary;
+    }
+
+    /**
      * حساب عدد العلاوات المتبقية في الدرجة
+     *
+     * ✅ يُرجع -1 إذا كانت العلاوات غير محدودة (آخر درجة)
      */
     public function getRemainingAllowances(Employee $employee): int
     {
@@ -336,8 +436,20 @@ class AllowanceCalculationService
         }
 
         $currentAllowances = $this->countAllowancesInCurrentGrade($employee);
+        $remaining = max(0, $gradeRule->max_allowances - $currentAllowances);
 
-        return max(0, $gradeRule->max_allowances - $currentAllowances);
+        // ✅ إذا وصل للحد الأقصى، نتحقق من إمكانية الترفيع
+        if ($remaining === 0) {
+            $allowAfterMaxGrade = config('hr.allowances.allow_after_max_grade', true);
+            $canPromote = $this->canEmployeeBePromoted($employee);
+
+            if (!$canPromote && $allowAfterMaxGrade) {
+                // ✅ لا يمكن ترفيعه ويسمح بالعلاوة → علاوات غير محدودة
+                return -1; // -1 تعني غير محدود
+            }
+        }
+
+        return $remaining;
     }
 
     /**

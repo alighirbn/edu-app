@@ -13,23 +13,37 @@ class Career_Stage_Seeder extends Seeder
      */
     public function run(): void
     {
-                $career_stages = [
-          'الاولى',
-          'الثانية',
-          'الثالثة',
-          'الرابعة',
-          'الخامسة',
-          'السادسة',
-          'السابعة',
-          'الثامنة',
-          'التاسعة',
-          'العاشرة',
-          'الحادي عشرة',
+        $career_stages = [
+            'الاولى',
+            'الثانية',
+            'الثالثة',
+            'الرابعة',
+            'الخامسة',
+            'السادسة',
+            'السابعة',
+            'الثامنة',
+            'التاسعة',
+            'العاشرة',
+            'الحادي عشرة',
         ];
-          foreach ($career_stages as $career_stage)
-          {
-             Career_Stage::create(['career_stage' => $career_stage]);
-          }
 
+        foreach ($career_stages as $career_stage) {
+            Career_Stage::create(['career_stage' => $career_stage]);
+        }
+
+        // ✅ إضافة المراحل الإضافية (للموظفين في آخر درجة)
+        // يمكن تعديل الحد الأقصى حسب الحاجة
+        $maxAdditionalStages = config('hr.allowances.absolute_max_career_stage', 30);
+
+        // إذا كان الحد غير محدود (null)، نضيف حتى 30 مرحلة
+        if ($maxAdditionalStages === null) {
+            $maxAdditionalStages = 30;
+        }
+
+        for ($i = 12; $i <= $maxAdditionalStages; $i++) {
+            Career_Stage::create([
+                'career_stage' => "المرحلة {$i} (إضافية)"
+            ]);
+        }
     }
 }

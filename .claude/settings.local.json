@@ -6,7 +6,8 @@
       "Bash(php artisan queue:failed:*)",
       "Bash(php artisan:*)",
       "Bash(php:*)",
-      "Bash(curl:*)"
+      "Bash(curl:*)",
+      "Bash(mysql:*)"
     ],
     "deny": [],
     "ask": []
