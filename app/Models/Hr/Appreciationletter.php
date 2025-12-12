@@ -18,6 +18,7 @@ class AppreciationLetter extends Model
         'letter_date',
         'year',
         'type',
+        'status', // draft, pending, issued
         'letter_category', // ✅ إضافة مهمة جداً
         'notes',
     ];
@@ -73,6 +74,50 @@ class AppreciationLetter extends Model
     public function isCollective(): bool
     {
         return $this->type === 'collective';
+    }
+
+    /**
+     * هل الكتاب مسودة؟
+     */
+    public function isDraft(): bool
+    {
+        return $this->status === 'draft';
+    }
+
+    /**
+     * هل الكتاب معلق (في الصادرة)؟
+     */
+    public function isPending(): bool
+    {
+        return $this->status === 'pending';
+    }
+
+    /**
+     * هل الكتاب صادر؟
+     */
+    public function isIssued(): bool
+    {
+        return $this->status === 'issued';
+    }
+
+    /**
+     * إرسال الكتاب إلى الصادرة
+     */
+    public function sendToPending(): void
+    {
+        $this->update(['status' => 'pending']);
+    }
+
+    /**
+     * إصدار الكتاب (إضافة رقم وتاريخ)
+     */
+    public function issue(string $letterNumber, string $letterDate): void
+    {
+        $this->update([
+            'status' => 'issued',
+            'letter_number' => $letterNumber,
+            'letter_date' => $letterDate,
+        ]);
     }
 
     /**

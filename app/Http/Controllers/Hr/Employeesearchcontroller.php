@@ -30,6 +30,8 @@ class EmployeeSearchController extends Controller
             ->map(function ($employee) {
                 return [
                     'id' => $employee->id,
+                    'full_name' => $employee->full_name,
+                    'job_number' => $employee->job_number,
                     'text' => $employee->full_name . ' (' . $employee->job_number . ')',
                     'job_title' => $employee->get_job_title?->job_title,
                     'job_grade' => $employee->get_job_grade?->job_grade,

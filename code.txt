@@ -2,8 +2,8 @@ php artisan db:wipe
 php artisan migrate
 php artisan db:seed
 php artisan hr:fake-dates
-npm run build
 php artisan config:clear
 php artisan cache:clear
 php artisan route:clear
 php artisan view:clear
+npm run build

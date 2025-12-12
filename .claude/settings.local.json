@@ -7,7 +7,14 @@
       "Bash(php artisan:*)",
       "Bash(php:*)",
       "Bash(curl:*)",
-      "Bash(mysql:*)"
+      "Bash(mysql:*)",
+      "Bash(dir /b c:xampphtdocsedu-appdatabasemigrations*appreciation*)",
+      "Bash(powershell \"Get-Content c:\\xampp\\htdocs\\edu-app\\storage\\logs\\laravel.log -Tail 50\")",
+      "Bash(dir /b /s c:xampphtdocsedu-appappHttpControllers*EmployeeSearch*)",
+      "Bash(powershell \"Get-ChildItem -Path c:\\xampp\\htdocs\\edu-app\\app\\Http\\Controllers -Recurse -Filter *EmployeeSearch*.php | Select-Object FullName\")",
+      "Bash(powershell \"Get-Content c:\\xampp\\htdocs\\edu-app\\database\\migrations\\*create_employees*.php -Tail 100\")",
+      "Bash(dir /b c:xampphtdocsedu-appdatabasemigrations*employee*)",
+      "Bash(powershell \"Get-ChildItem c:\\xampp\\htdocs\\edu-app\\database\\migrations\\ -Filter *employee* | Select-Object Name\")"
     ],
     "deny": [],
     "ask": []

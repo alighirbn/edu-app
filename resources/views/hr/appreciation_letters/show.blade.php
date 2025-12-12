@@ -23,14 +23,35 @@
                         </div>
 
                         <div>
-                            <h3 class="text-sm font-medium text-gray-500">{{ __('رقم الكتاب') }}</h3>
-                            <p class="mt-1 text-lg text-gray-900">{{ $letter->letter_number }}</p>
+                            <h3 class="text-sm font-medium text-gray-500">{{ __('الحالة') }}</h3>
+                            <p class="mt-1">
+                                @if($letter->status == 'draft')
+                                    <span class="px-3 py-1 inline-flex text-sm leading-5 font-semibold rounded-full bg-gray-100 text-gray-800">
+                                        <i class="fas fa-file ml-1"></i> مسودة
+                                    </span>
+                                @elseif($letter->status == 'pending')
+                                    <span class="px-3 py-1 inline-flex text-sm leading-5 font-semibold rounded-full bg-yellow-100 text-yellow-800">
+                                        <i class="fas fa-clock ml-1"></i> معلق (في الصادرة)
+                                    </span>
+                                @else
+                                    <span class="px-3 py-1 inline-flex text-sm leading-5 font-semibold rounded-full bg-green-100 text-green-800">
+                                        <i class="fas fa-check-circle ml-1"></i> صادر
+                                    </span>
+                                @endif
+                            </p>
                         </div>
 
-                        <div>
-                            <h3 class="text-sm font-medium text-gray-500">{{ __('تاريخ الكتاب') }}</h3>
-                            <p class="mt-1 text-lg text-gray-900">{{ $letter->letter_date }}</p>
-                        </div>
+                        @if($letter->status == 'issued')
+                            <div>
+                                <h3 class="text-sm font-medium text-gray-500">{{ __('رقم الكتاب') }}</h3>
+                                <p class="mt-1 text-lg text-gray-900">{{ $letter->letter_number }}</p>
+                            </div>
+
+                            <div>
+                                <h3 class="text-sm font-medium text-gray-500">{{ __('تاريخ الكتاب') }}</h3>
+                                <p class="mt-1 text-lg text-gray-900">{{ $letter->letter_date?->format('Y-m-d') }}</p>
+                            </div>
+                        @endif
 
                         <div>
                             <h3 class="text-sm font-medium text-gray-500">{{ __('السنة') }}</h3>
@@ -52,12 +73,60 @@
                             </p>
                         </div>
 
+                        <div>
+                            <h3 class="text-sm font-medium text-gray-500">{{ __('التصنيف') }}</h3>
+                            <p class="mt-1">
+                                @if($letter->letter_category == 'regular')
+                                    <span class="px-3 py-1 inline-flex text-sm leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
+                                        اعتيادي
+                                    </span>
+                                @else
+                                    <span class="px-3 py-1 inline-flex text-sm leading-5 font-semibold rounded-full bg-purple-100 text-purple-800">
+                                        رئيس الوزراء
+                                    </span>
+                                @endif
+                            </p>
+                        </div>
+
                         @if($letter->notes)
                         <div class="col-span-2">
                             <h3 class="text-sm font-medium text-gray-500">{{ __('ملاحظات') }}</h3>
                             <p class="mt-1 text-gray-900">{{ $letter->notes }}</p>
                         </div>
                         @endif
+                    </div>
+
+                    {{-- أزرار الإجراءات --}}
+                    <div class="mt-6 border-t pt-6">
+                        <div class="flex flex-wrap gap-3">
+                            @if($letter->status == 'draft')
+                                {{-- زر إرسال إلى الصادرة --}}
+                                <a href="{{ route('hr.appreciation-letters.send-pending-form', $letter->id) }}"
+                                    class="inline-flex items-center px-4 py-2 bg-yellow-500 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-yellow-600 active:bg-yellow-700 focus:outline-none focus:ring ring-yellow-300 transition">
+                                    <i class="fas fa-paper-plane ml-2"></i>
+                                    إرسال إلى الصادرة
+                                </a>
+                            @elseif($letter->status == 'pending')
+                                {{-- زر إصدار الكتاب --}}
+                                <a href="{{ route('hr.appreciation-letters.issue-form', $letter->id) }}"
+                                    class="inline-flex items-center px-4 py-2 bg-green-500 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-green-600 active:bg-green-700 focus:outline-none focus:ring ring-green-300 transition">
+                                    <i class="fas fa-check-circle ml-2"></i>
+                                    إصدار الكتاب
+                                </a>
+                            @endif
+
+                            {{-- زر الحذف (متاح لجميع الحالات) --}}
+                            <form action="{{ route('hr.appreciation-letters.destroy', $letter->id) }}" method="POST" class="inline"
+                                onsubmit="return confirm('هل أنت متأكد من حذف هذا الكتاب؟')">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit"
+                                    class="inline-flex items-center px-4 py-2 bg-red-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-red-700 active:bg-red-800 focus:outline-none focus:ring ring-red-300 transition">
+                                    <i class="fas fa-trash ml-2"></i>
+                                    حذف
+                                </button>
+                            </form>
+                        </div>
                     </div>
                 </div>
             </div>

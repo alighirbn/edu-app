@@ -532,10 +532,11 @@ class AppreciationService
     {
         $letter = AppreciationLetter::create([
             'title' => $data['title'],
-            'letter_number' => $data['letter_number'],
-            'letter_date' => $data['letter_date'],
+            'letter_number' => $data['letter_number'] ?? null, // ✅ nullable - يُضاف عند الإصدار
+            'letter_date' => $data['letter_date'] ?? null, // ✅ nullable - يُضاف عند الإصدار
             'year' => $data['year'],
             'type' => 'individual',
+            'status' => 'draft', // ✅ الحالة الافتراضية: مسودة
             'letter_category' => $data['letter_category'] ?? 'regular',
             'notes' => $data['notes'] ?? null,
         ]);
@@ -552,10 +553,11 @@ class AppreciationService
     {
         $letter = AppreciationLetter::create([
             'title' => $data['title'],
-            'letter_number' => $data['letter_number'],
-            'letter_date' => $data['letter_date'],
+            'letter_number' => $data['letter_number'] ?? null, // ✅ nullable - يُضاف عند الإصدار
+            'letter_date' => $data['letter_date'] ?? null, // ✅ nullable - يُضاف عند الإصدار
             'year' => $data['year'],
             'type' => 'collective',
+            'status' => 'draft', // ✅ الحالة الافتراضية: مسودة
             'letter_category' => $data['letter_category'] ?? 'regular',
             'notes' => $data['notes'] ?? null,
         ]);

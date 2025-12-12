@@ -23,20 +23,9 @@
                                     <x-text-input id="title" class="block mt-1 w-full" type="text" name="title"
                                         :value="old('title')" required />
                                     <x-input-error :messages="$errors->get('title')" class="mt-2" />
-                                </div>
-
-                                <div>
-                                    <x-input-label for="letter_number" :value="__('رقم الكتاب')" />
-                                    <x-text-input id="letter_number" class="block mt-1 w-full" type="text"
-                                        name="letter_number" :value="old('letter_number')" required />
-                                    <x-input-error :messages="$errors->get('letter_number')" class="mt-2" />
-                                </div>
-
-                                <div>
-                                    <x-input-label for="letter_date" :value="__('تاريخ الكتاب')" />
-                                    <x-text-input id="letter_date" class="block mt-1 w-full" type="date"
-                                        name="letter_date" :value="old('letter_date')" required />
-                                    <x-input-error :messages="$errors->get('letter_date')" class="mt-2" />
+                                    <p class="mt-1 text-sm text-gray-600">
+                                        <span class="font-medium">ملاحظة:</span> سيتم حفظ الكتاب كمسودة. رقم وتاريخ الكتاب سيُضافان عند الإصدار.
+                                    </p>
                                 </div>
 
                                 <div>
@@ -185,7 +174,7 @@
                             </a>
 
                             <x-primary-button>
-                                {{ __('حفظ كتاب الشكر') }}
+                                {{ __('حفظ كمسودة') }}
                             </x-primary-button>
                         </div>
                     </form>

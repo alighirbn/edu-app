@@ -215,6 +215,15 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 Route::post('/store-collective',  [AppreciationLetterController::class, 'storeCollective'])->name('store.collective');
 
                 Route::get('/{id}',               [AppreciationLetterController::class, 'show'])->name('show');
+
+                // ✅ إرسال للصادرة
+                Route::get('/{id}/send-pending', [AppreciationLetterController::class, 'sendToPendingForm'])->name('send-pending-form');
+                Route::post('/{id}/send-pending', [AppreciationLetterController::class, 'sendToPending'])->name('send-pending');
+
+                // ✅ إصدار الكتاب (إضافة رقم وتاريخ)
+                Route::get('/{id}/issue', [AppreciationLetterController::class, 'issueForm'])->name('issue-form');
+                Route::post('/{id}/issue', [AppreciationLetterController::class, 'issue'])->name('issue');
+
                 Route::delete('/{id}',            [AppreciationLetterController::class, 'destroy'])->name('destroy');
                 Route::get('/employee/{employeeId}', [AppreciationLetterController::class, 'employeeLetters'])->name('employee');
         });

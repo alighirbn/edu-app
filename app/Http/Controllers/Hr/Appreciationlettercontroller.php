@@ -75,8 +75,7 @@ class AppreciationLetterController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'title'           => 'required|string|max:255',
-            'letter_number'   => 'required|string|max:100',
-            'letter_date'     => 'required|date',
+            // ✅ إزالة required من letter_number و letter_date - سيُضافان عند الإصدار
             'year'            => 'required|integer',
             'letter_category' => 'required|in:regular,prime_minister',
             'employee_ids'    => 'required|array|min:1',
@@ -90,20 +89,16 @@ class AppreciationLetterController extends Controller
                 ->withInput();
         }
 
-        // ⚡ إنشاء كتاب الشكر
-        $this->service->createIndividualLetter(
-            $request->only(['title', 'letter_number', 'letter_date', 'year', 'letter_category', 'notes']),
+        // ⚡ إنشاء كتاب الشكر كمسودة
+        $letter = $this->service->createIndividualLetter(
+            $request->only(['title', 'year', 'letter_category', 'notes']),
             $request->employee_ids
         );
 
-        // ✅ إعادة حساب الموظفين المتأثرين فقط (خلفية)
-        $this->recalculationService->recalculateSpecificEmployees(
-            $request->employee_ids,
-            async: true
-        );
+        // ملاحظة: لا نعيد حساب الموظفين الآن، سيتم ذلك عند الإصدار النهائي
 
-        return redirect()->route('hr.appreciation-letters.index')
-            ->with('success', 'تم حفظ كتاب الشكر بنجاح. جاري إعادة حساب تواريخ الموظفين في الخلفية...');
+        return redirect()->route('hr.appreciation-letters.show', $letter->id)
+            ->with('success', 'تم حفظ كتاب الشكر كمسودة بنجاح. يمكنك الآن إرساله إلى الصادرة.');
     }
 
     /**
@@ -154,8 +149,7 @@ class AppreciationLetterController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'title'           => 'required|string|max:255',
-            'letter_number'   => 'required|string|max:100',
-            'letter_date'     => 'required|date',
+            // ✅ إزالة required من letter_number و letter_date - سيُضافان عند الإصدار
             'year'            => 'required|integer',
             'letter_category' => 'required|in:regular,prime_minister',
             'criteria'        => 'required|array|min:1',
@@ -171,18 +165,14 @@ class AppreciationLetterController extends Controller
         }
 
         $letter = $this->service->createCollectiveLetter(
-            $request->only(['title', 'letter_number', 'letter_date', 'year', 'letter_category', 'notes']),
+            $request->only(['title', 'year', 'letter_category', 'notes']),
             $request->criteria
         );
 
-        // ✅ إعادة حساب جميع الموظفين في الخلفية
-        $result = $this->recalculationService->recalculateAfterCollectiveLetter(
-            $letter->id,
-            async: true
-        );
+        // ملاحظة: لا نعيد حساب الموظفين الآن، سيتم ذلك عند الإصدار النهائي
 
-        return redirect()->route('hr.appreciation-letters.index')
-            ->with('success', 'تم إضافة كتاب الشكر الجماعي بنجاح. ' . $result['message']);
+        return redirect()->route('hr.appreciation-letters.show', $letter->id)
+            ->with('success', 'تم إضافة كتاب الشكر الجماعي كمسودة بنجاح. يمكنك الآن إرساله إلى الصادرة.');
     }
 
     /**
@@ -285,5 +275,132 @@ class AppreciationLetterController extends Controller
             'year',
             'effectiveMonths'
         ));
+    }
+
+    /**
+     * ⚡ عرض صفحة إرسال الكتاب إلى الصادرة
+     */
+    public function sendToPendingForm($id)
+    {
+        $letter = AppreciationLetter::findOrFail($id);
+
+        // التحقق من أن الكتاب في حالة مسودة
+        if (!$letter->isDraft()) {
+            return redirect()->route('hr.appreciation-letters.show', $letter->id)
+                ->with('error', 'لا يمكن إرسال هذا الكتاب. الحالة الحالية: ' . $letter->status);
+        }
+
+        // جلب أول 100 موظف فقط للعرض
+        if ($letter->type === 'individual') {
+            $letter->load(['employees' => function ($query) {
+                $query->select('employees.id', 'employees.full_name', 'employees.job_number')
+                    ->limit(100);
+            }]);
+        }
+
+        return view('hr.appreciation_letters.send_pending', compact('letter'));
+    }
+
+    /**
+     * ⚡ إرسال الكتاب إلى الصادرة
+     */
+    public function sendToPending($id)
+    {
+        $letter = AppreciationLetter::findOrFail($id);
+
+        // التحقق من أن الكتاب في حالة مسودة
+        if (!$letter->isDraft()) {
+            return redirect()->route('hr.appreciation-letters.show', $letter->id)
+                ->with('error', 'لا يمكن إرسال هذا الكتاب. الحالة الحالية: ' . $letter->status);
+        }
+
+        // التحقق من وجود موظفين
+        if ($letter->type === 'individual') {
+            $employeeCount = $letter->employees()->count();
+            if ($employeeCount === 0) {
+                return redirect()->back()
+                    ->with('error', 'لا يمكن إرسال كتاب شكر فارغ (لا يحتوي على موظفين)');
+            }
+        }
+
+        // تحديث الحالة
+        $letter->sendToPending();
+
+        return redirect()->route('hr.appreciation-letters.show', $letter->id)
+            ->with('success', 'تم إرسال الكتاب إلى الصادرة بنجاح. في انتظار الحصول على رقم وتاريخ الكتاب.');
+    }
+
+    /**
+     * ⚡ عرض صفحة إصدار الكتاب
+     */
+    public function issueForm($id)
+    {
+        $letter = AppreciationLetter::findOrFail($id);
+
+        // التحقق من أن الكتاب في حالة معلق
+        if (!$letter->isPending()) {
+            return redirect()->route('hr.appreciation-letters.show', $letter->id)
+                ->with('error', 'لا يمكن إصدار هذا الكتاب. الحالة الحالية: ' . $letter->status);
+        }
+
+        // جلب أول 100 موظف فقط للعرض
+        if ($letter->type === 'individual') {
+            $letter->load(['employees' => function ($query) {
+                $query->select('employees.id', 'employees.full_name', 'employees.job_number')
+                    ->limit(100);
+            }]);
+        }
+
+        return view('hr.appreciation_letters.issue', compact('letter'));
+    }
+
+    /**
+     * ⚡ إصدار الكتاب (إضافة رقم وتاريخ)
+     */
+    public function issue($id, Request $request)
+    {
+        $letter = AppreciationLetter::findOrFail($id);
+
+        // التحقق من أن الكتاب في حالة معلق
+        if (!$letter->isPending()) {
+            return redirect()->route('hr.appreciation-letters.show', $letter->id)
+                ->with('error', 'لا يمكن إصدار هذا الكتاب. الحالة الحالية: ' . $letter->status);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'letter_number' => 'required|string|max:100',
+            'letter_date'   => 'required|date',
+        ], [
+            'letter_number.required' => 'رقم الكتاب مطلوب',
+            'letter_date.required'   => 'تاريخ الكتاب مطلوب',
+        ]);
+
+        if ($validator->fails()) {
+            return redirect()->back()
+                ->withErrors($validator)
+                ->withInput();
+        }
+
+        // إصدار الكتاب
+        $letter->issue($request->letter_number, $request->letter_date);
+
+        // ✅ إعادة حساب الموظفين المتأثرين
+        if ($letter->type === 'individual') {
+            $employeeIds = $letter->employees()->pluck('employee_id')->toArray();
+            $this->recalculationService->recalculateSpecificEmployees(
+                $employeeIds,
+                async: true
+            );
+            $message = 'تم إصدار كتاب الشكر بنجاح. جاري إعادة حساب تواريخ الموظفين في الخلفية...';
+        } else {
+            $result = $this->recalculationService->recalculateAllEmployees(
+                reason: "issue_letter:{$id}",
+                async: true
+            );
+            $message = 'تم إصدار كتاب الشكر بنجاح. ' . $result['message'];
+        }
+
+        return redirect()->route('hr.appreciation-letters.show', $letter->id)
+            ->with('success', $message);
     }
 }
