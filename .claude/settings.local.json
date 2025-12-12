@@ -17,7 +17,9 @@
       "Bash(powershell \"Get-ChildItem c:\\xampp\\htdocs\\edu-app\\database\\migrations\\ -Filter *employee* | Select-Object Name\")",
       "Bash(find:*)",
       "Bash(composer require:*)",
-      "Bash(php artisan tinker:*)"
+      "Bash(php artisan tinker:*)",
+      "Bash(php check_missing_salary_scales.php:*)",
+      "Bash(php artisan db:seed:*)"
     ],
     "deny": [],
     "ask": []

@@ -7,7 +7,10 @@
 
     <div class="py-12" dir="rtl">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
+            <div class="flex gap-2 p-6 mb-6 ">
+                <x-hr-dashboard-button class="px-4 py-2 bg-gray-600 text-white rounded hover:bg-gray-700 transition" />
 
+            </div>
             {{-- إشعارات النجاح والخطأ --}}
             @if (session('success'))
                 <div class="mb-4 p-4 bg-green-100 border border-green-400 text-green-700 rounded">
@@ -113,11 +116,6 @@
                         </div>
                     </div>
                 </div>
-            </div>
-
-            {{-- أزرار الإجراءات --}}
-            <div class="mb-4">
-                <x-hr-dashboard-button />
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
@@ -228,7 +226,8 @@
                                             تاريخ الإنشاء</th>
                                         <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
                                             تاريخ الأمر</th>
-                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">عدد
+                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                            عدد
                                             الموظفين</th>
                                         <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
                                             الحالة</th>
