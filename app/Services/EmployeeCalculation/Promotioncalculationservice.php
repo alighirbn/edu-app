@@ -92,7 +92,7 @@ class PromotionCalculationService
             return Carbon::parse($employee->job_grade_date);
         }
 
-        return Carbon::parse($employee->hiring_date);
+        return Carbon::parse($employee->appointment_date);
     }
 
     /**
@@ -293,15 +293,58 @@ class PromotionCalculationService
     }
 
     /**
+     * ✅ التحقق من اكتمال البيانات المطلوبة لحساب الترفيع
+     */
+    public function validateRequiredDataForPromotion(Employee $employee): array
+    {
+        $missingData = [];
+
+        // التحقق من البيانات الأساسية
+        if (!$employee->job_grade_id) {
+            $missingData[] = 'الدرجة الوظيفية (job_grade_id)';
+        }
+
+        // التحقق من تاريخ البداية (واحد منهم على الأقل)
+        if (!$employee->job_grade_date && !$employee->appointment_date) {
+            $missingData[] = 'تاريخ بداية الدرجة (job_grade_date أو appointment_date)';
+        }
+
+        // التحقق من قاعدة الدرجة
+        if ($employee->job_grade_id) {
+            $gradeRule = JobGradeRule::forGrade($employee->job_grade_id);
+            if (!$gradeRule) {
+                $missingData[] = 'قاعدة الدرجة الوظيفية في الجدول (job_grade_rules)';
+            }
+        }
+
+        return [
+            'is_valid' => empty($missingData),
+            'missing_data' => $missingData,
+        ];
+    }
+
+    /**
      * ✅ الحصول على تفاصيل حساب الترفيع (للعرض والتقارير)
      */
     public function getPromotionCalculationDetails(Employee $employee): array
     {
+        // ✅ التحقق من البيانات المطلوبة أولاً
+        $validation = $this->validateRequiredDataForPromotion($employee);
+        if (!$validation['is_valid']) {
+            return [
+                'has_missing_data' => true,
+                'missing_data' => $validation['missing_data'],
+                'error_message' => 'لا يمكن حساب الترفيع بسبب نقص في البيانات المطلوبة',
+            ];
+        }
+
         $gradeRule = JobGradeRule::forGrade($employee->job_grade_id);
 
         if (!$gradeRule) {
             return [
-                'error' => 'قاعدة الدرجة غير موجودة'
+                'has_missing_data' => true,
+                'missing_data' => ['قاعدة الدرجة الوظيفية في الجدول (job_grade_rules)'],
+                'error_message' => 'لا يمكن حساب الترفيع بسبب نقص في البيانات المطلوبة',
             ];
         }
 
@@ -337,13 +380,17 @@ class PromotionCalculationService
         );
 
         $monthsPassed = $gradeStartDate->diffInMonths(now());
-        $monthsRemaining = max(0, $adjustedNextPromotionDate->diffInMonths(now(), false));
+        // ✅ إصلاح: حساب الأشهر المتبقية بشكل صحيح
+        $monthsRemaining = $adjustedNextPromotionDate->isFuture()
+            ? now()->diffInMonths($adjustedNextPromotionDate)
+            : 0;
 
         $allowancesInGrade = AllowanceHistory::where('employee_id', $employee->id)
             ->where('job_grade_id', $employee->job_grade_id)
             ->count();
 
         return [
+            'has_missing_data' => false,
             'grade_start_date' => $gradeStartDate->format('Y-m-d'),
             'grade_start_date_source' => $this->getGradeStartDateSource($employee),
             'required_base_months' => $requiredMonths,

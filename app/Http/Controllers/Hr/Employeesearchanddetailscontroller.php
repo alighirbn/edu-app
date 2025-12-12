@@ -107,10 +107,14 @@ class EmployeeSearchAndDetailsController extends Controller
 
         // كتب الشكر
         $appreciationLetters = $this->appreciationService->getEmployeeAppreciationLetters($employee);
+
+        // ✅ حساب القدم المتاح ديناميكياً بدلاً من الاعتماد على القيمة المخزنة
+        $totalAvailableMonths = $this->appreciationService->getTotalAdvancementMonths($employee, 'allowance');
+
         $appreciationStats = [
             'total_count' => count($appreciationLetters),
             'this_year' => count($this->appreciationService->getEmployeeAppreciationLetters($employee, now()->year)),
-            'total_months' => $employee->total_appreciation_months ?? 0,
+            'total_months' => $totalAvailableMonths,
         ];
 
         // ✅ العقوبات (محدّث)

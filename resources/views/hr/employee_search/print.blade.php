@@ -211,27 +211,43 @@
                 <div class="info-item">
                     <div class="label">استحقاق العلاوة</div>
                     <div class="value">
-                        @if ($employee->next_allowance_date && \Carbon\Carbon::parse($employee->next_allowance_date)->lte(now()))
+                        @if(isset($allowanceDetails['has_missing_data']) && $allowanceDetails['has_missing_data'])
+                            <span class="status-badge" style="background: #fff3cd; color: #856404;">بيانات ناقصة</span>
+                            <div style="margin-top: 5px; font-size: 12px; color: #856404;">
+                                يرجى إكمال البيانات المطلوبة
+                            </div>
+                        @elseif (isset($allowanceDetails['next_allowance_date']) && \Carbon\Carbon::parse($allowanceDetails['next_allowance_date'])->lte(now()))
                             <span class="status-badge status-eligible">مستحق</span>
+                            <div style="margin-top: 5px; font-size: 12px;">
+                                التاريخ: {{ $allowanceDetails['next_allowance_date'] ?? 'غير محدد' }}
+                            </div>
                         @else
                             <span class="status-badge status-not-eligible">غير مستحق</span>
+                            <div style="margin-top: 5px; font-size: 12px;">
+                                التاريخ: {{ $allowanceDetails['next_allowance_date'] ?? 'غير محدد' }}
+                            </div>
                         @endif
-                        <div style="margin-top: 5px; font-size: 12px;">
-                            التاريخ: {{ $employee->next_allowance_date ?? 'غير محدد' }}
-                        </div>
                     </div>
                 </div>
                 <div class="info-item">
                     <div class="label">استحقاق الترفيع</div>
                     <div class="value">
-                        @if ($employee->next_promotion_date && \Carbon\Carbon::parse($employee->next_promotion_date)->lte(now()))
+                        @if(isset($promotionDetails['has_missing_data']) && $promotionDetails['has_missing_data'])
+                            <span class="status-badge" style="background: #fff3cd; color: #856404;">بيانات ناقصة</span>
+                            <div style="margin-top: 5px; font-size: 12px; color: #856404;">
+                                يرجى إكمال البيانات المطلوبة
+                            </div>
+                        @elseif (isset($promotionDetails['next_promotion_date']) && \Carbon\Carbon::parse($promotionDetails['next_promotion_date'])->lte(now()))
                             <span class="status-badge status-eligible">مستحق</span>
+                            <div style="margin-top: 5px; font-size: 12px;">
+                                التاريخ: {{ $promotionDetails['next_promotion_date'] ?? 'غير محدد' }}
+                            </div>
                         @else
                             <span class="status-badge status-not-eligible">غير مستحق</span>
+                            <div style="margin-top: 5px; font-size: 12px;">
+                                التاريخ: {{ $promotionDetails['next_promotion_date'] ?? 'غير محدد' }}
+                            </div>
                         @endif
-                        <div style="margin-top: 5px; font-size: 12px;">
-                            التاريخ: {{ $employee->next_promotion_date ?? 'غير محدد' }}
-                        </div>
                     </div>
                 </div>
             </div>

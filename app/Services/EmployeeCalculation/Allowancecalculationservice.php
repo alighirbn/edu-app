@@ -6,6 +6,7 @@ use App\Models\Basic\Employee\Employee;
 use App\Models\Financial\Salary_Scale;
 use App\Models\HR\AllowanceHistory;
 use App\Models\HR\JobGradeRule;
+use App\Models\HR\JobTitleRule;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -39,6 +40,11 @@ class AllowanceCalculationService
      */
     public function calculateNextAllowanceDate(Employee $employee): ?Carbon
     {
+        // ✅ التحقق من الوصول للحد الأقصى (عند استخدام higher_grade)
+        if ($this->hasReachedMaxSalaryForGrade($employee)) {
+            return null; // وصل للحد الأقصى، لا علاوات جديدة
+        }
+
         // الحصول على قاعدة الدرجة الحالية
         $gradeRule = JobGradeRule::forGrade($employee->job_grade_id);
 
@@ -142,12 +148,12 @@ class AllowanceCalculationService
 
     /**
      * ✅ تحديد نقطة البداية لحساب العلاوة (محدّث)
-     * 
+     *
      * الأولوية:
      * 1. آخر علاوة في السجل التاريخي (من allowance_date وليس effective_date)
      * 2. تاريخ المرحلة الحالية (career_stage_date)
      * 3. تاريخ بداية الدرجة (job_grade_date)
-     * 4. تاريخ التعيين (hiring_date)
+     * 4. تاريخ التعيين (appointment_date)
      */
     protected function determineStartDateForAllowance(Employee $employee, int $allowancesInGrade): Carbon
     {
@@ -174,7 +180,7 @@ class AllowanceCalculationService
         }
 
         // الحالة 4: الملاذ الأخير - تاريخ التعيين
-        return Carbon::parse($employee->hiring_date);
+        return Carbon::parse($employee->appointment_date);
     }
 
     /**
@@ -400,16 +406,49 @@ class AllowanceCalculationService
         }
 
         // الحالة 2: المرحلة أعلى من الحد الأقصى (12، 13، ...)
-        // نحسب قيمة العلاوة من الفرق بين آخر مرحلتين في سلم الرواتب
-        $lastStageSalary = $this->getSalaryFromScale($jobGradeId, $maxCareerStage);
-        $prevStageSalary = $this->getSalaryFromScale($jobGradeId, $maxCareerStage - 1);
+        // ✅ حساب مقدار العلاوة حسب الإعدادات
+        $calculationMethod = config('hr.allowances.allowance_calculation_method', 'higher_grade');
+
+        // تحديد الدرجة المستخدمة للحساب
+        $gradeIdForCalculation = $jobGradeId;
+        $higherGradeId = null;
+
+        if ($calculationMethod === 'higher_grade') {
+            // استخدام الدرجة الأعلى (job_grade_id - 1)
+            $higherGradeId = $jobGradeId - 1;
+
+            if ($higherGradeId >= 1) {
+                $gradeIdForCalculation = $higherGradeId;
+            } else {
+                // إذا كان في الدرجة 1، يستخدم نفس الدرجة (fallback تلقائي)
+                $higherGradeId = null;
+            }
+        }
+        // إذا كان 'same_grade'، يبقى $gradeIdForCalculation = $jobGradeId
+
+        // حساب مقدار العلاوة من الدرجة المحددة
+        $lastStageSalary = $this->getSalaryFromScale($gradeIdForCalculation, $maxCareerStage);
+        $prevStageSalary = $this->getSalaryFromScale($gradeIdForCalculation, $maxCareerStage - 1);
 
         if ($lastStageSalary && $prevStageSalary) {
             // قيمة العلاوة = الفرق بين المرحلة 11 والمرحلة 10
             $allowanceAmount = $lastStageSalary - $prevStageSalary;
 
             // الراتب الجديد = الراتب الحالي + قيمة العلاوة
-            return $currentSalary + $allowanceAmount;
+            $newSalary = $currentSalary + $allowanceAmount;
+
+            // ✅ قاعدة مهمة: عند استخدام higher_grade
+            // الراتب لا يتجاوز المرحلة 11 في الدرجة الأعلى
+            if ($calculationMethod === 'higher_grade' && $higherGradeId !== null) {
+                $maxAllowedSalary = $this->getSalaryFromScale($higherGradeId, $maxCareerStage);
+
+                if ($maxAllowedSalary && $newSalary > $maxAllowedSalary) {
+                    // لا يتجاوز الحد الأقصى (المرحلة 11 في الدرجة الأعلى)
+                    return $maxAllowedSalary;
+                }
+            }
+
+            return $newSalary;
         }
 
         // إذا لم نتمكن من حساب الفرق، نستخدم الراتب الحالي + قيمة افتراضية من JobGradeRule
@@ -453,10 +492,55 @@ class AllowanceCalculationService
     }
 
     /**
+     * ✅ التحقق من اكتمال البيانات المطلوبة لحساب العلاوة
+     */
+    public function validateRequiredDataForAllowance(Employee $employee): array
+    {
+        $missingData = [];
+
+        // التحقق من البيانات الأساسية
+        if (!$employee->job_grade_id) {
+            $missingData[] = 'الدرجة الوظيفية (job_grade_id)';
+        }
+
+        if (!$employee->career_stage_id) {
+            $missingData[] = 'المرحلة الحالية (career_stage_id)';
+        }
+
+        // التحقق من تاريخ البداية (واحد منهم على الأقل)
+        if (!$employee->career_stage_date && !$employee->job_grade_date && !$employee->appointment_date) {
+            $missingData[] = 'تاريخ البداية (career_stage_date أو job_grade_date أو appointment_date)';
+        }
+
+        // التحقق من قاعدة الدرجة
+        if ($employee->job_grade_id) {
+            $gradeRule = JobGradeRule::forGrade($employee->job_grade_id);
+            if (!$gradeRule) {
+                $missingData[] = 'قاعدة الدرجة الوظيفية في الجدول (job_grade_rules)';
+            }
+        }
+
+        return [
+            'is_valid' => empty($missingData),
+            'missing_data' => $missingData,
+        ];
+    }
+
+    /**
      * ✅ الحصول على تفاصيل حساب العلاوة (للعرض والتقارير)
      */
     public function getAllowanceCalculationDetails(Employee $employee): array
     {
+        // ✅ التحقق من البيانات المطلوبة أولاً
+        $validation = $this->validateRequiredDataForAllowance($employee);
+        if (!$validation['is_valid']) {
+            return [
+                'has_missing_data' => true,
+                'missing_data' => $validation['missing_data'],
+                'error_message' => 'لا يمكن حساب العلاوة بسبب نقص في البيانات المطلوبة',
+            ];
+        }
+
         $allowancesInGrade = $this->countAllowancesInCurrentGrade($employee);
         $startDate = $this->determineStartDateForAllowance($employee, $allowancesInGrade);
 
@@ -491,9 +575,13 @@ class AllowanceCalculationService
         );
 
         $monthsPassed = $startDate->diffInMonths(now());
-        $monthsRemaining = max(0, $adjustedNextAllowanceDate->diffInMonths(now(), false));
+        // ✅ إصلاح: حساب الأشهر المتبقية بشكل صحيح
+        $monthsRemaining = $adjustedNextAllowanceDate->isFuture()
+            ? now()->diffInMonths($adjustedNextAllowanceDate)
+            : 0;
 
         return [
+            'has_missing_data' => false,
             'start_date' => $startDate->format('Y-m-d'),
             'start_date_source' => $this->getStartDateSource($employee, $allowancesInGrade),
             'base_months' => $baseMonths,
@@ -532,6 +620,39 @@ class AllowanceCalculationService
     }
 
     /**
+     * ✅ التحقق من وصول الموظف للحد الأقصى للراتب في درجته
+     *
+     * عند استخدام 'higher_grade'، يتحقق من وصوله لراتب المرحلة 11 في الدرجة الأعلى
+     *
+     * @param Employee $employee
+     * @return bool
+     */
+    protected function hasReachedMaxSalaryForGrade(Employee $employee): bool
+    {
+        $calculationMethod = config('hr.allowances.allowance_calculation_method', 'higher_grade');
+
+        if ($calculationMethod !== 'higher_grade') {
+            return false; // لا يوجد حد أقصى في same_grade
+        }
+
+        $higherGradeId = $employee->job_grade_id - 1;
+
+        if ($higherGradeId < 1) {
+            return false; // في الدرجة 1، لا يوجد حد أقصى
+        }
+
+        $maxCareerStage = config('hr.allowances.max_career_stage', 11);
+        $maxAllowedSalary = $this->getSalaryFromScale($higherGradeId, $maxCareerStage);
+
+        if (!$maxAllowedSalary) {
+            return false; // لا يمكن تحديد الحد الأقصى
+        }
+
+        // التحقق: هل راتبه الحالي >= الحد الأقصى؟
+        return $employee->nominal_salary >= $maxAllowedSalary;
+    }
+
+    /**
      * ✅ التحقق من إمكانية ترفيع الموظف
      *
      * @param Employee $employee
@@ -550,7 +671,18 @@ class AllowanceCalculationService
             return false;
         }
 
-        // ✅ إذا وصل هنا، يمكن ترفيعه
+        // ✅ التحقق من وجود عنوان وظيفي تالي
+        $nextJobTitleId = JobTitleRule::getNextJobTitle(
+            $employee->job_title_id,
+            $employee->job_grade_id
+        );
+
+        if (!$nextJobTitleId) {
+            // وصل لسقف مساره الوظيفي
+            return false;
+        }
+
+        // ✅ يمكن ترفيعه
         return true;
     }
 }

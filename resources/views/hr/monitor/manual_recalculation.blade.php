@@ -1,202 +1,193 @@
 <x-app-layout>
     <x-slot name="header">
         <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-            {{ __('إعادة حساب يدوية') }}
+            إعادة حساب يدوية
         </h2>
-
     </x-slot>
-    <div class="container" dir="rtl">
-        <div class="row justify-content-center">
-            <div class="col-lg-10">
-                {{-- Header --}}
-                <div class="card shadow mb-4">
-                    <div class="card-header py-3">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <h5 class="m-0 font-weight-bold text-primary">
-                                <i class="fas fa-calculator"></i>
-                                إعادة حساب تواريخ الاستحقاق
-                            </h5>
-                            <div class="d-flex gap-2">
-                                <x-hr-dashboard-button class="btn btn-sm btn-secondary" />
-                                <a href="{{ route('hr.monitor.recalculation') }}" class="btn btn-sm btn-secondary">
-                                    <i class="fas fa-arrow-right"></i>
-                                    رجوع
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="card-body">
-                        <div class="alert alert-info">
-                            <i class="fas fa-info-circle"></i>
-                            <strong>ملاحظة:</strong>
+
+    <div class="py-12">
+        <div class="max-w-5xl mx-auto sm:px-6 lg:px-8">
+
+            {{-- بانر علوي --}}
+            <div class="bg-gradient-to-r from-blue-50 to-green-50 border-l-4 border-blue-500 p-6 mb-6 rounded-lg shadow">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <h3 class="text-lg font-semibold mb-2 flex items-center">
+                            <svg class="w-6 h-6 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+                            </svg>
+                            إعادة حساب تواريخ الاستحقاق
+                        </h3>
+                        <p class="text-sm text-gray-700">
                             إعادة الحساب ستتم في الخلفية. يمكنك متابعة التقدم من صفحة المراقبة.
+                        </p>
+                    </div>
+                    <div class="flex gap-2">
+                        <x-hr-dashboard-button class="bg-white text-gray-700 hover:bg-gray-100 border border-gray-300" />
+                        <a href="{{ route('hr.monitor.recalculation') }}"
+                            class="px-4 py-2 bg-white text-gray-700 hover:bg-gray-100 border border-gray-300 rounded transition font-semibold">
+                            ← رجوع
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            {{-- إحصائيات سريعة --}}
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                    <div class="p-6 text-center">
+                        <h3 class="text-3xl font-bold text-blue-600">{{ number_format($stats['total']) }}</h3>
+                        <p class="text-sm text-gray-600 mt-2">إجمالي الموظفين</p>
+                    </div>
+                </div>
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                    <div class="p-6 text-center">
+                        <h3 class="text-3xl font-bold text-green-600">{{ number_format($stats['with_allowance_date']) }}</h3>
+                        <p class="text-sm text-gray-600 mt-2">لديهم تاريخ علاوة</p>
+                    </div>
+                </div>
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                    <div class="p-6 text-center">
+                        <h3 class="text-3xl font-bold text-purple-600">{{ number_format($stats['with_promotion_date']) }}</h3>
+                        <p class="text-sm text-gray-600 mt-2">لديهم تاريخ ترفيع</p>
+                    </div>
+                </div>
+            </div>
+
+            {{-- النموذج --}}
+            <form method="POST" action="{{ route('hr.monitor.execute-manual-recalculation') }}" id="recalculation-form">
+                @csrf
+
+                {{-- خيارات إعادة الحساب --}}
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg mb-6">
+                    <div class="p-6">
+                        <h3 class="text-lg font-semibold mb-4 border-b pb-2">
+                            ⚙️ خيارات إعادة الحساب
+                        </h3>
+
+                        <div class="space-y-4">
+                            <label class="font-semibold text-gray-700">اختر نطاق إعادة الحساب:</label>
+
+                            {{-- جميع الموظفين --}}
+                            <div class="flex items-start border rounded-lg p-4 hover:bg-gray-50 cursor-pointer">
+                                <input type="radio" id="type-all" name="type" value="all" class="mt-1 mr-3" checked>
+                                <label for="type-all" class="flex-1 cursor-pointer">
+                                    <div class="font-semibold text-gray-900">👥 جميع الموظفين</div>
+                                    <div class="text-sm text-gray-600 mt-1">
+                                        إعادة حساب جميع الموظفين ({{ number_format($stats['total']) }} موظف)
+                                    </div>
+                                </label>
+                            </div>
+
+                            {{-- دائرة محددة --}}
+                            <div class="flex items-start border rounded-lg p-4 hover:bg-gray-50 cursor-pointer">
+                                <input type="radio" id="type-facility" name="type" value="facility" class="mt-1 mr-3">
+                                <label for="type-facility" class="flex-1 cursor-pointer">
+                                    <div class="font-semibold text-gray-900">🏢 دائرة/منشأة محددة</div>
+                                    <div class="text-sm text-gray-600 mt-1">
+                                        إعادة حساب موظفي دائرة معينة فقط
+                                    </div>
+                                </label>
+                            </div>
+
+                            {{-- موظفين محددين --}}
+                            <div class="flex items-start border rounded-lg p-4 hover:bg-gray-50 cursor-pointer">
+                                <input type="radio" id="type-employees" name="type" value="employees" class="mt-1 mr-3">
+                                <label for="type-employees" class="flex-1 cursor-pointer">
+                                    <div class="font-semibold text-gray-900">✅ موظفين محددين</div>
+                                    <div class="text-sm text-gray-600 mt-1">
+                                        إعادة حساب موظفين معينين بالاسم
+                                    </div>
+                                </label>
+                            </div>
                         </div>
 
-                        {{-- إحصائيات سريعة --}}
-                        <div class="row mb-4">
-                            <div class="col-md-4 text-center mb-3">
-                                <div class="border rounded p-3 bg-light">
-                                    <h3 class="text-primary mb-0">{{ number_format($stats['total']) }}</h3>
-                                    <small class="text-muted">إجمالي الموظفين</small>
-                                </div>
-                            </div>
-                            <div class="col-md-4 text-center mb-3">
-                                <div class="border rounded p-3 bg-light">
-                                    <h3 class="text-info mb-0">{{ number_format($stats['with_allowance_date']) }}</h3>
-                                    <small class="text-muted">لديهم تاريخ علاوة</small>
-                                </div>
-                            </div>
-                            <div class="col-md-4 text-center mb-3">
-                                <div class="border rounded p-3 bg-light">
-                                    <h3 class="text-success mb-0">{{ number_format($stats['with_promotion_date']) }}
-                                    </h3>
-                                    <small class="text-muted">لديهم تاريخ ترفيع</small>
-                                </div>
-                            </div>
+                        {{-- اختيار الدائرة --}}
+                        <div id="facility-section" class="mt-4" style="display: none;">
+                            <label for="facility_id" class="block text-sm font-semibold text-gray-700 mb-2">اختر الدائرة:</label>
+                            <select name="facility_id" id="facility_id"
+                                class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                                <option value="">-- اختر الدائرة --</option>
+                                @foreach ($facilities as $facility)
+                                    <option value="{{ $facility->id }}">{{ $facility->facility_name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        {{-- اختيار الموظفين --}}
+                        <div id="employees-section" class="mt-4" style="display: none;">
+                            <label for="employee_ids" class="block text-sm font-semibold text-gray-700 mb-2">اختر الموظفين:</label>
+                            <select name="employee_ids[]" id="employee_ids"
+                                class="w-full px-4 py-2 border border-gray-300 rounded-lg" multiple></select>
+                            <p class="text-xs text-gray-500 mt-2">ابحث عن الموظفين بالاسم أو رقم الموظف</p>
                         </div>
                     </div>
                 </div>
 
-                {{-- النموذج --}}
-                <form method="POST" action="{{ route('hr.monitor.execute-manual-recalculation') }}"
-                    id="recalculation-form">
-                    @csrf
+                {{-- معلومات مهمة --}}
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg mb-6">
+                    <div class="p-6">
+                        <h3 class="text-lg font-semibold mb-4 border-b pb-2">
+                            ℹ️ معلومات مهمة
+                        </h3>
 
-                    <div class="card shadow mb-4">
-                        <div class="card-header py-3">
-                            <h6 class="m-0 font-weight-bold text-primary">
-                                <i class="fas fa-sliders-h"></i>
-                                خيارات إعادة الحساب
-                            </h6>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div>
+                                <h4 class="font-semibold text-green-600 mb-3 flex items-center">
+                                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                    </svg>
+                                    ما الذي سيحدث؟
+                                </h4>
+                                <ul class="space-y-2 text-sm text-gray-700">
+                                    <li>• سيتم إرسال Jobs للمعالجة في الخلفية</li>
+                                    <li>• كل Job يعالج 100 موظف</li>
+                                    <li>• لن يتأثر أداء النظام</li>
+                                    <li>• يمكنك متابعة العمل بشكل طبيعي</li>
+                                </ul>
+                            </div>
+
+                            <div>
+                                <h4 class="font-semibold text-blue-600 mb-3 flex items-center">
+                                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                    </svg>
+                                    الوقت المتوقع
+                                </h4>
+                                <ul class="space-y-2 text-sm text-gray-700">
+                                    <li>• جميع الموظفين: ~14-20 ساعة</li>
+                                    <li>• دائرة واحدة: حسب عدد الموظفين</li>
+                                    <li>• موظفين محددين: دقائق معدودة</li>
+                                </ul>
+                            </div>
                         </div>
-                        <div class="card-body">
-                            {{-- نوع إعادة الحساب --}}
-                            <div class="form-group">
-                                <label class="font-weight-bold">اختر نطاق إعادة الحساب:</label>
 
-                                <div class="custom-control custom-radio mb-2">
-                                    <input type="radio" id="type-all" name="type" value="all"
-                                        class="custom-control-input" checked>
-                                    <label class="custom-control-label" for="type-all">
-                                        <i class="fas fa-users text-primary"></i>
-                                        <strong>جميع الموظفين</strong>
-                                        <br>
-                                        <small class="text-muted">
-                                            إعادة حساب جميع الموظفين ({{ number_format($stats['total']) }} موظف)
-                                        </small>
-                                    </label>
-                                </div>
-
-                                <div class="custom-control custom-radio mb-2">
-                                    <input type="radio" id="type-facility" name="type" value="facility"
-                                        class="custom-control-input">
-                                    <label class="custom-control-label" for="type-facility">
-                                        <i class="fas fa-building text-info"></i>
-                                        <strong>دائرة/منشأة محددة</strong>
-                                        <br>
-                                        <small class="text-muted">
-                                            إعادة حساب موظفي دائرة معينة فقط
-                                        </small>
-                                    </label>
-                                </div>
-
-                                <div class="custom-control custom-radio mb-2">
-                                    <input type="radio" id="type-employees" name="type" value="employees"
-                                        class="custom-control-input">
-                                    <label class="custom-control-label" for="type-employees">
-                                        <i class="fas fa-user-check text-success"></i>
-                                        <strong>موظفين محددين</strong>
-                                        <br>
-                                        <small class="text-muted">
-                                            إعادة حساب موظفين معينين بالاسم
-                                        </small>
-                                    </label>
-                                </div>
-                            </div>
-
-                            {{-- اختيار الدائرة --}}
-                            <div id="facility-section" class="form-group" style="display: none;">
-                                <label for="facility_id">اختر الدائرة:</label>
-                                <select name="facility_id" id="facility_id" class="form-control">
-                                    <option value="">-- اختر --</option>
-                                    @foreach ($facilities as $facility)
-                                        <option value="{{ $facility->id }}">
-                                            {{ $facility->facility_name }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-
-                            {{-- اختيار الموظفين --}}
-                            <div id="employees-section" class="form-group" style="display: none;">
-                                <label for="employee_ids">اختر الموظفين:</label>
-                                <select name="employee_ids[]" id="employee_ids" class="form-control select2" multiple>
-                                </select>
-                                <small class="form-text text-muted">
-                                    ابحث عن الموظفين بالاسم أو رقم الموظف
-                                </small>
-                            </div>
+                        <div class="mt-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+                            <p class="text-sm text-yellow-800">
+                                ⚠️ <strong>تنبيه:</strong> تأكد من تشغيل Queue Worker قبل البدء.
+                            </p>
                         </div>
                     </div>
+                </div>
 
-                    {{-- معلومات إضافية --}}
-                    <div class="card shadow mb-4">
-                        <div class="card-header py-3">
-                            <h6 class="m-0 font-weight-bold text-primary">
-                                <i class="fas fa-info-circle"></i>
-                                معلومات مهمة
-                            </h6>
-                        </div>
-                        <div class="card-body">
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <h6 class="text-success">
-                                        <i class="fas fa-check-circle"></i>
-                                        ما الذي سيحدث؟
-                                    </h6>
-                                    <ul class="small">
-                                        <li>سيتم إرسال Jobs للمعالجة في الخلفية</li>
-                                        <li>كل Job يعالج 100 موظف</li>
-                                        <li>لن يتأثر أداء النظام</li>
-                                        <li>يمكنك متابعة العمل بشكل طبيعي</li>
-                                    </ul>
-                                </div>
-                                <div class="col-md-6">
-                                    <h6 class="text-info">
-                                        <i class="fas fa-clock"></i>
-                                        الوقت المتوقع
-                                    </h6>
-                                    <ul class="small" id="estimated-time">
-                                        <li>جميع الموظفين: ~14-20 ساعة</li>
-                                        <li>دائرة واحدة: حسب عدد الموظفين</li>
-                                        <li>موظفين محددين: دقائق معدودة</li>
-                                    </ul>
-                                </div>
-                            </div>
-
-                            <div class="alert alert-warning mt-3 mb-0">
-                                <i class="fas fa-exclamation-triangle"></i>
-                                <strong>تنبيه:</strong>
-                                تأكد من تشغيل Queue Worker قبل البدء.
-                            </div>
-                        </div>
+                {{-- أزرار الإجراءات --}}
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg mb-6">
+                    <div class="p-6 text-center">
+                        <button type="submit" id="submit-btn"
+                            class="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-semibold text-lg">
+                            ▶️ بدء إعادة الحساب
+                        </button>
+                        <a href="{{ route('hr.monitor.recalculation') }}"
+                            class="px-6 py-3 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition font-semibold text-lg ml-3">
+                            ❌ إلغاء
+                        </a>
                     </div>
+                </div>
+            </form>
 
-                    {{-- أزرار الإجراءات --}}
-                    <div class="card shadow mb-4">
-                        <div class="card-body text-center">
-                            <button type="submit" class="btn btn-primary btn-lg" id="submit-btn">
-                                <i class="fas fa-play"></i>
-                                بدء إعادة الحساب
-                            </button>
-                            <a href="{{ route('hr.monitor.recalculation') }}" class="btn btn-secondary btn-lg">
-                                <i class="fas fa-times"></i>
-                                إلغاء
-                            </a>
-                        </div>
-                    </div>
-                </form>
-            </div>
         </div>
     </div>
 
@@ -275,7 +266,7 @@
 
                 // Disable button
                 $('#submit-btn').prop('disabled', true)
-                    .html('<i class="fas fa-spinner fa-spin"></i> جاري الإرسال...');
+                    .html('⏳ جاري الإرسال...');
             });
         });
     </script>

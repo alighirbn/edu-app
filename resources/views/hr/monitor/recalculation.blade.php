@@ -1,311 +1,418 @@
 <x-app-layout>
     <x-slot name="header">
         <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-            {{ __('مراقبة إعادة الحساب') }}
+            مراقبة Jobs إعادة الحساب
         </h2>
     </x-slot>
 
-    <div class="py-12" dir="rtl">
+    <div class="py-12">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
 
-            {{-- Success/Error Messages --}}
+            {{-- تنبيهات النجاح و الأخطاء --}}
             @if (session('success'))
-                <div
-                    class="mb-4 p-4 bg-green-100 border-l-4 border-green-500 text-green-700 rounded-lg shadow-sm animate-fade-in">
-                    <div class="flex items-center">
-                        <svg class="w-5 h-5 ml-2" fill="currentColor" viewBox="0 0 20 20">
-                            <path fill-rule="evenodd"
-                                d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                                clip-rule="evenodd" />
-                        </svg>
-                        <span class="font-semibold">{{ session('success') }}</span>
-                    </div>
+                <div class="mb-4 p-4 bg-green-100 border border-green-400 text-green-700 rounded">
+                    {{ session('success') }}
                 </div>
             @endif
 
             @if (session('error'))
-                <div
-                    class="mb-4 p-4 bg-red-100 border-l-4 border-red-500 text-red-700 rounded-lg shadow-sm animate-fade-in">
-                    <div class="flex items-center">
-                        <svg class="w-5 h-5 ml-2" fill="currentColor" viewBox="0 0 20 20">
-                            <path fill-rule="evenodd"
-                                d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
-                                clip-rule="evenodd" />
-                        </svg>
-                        <span class="font-semibold">{{ session('error') }}</span>
-                    </div>
+                <div class="mb-4 p-4 bg-red-100 border border-red-400 text-red-700 rounded">
+                    {{ session('error') }}
                 </div>
             @endif
 
-            @if (session('warning'))
-                <div
-                    class="mb-4 p-4 bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 rounded-lg shadow-sm animate-fade-in">
-                    <div class="flex items-center">
-                        <svg class="w-5 h-5 ml-2" fill="currentColor" viewBox="0 0 20 20">
-                            <path fill-rule="evenodd"
-                                d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z"
-                                clip-rule="evenodd" />
-                        </svg>
-                        <span class="font-semibold">{{ session('warning') }}</span>
-                    </div>
-                </div>
-            @endif
-
-            @if (session('info'))
-                <div
-                    class="mb-4 p-4 bg-blue-100 border-l-4 border-blue-500 text-blue-700 rounded-lg shadow-sm animate-fade-in">
-                    <div class="flex items-center">
-                        <svg class="w-5 h-5 ml-2" fill="currentColor" viewBox="0 0 20 20">
-                            <path fill-rule="evenodd"
-                                d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
-                                clip-rule="evenodd" />
-                        </svg>
-                        <span class="font-semibold">{{ session('info') }}</span>
-                    </div>
-                </div>
-            @endif
-
-            {{-- Header Section --}}
-            <div class="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-lg shadow-lg p-6 mb-6 text-white">
+            {{-- بانر علوي بنفس ستايل لوحة التحكم --}}
+            <div class="bg-gradient-to-r from-blue-50 to-green-50 border-l-4 border-blue-500 p-6 mb-6 rounded-lg shadow">
                 <div class="flex justify-between items-center">
                     <div>
-                        <h2 class="text-2xl font-bold mb-2 flex items-center">
-                            <svg class="w-8 h-8 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <h3 class="text-lg font-semibold mb-2 flex items-center">
+                            <svg class="w-6 h-6 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                                    d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
                             </svg>
-                            مراقبة إعادة حساب الموظفين
-                        </h2>
-                        <p class="text-blue-100 flex items-center">
-                            <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                            آخر تحديث: <span id="last-update"
-                                class="font-semibold">{{ now()->format('Y-m-d H:i:s') }}</span>
+                            مراقبة Jobs إعادة حساب الموظفين
+                        </h3>
+                        <p class="text-sm text-gray-700">
+                            متابعة حالة Jobs المعلقة والجارية والفاشلة في نظام إعادة الحساب.
+                            آخر تحديث: <span id="last-update">{{ now()->format('Y-m-d H:i:s') }}</span>
+                        </p>
+                        <p class="text-xs text-green-700 mt-2 font-semibold">
+                            ⚡ النظام مُعَد لتشغيل 5 Workers متزامنين لمعالجة أسرع
                         </p>
                     </div>
                     <div class="flex gap-2">
-                        <x-hr-dashboard-button class="bg-white text-gray-700 hover:bg-gray-100" />
-                        <button id="refresh-btn"
-                            class="px-4 py-2 bg-white text-blue-600 rounded-lg hover:bg-blue-50 transition font-semibold flex items-center">
-                            <svg class="w-5 h-5 ml-2" id="refresh-icon" fill="none" stroke="currentColor"
-                                viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                            </svg>
-                            تحديث
-                        </button>
+                        <x-hr-dashboard-button class="bg-white text-gray-700 hover:bg-gray-100 border border-gray-300" />
+
+                        {{-- أدوات سريعة --}}
+                        <div class="relative" id="quick-tools-dropdown">
+                            <button onclick="toggleDropdown()"
+                                class="px-4 py-2 bg-purple-600 text-white rounded hover:bg-purple-700 transition font-semibold flex items-center">
+                                🛠️ أدوات سريعة
+                                <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                </svg>
+                            </button>
+                            <div id="dropdown-menu" class="hidden absolute left-0 mt-2 w-56 bg-white rounded-lg shadow-lg border border-gray-200 z-10">
+                                <div class="py-1">
+                                    @if ($stats['failed'] > 0)
+                                        <form method="POST" action="{{ route('hr.monitor.retry-all-failed') }}"
+                                            onsubmit="return confirm('إعادة محاولة جميع Jobs الفاشلة؟')" class="block">
+                                            @csrf
+                                            <button type="submit" class="w-full text-right px-4 py-2 text-sm hover:bg-gray-100 flex items-center">
+                                                <span class="ml-2">🔄</span> إعادة محاولة Jobs الفاشلة
+                                            </button>
+                                        </form>
+                                        <form method="POST" action="{{ route('hr.monitor.delete-all-failed') }}"
+                                            onsubmit="return confirm('حذف جميع Jobs الفاشلة؟')" class="block">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="w-full text-right px-4 py-2 text-sm hover:bg-gray-100 flex items-center text-red-600">
+                                                <span class="ml-2">🗑️</span> حذف Jobs الفاشلة
+                                            </button>
+                                        </form>
+                                        <div class="border-t border-gray-200"></div>
+                                    @endif
+                                    @if ($stats['pending'] > 0)
+                                        <form method="POST" action="{{ route('hr.monitor.cancel-pending') }}"
+                                            onsubmit="return confirm('هل أنت متأكد من إلغاء جميع Jobs المعلقة؟')" class="block">
+                                            @csrf
+                                            <button type="submit" class="w-full text-right px-4 py-2 text-sm hover:bg-gray-100 flex items-center text-orange-600">
+                                                <span class="ml-2">❌</span> إلغاء Jobs المعلقة
+                                            </button>
+                                        </form>
+                                        <div class="border-t border-gray-200"></div>
+                                    @endif
+                                    <a href="{{ route('hr.monitor.export-stats') }}" target="_blank"
+                                        class="flex items-center px-4 py-2 text-sm hover:bg-gray-100">
+                                        <span class="ml-2">📥</span> تصدير الإحصائيات (JSON)
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+
                         <a href="{{ route('hr.monitor.manual-recalculation') }}"
-                            class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition font-semibold flex items-center">
-                            <svg class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                            </svg>
-                            إعادة حساب يدوية
+                            class="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 transition font-semibold">
+                            ⚙️ إعادة حساب يدوية
                         </a>
+                        <button id="refresh-btn"
+                            class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition font-semibold">
+                            🔄 تحديث
+                        </button>
                     </div>
                 </div>
             </div>
 
-            {{-- Quick Statistics Cards --}}
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
-                {{-- Pending Jobs --}}
-                <div class="bg-white rounded-lg shadow-lg overflow-hidden hover:shadow-xl transition">
-                    <div class="bg-gradient-to-r from-yellow-400 to-orange-400 p-4">
-                        <div class="flex items-center justify-between">
-                            <div>
-                                <p class="text-yellow-900 text-sm font-semibold uppercase">Jobs المعلقة</p>
-                                <p class="text-yellow-900 text-3xl font-bold mt-2" id="pending-jobs">
-                                    {{ number_format($stats['pending']) }}</p>
-                            </div>
-                            <div class="bg-white bg-opacity-30 rounded-full p-3">
-                                <svg class="w-8 h-8 text-yellow-900" fill="none" stroke="currentColor"
-                                    viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                </svg>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="bg-yellow-50 px-4 py-2 text-xs text-yellow-800">
-                        في انتظار المعالجة
-                    </div>
-                </div>
+            {{-- نظرة سريعة - Progress Overview --}}
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg mb-6">
+                <div class="p-6">
+                    <h3 class="text-lg font-semibold mb-4 border-b pb-2">📊 نظرة سريعة</h3>
 
-                {{-- Processing Jobs --}}
-                <div class="bg-white rounded-lg shadow-lg overflow-hidden hover:shadow-xl transition">
-                    <div class="bg-gradient-to-r from-blue-400 to-cyan-400 p-4">
-                        <div class="flex items-center justify-between">
-                            <div>
-                                <p class="text-blue-900 text-sm font-semibold uppercase">قيد المعالجة</p>
-                                <p class="text-blue-900 text-3xl font-bold mt-2" id="processing-jobs">
-                                    {{ number_format($stats['processing']) }}</p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {{-- Progress Bar --}}
+                        <div>
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="text-sm font-semibold text-gray-700">تقدم المعالجة</span>
+                                <span class="text-sm text-gray-600">
+                                    {{ number_format($stats['total_employees'] - $stats['pending']) }} / {{ number_format($stats['total_employees']) }}
+                                </span>
                             </div>
-                            <div class="bg-white bg-opacity-30 rounded-full p-3">
-                                <svg class="w-8 h-8 text-blue-900 animate-spin-slow" fill="none"
-                                    stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                </svg>
+                            @php
+                                $progressPercentage = $stats['total_employees'] > 0
+                                    ? round((($stats['total_employees'] - $stats['pending']) / $stats['total_employees']) * 100, 1)
+                                    : 100;
+                            @endphp
+                            <div class="w-full bg-gray-200 rounded-full h-4">
+                                <div class="bg-gradient-to-r from-blue-500 to-green-500 h-4 rounded-full transition-all duration-500 flex items-center justify-center text-xs text-white font-bold"
+                                    style="width: {{ $progressPercentage }}%">
+                                    {{ $progressPercentage }}%
+                                </div>
                             </div>
+                            <p class="text-xs text-gray-500 mt-1">من إجمالي الموظفين</p>
                         </div>
-                    </div>
-                    <div class="bg-blue-50 px-4 py-2 text-xs text-blue-800">
-                        يتم تنفيذها الآن
-                    </div>
-                </div>
 
-                {{-- Failed Jobs --}}
-                <div class="bg-white rounded-lg shadow-lg overflow-hidden hover:shadow-xl transition">
-                    <div class="bg-gradient-to-r from-red-400 to-pink-400 p-4">
-                        <div class="flex items-center justify-between">
-                            <div>
-                                <p class="text-red-900 text-sm font-semibold uppercase">Jobs فاشلة</p>
-                                <p class="text-red-900 text-3xl font-bold mt-2" id="failed-jobs">
-                                    {{ number_format($stats['failed']) }}</p>
+                        {{-- معدل النجاح --}}
+                        <div>
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="text-sm font-semibold text-gray-700">معدل النجاح</span>
+                                @php
+                                    $totalProcessed = $stats['completed_today'] + $stats['failed'];
+                                    $successRate = $totalProcessed > 0
+                                        ? round(($stats['completed_today'] / $totalProcessed) * 100, 1)
+                                        : 100;
+                                @endphp
+                                <span class="text-sm font-bold {{ $successRate >= 95 ? 'text-green-600' : ($successRate >= 80 ? 'text-yellow-600' : 'text-red-600') }}">
+                                    {{ $successRate }}%
+                                </span>
                             </div>
-                            <div class="bg-white bg-opacity-30 rounded-full p-3">
-                                <svg class="w-8 h-8 text-red-900" fill="none" stroke="currentColor"
-                                    viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                                </svg>
+                            <div class="w-full bg-gray-200 rounded-full h-4">
+                                <div class="h-4 rounded-full transition-all duration-500 flex items-center justify-center text-xs text-white font-bold
+                                    {{ $successRate >= 95 ? 'bg-green-500' : ($successRate >= 80 ? 'bg-yellow-500' : 'bg-red-500') }}"
+                                    style="width: {{ $successRate }}%">
+                                    {{ $successRate }}%
+                                </div>
                             </div>
+                            <p class="text-xs text-gray-500 mt-1">{{ number_format($stats['completed_today']) }} نجح، {{ number_format($stats['failed']) }} فشل</p>
                         </div>
                     </div>
-                    <div class="bg-red-50 px-4 py-2 text-xs text-red-800">
-                        تحتاج إلى انتباه
-                    </div>
-                </div>
 
-                {{-- Recently Completed --}}
-                <div class="bg-white rounded-lg shadow-lg overflow-hidden hover:shadow-xl transition">
-                    <div class="bg-gradient-to-r from-green-400 to-emerald-400 p-4">
-                        <div class="flex items-center justify-between">
-                            <div>
-                                <p class="text-green-900 text-sm font-semibold uppercase">تم التحديث مؤخراً</p>
-                                <p class="text-green-900 text-3xl font-bold mt-2" id="completed-recently">
-                                    {{ number_format($stats['completed_recently']) }}</p>
-                                <p class="text-green-800 text-xs mt-1">من أصل
-                                    {{ number_format($stats['total_employees']) }}</p>
-                            </div>
-                            <div class="bg-white bg-opacity-30 rounded-full p-3">
-                                <svg class="w-8 h-8 text-green-900" fill="none" stroke="currentColor"
-                                    viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                </svg>
-                            </div>
+                    {{-- معلومات إضافية --}}
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6 pt-4 border-t">
+                        <div class="text-center">
+                            <p class="text-2xl font-bold text-blue-600">{{ number_format($stats['completed_recently']) }}</p>
+                            <p class="text-xs text-gray-600 mt-1">تم تحديثها الساعة الأخيرة</p>
                         </div>
-                    </div>
-                    <div class="bg-green-50 px-4 py-2 text-xs text-green-800">
-                        خلال الساعة الأخيرة
+                        <div class="text-center">
+                            <p class="text-2xl font-bold text-green-600">{{ number_format($stats['completed_today']) }}</p>
+                            <p class="text-xs text-gray-600 mt-1">تم تحديثها اليوم</p>
+                        </div>
+                        @php
+                            $processingRate = $stats['completed_recently'] > 0 ? $stats['completed_recently'] * 60 : 0;
+                            $estimatedMinutes = $stats['pending'] > 0 && $processingRate > 0
+                                ? round($stats['pending'] / ($processingRate / 60))
+                                : 0;
+                        @endphp
+                        <div class="text-center">
+                            <p class="text-2xl font-bold text-purple-600">{{ number_format($processingRate) }}</p>
+                            <p class="text-xs text-gray-600 mt-1">موظف/ساعة (تقريبي)</p>
+                        </div>
+                        <div class="text-center">
+                            <p class="text-2xl font-bold text-orange-600">
+                                @if($estimatedMinutes > 60)
+                                    {{ round($estimatedMinutes / 60, 1) }}h
+                                @elseif($estimatedMinutes > 0)
+                                    {{ $estimatedMinutes }}m
+                                @else
+                                    --
+                                @endif
+                            </p>
+                            <p class="text-xs text-gray-600 mt-1">الوقت المتوقع للإنهاء</p>
+                        </div>
                     </div>
                 </div>
             </div>
 
-            {{-- Main Content Grid --}}
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-                {{-- Recent Pending Jobs --}}
-                <div class="bg-white rounded-lg shadow-lg overflow-hidden">
-                    <div
-                        class="bg-gradient-to-r from-gray-700 to-gray-800 px-6 py-4 flex justify-between items-center">
-                        <h3 class="text-white font-semibold flex items-center">
-                            <svg class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M4 6h16M4 10h16M4 14h16M4 18h16" />
-                            </svg>
-                            آخر Jobs المضافة
+            {{-- تنبيهات ذكية --}}
+            @php
+                $hasWarnings = false;
+                $warnings = [];
+
+                // تحذير: Jobs فاشلة كثيرة
+                if ($stats['failed'] > 10) {
+                    $hasWarnings = true;
+                    $warnings[] = [
+                        'type' => 'error',
+                        'icon' => '❌',
+                        'title' => 'عدد كبير من Jobs الفاشلة',
+                        'message' => "يوجد {$stats['failed']} Job فاشل. يرجى مراجعة الأخطاء وإعادة المحاولة.",
+                    ];
+                }
+
+                // تحذير: لا توجد معالجة نشطة
+                if ($stats['pending'] > 0 && $stats['processing'] == 0 && $stats['completed_recently'] == 0) {
+                    $hasWarnings = true;
+                    $warnings[] = [
+                        'type' => 'warning',
+                        'icon' => '⚠️',
+                        'title' => 'توقف المعالجة',
+                        'message' => "يوجد {$stats['pending']} Job معلق ولكن لا توجد معالجة نشطة. قم بتشغيل start-queue-worker.bat لتشغيل 5 Workers.",
+                    ];
+                }
+
+                // تنبيه: عدد قليل من Workers
+                if ($stats['pending'] > 100 && $stats['processing'] > 0 && $stats['processing'] < 3) {
+                    $hasWarnings = true;
+                    $warnings[] = [
+                        'type' => 'warning',
+                        'icon' => '🐌',
+                        'title' => 'عدد Workers قليل',
+                        'message' => "يوجد {$stats['pending']} Job معلق لكن فقط {$stats['processing']} Workers تعمل. قم بتشغيل start-queue-worker.bat للحصول على 5 Workers لمعالجة أسرع.",
+                    ];
+                }
+
+                // تنبيه: معدل نجاح منخفض
+                if ($successRate < 80 && $totalProcessed > 10) {
+                    $hasWarnings = true;
+                    $warnings[] = [
+                        'type' => 'warning',
+                        'icon' => '📉',
+                        'title' => 'معدل نجاح منخفض',
+                        'message' => "معدل النجاح {$successRate}% فقط. قد تحتاج إلى مراجعة الأخطاء.",
+                    ];
+                }
+
+                // معلومة: كل شيء يعمل بشكل جيد
+                if (!$hasWarnings && $stats['pending'] == 0 && $stats['failed'] == 0) {
+                    $warnings[] = [
+                        'type' => 'success',
+                        'icon' => '✅',
+                        'title' => 'النظام يعمل بشكل ممتاز',
+                        'message' => 'لا توجد Jobs معلقة أو فاشلة. جميع العمليات تعمل بنجاح.',
+                    ];
+                }
+            @endphp
+
+            @if(count($warnings) > 0)
+                <div class="space-y-3 mb-6">
+                    @foreach($warnings as $warning)
+                        <div class="p-4 rounded-lg border-l-4
+                            {{ $warning['type'] === 'error' ? 'bg-red-50 border-red-500' : '' }}
+                            {{ $warning['type'] === 'warning' ? 'bg-yellow-50 border-yellow-500' : '' }}
+                            {{ $warning['type'] === 'success' ? 'bg-green-50 border-green-500' : '' }}">
+                            <div class="flex items-start">
+                                <span class="text-2xl mr-3">{{ $warning['icon'] }}</span>
+                                <div class="flex-1">
+                                    <h4 class="font-semibold
+                                        {{ $warning['type'] === 'error' ? 'text-red-800' : '' }}
+                                        {{ $warning['type'] === 'warning' ? 'text-yellow-800' : '' }}
+                                        {{ $warning['type'] === 'success' ? 'text-green-800' : '' }}">
+                                        {{ $warning['title'] }}
+                                    </h4>
+                                    <p class="text-sm mt-1
+                                        {{ $warning['type'] === 'error' ? 'text-red-700' : '' }}
+                                        {{ $warning['type'] === 'warning' ? 'text-yellow-700' : '' }}
+                                        {{ $warning['type'] === 'success' ? 'text-green-700' : '' }}">
+                                        {{ $warning['message'] }}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+
+            {{-- كروت الإحصائيات الرئيسية (3 كروت فقط) --}}
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+
+                {{-- Jobs المعلقة --}}
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition">
+                    <div class="p-6">
+                        <h3 class="text-lg font-semibold mb-4 border-b pb-2 flex items-center justify-between">
+                            <span>⏳ Jobs المعلقة</span>
+                            <span class="text-2xl font-bold text-yellow-600" id="pending-jobs">
+                                {{ number_format($stats['pending']) }}
+                            </span>
                         </h3>
+                        <div class="space-y-2 text-sm text-gray-700">
+                            <p>• في انتظار المعالجة</p>
+                            <p>• سيتم تنفيذها تلقائياً</p>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Jobs قيد التنفيذ --}}
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition">
+                    <div class="p-6">
+                        <h3 class="text-lg font-semibold mb-4 border-b pb-2 flex items-center justify-between">
+                            <span>⚙️ Jobs قيد التنفيذ</span>
+                            <span class="text-2xl font-bold text-blue-600" id="processing-jobs">
+                                {{ number_format($stats['processing']) }}
+                            </span>
+                        </h3>
+                        <div class="space-y-2 text-sm text-gray-700">
+                            <p>• يتم تنفيذها الآن</p>
+                            <p>• قيد المعالجة النشطة</p>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Jobs الفاشلة --}}
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition">
+                    <div class="p-6">
+                        <h3 class="text-lg font-semibold mb-4 border-b pb-2 flex items-center justify-between">
+                            <span>❌ Jobs الفاشلة</span>
+                            <span class="text-2xl font-bold text-red-600" id="failed-jobs">
+                                {{ number_format($stats['failed']) }}
+                            </span>
+                        </h3>
+                        <div class="space-y-2 text-sm text-gray-700">
+                            <p>• فشلت في التنفيذ</p>
+                            <p>• تحتاج إلى معالجة يدوية</p>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            {{-- قائمة Jobs المعلقة --}}
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg mb-6">
+                <div class="p-6">
+                    <div class="flex justify-between items-center mb-4 border-b pb-2">
+                        <h3 class="text-lg font-semibold">📋 قائمة Jobs المعلقة</h3>
                         @if ($stats['pending'] > 0)
                             <form method="POST" action="{{ route('hr.monitor.cancel-pending') }}"
                                 onsubmit="return confirm('هل أنت متأكد من إلغاء جميع Jobs المعلقة؟')">
                                 @csrf
                                 <button type="submit"
                                     class="px-3 py-1 bg-red-500 text-white text-sm rounded hover:bg-red-600 transition">
-                                    <svg class="w-4 h-4 inline ml-1" fill="none" stroke="currentColor"
-                                        viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M6 18L18 6M6 6l12 12" />
-                                    </svg>
                                     إلغاء الكل
                                 </button>
                             </form>
                         @endif
                     </div>
-                    <div class="p-6">
-                        @if (count($recentJobs) > 0)
-                            <div class="overflow-x-auto">
-                                <table class="min-w-full divide-y divide-gray-200">
-                                    <thead class="bg-gray-50">
-                                        <tr>
-                                            <th
-                                                class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                                ID</th>
-                                            <th
-                                                class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                                الاسم</th>
-                                            <th
-                                                class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                                Queue</th>
-                                            <th
-                                                class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                                المحاولات</th>
-                                            <th
-                                                class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                                التاريخ</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
-                                        @foreach ($recentJobs as $job)
-                                            <tr class="hover:bg-gray-50 transition">
-                                                <td
-                                                    class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
-                                                    {{ $job['id'] }}</td>
-                                                <td class="px-4 py-3 text-sm text-gray-600">
-                                                    {{ Str::limit($job['job_name'], 30) }}</td>
-                                                <td class="px-4 py-3 whitespace-nowrap">
-                                                    <span
-                                                        class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
-                                                        {{ $job['queue'] }}
-                                                    </span>
-                                                </td>
-                                                <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">
-                                                    {{ $job['attempts'] }}</td>
-                                                <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
-                                                    {{ $job['created_at'] }}</td>
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
-                        @else
-                            <div class="text-center py-12">
-                                <svg class="mx-auto h-16 w-16 text-gray-400 mb-4" fill="none"
-                                    stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
-                                </svg>
-                                <p class="text-gray-500 font-semibold">لا توجد Jobs معلقة</p>
-                                <p class="text-gray-400 text-sm mt-2">جميع المهام تم معالجتها</p>
-                            </div>
-                        @endif
-                    </div>
-                </div>
 
-                {{-- Failed Jobs --}}
-                <div class="bg-white rounded-lg shadow-lg overflow-hidden">
-                    <div class="bg-gradient-to-r from-red-600 to-pink-600 px-6 py-4 flex justify-between items-center">
-                        <h3 class="text-white font-semibold flex items-center">
-                            <svg class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                            Jobs الفاشلة
-                        </h3>
+                    @if (count($recentJobs) > 0)
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">ID</th>
+                                        <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">اسم Job</th>
+                                        <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Queue</th>
+                                        <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">المحاولات</th>
+                                        <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">التاريخ</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200">
+                                    @foreach ($recentJobs as $job)
+                                        <tr class="hover:bg-gray-50">
+                                            <td class="px-4 py-3 text-sm">{{ $job['id'] }}</td>
+                                            <td class="px-4 py-3 text-sm">{{ Str::limit($job['job_name'], 40) }}</td>
+                                            <td class="px-4 py-3 text-sm">
+                                                <span class="px-2 py-1 text-xs rounded-full bg-blue-100 text-blue-800">
+                                                    {{ $job['queue'] }}
+                                                </span>
+                                            </td>
+                                            <td class="px-4 py-3 text-sm">{{ $job['attempts'] }}</td>
+                                            <td class="px-4 py-3 text-sm text-gray-500">{{ $job['created_at'] }}</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @else
+                        <div class="text-center py-8">
+                            <p class="text-gray-500">✅ لا توجد Jobs معلقة</p>
+                            <p class="text-sm text-gray-400 mt-1">جميع المهام تم معالجتها</p>
+                        </div>
+                    @endif
+                </div>
+            </div>
+
+            {{-- قائمة Jobs قيد التنفيذ --}}
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg mb-6">
+                <div class="p-6">
+                    <h3 class="text-lg font-semibold mb-4 border-b pb-2">⚙️ قائمة Jobs قيد التنفيذ</h3>
+
+                    @if ($stats['processing'] > 0)
+                        <div class="text-center py-8">
+                            <div class="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mb-3"></div>
+                            <p class="text-gray-700 font-semibold">{{ number_format($stats['processing']) }} Job قيد التنفيذ الآن</p>
+                            <p class="text-sm text-gray-500 mt-1">سيتم إكمالها قريباً...</p>
+                        </div>
+                    @else
+                        <div class="text-center py-8">
+                            <p class="text-gray-500">✅ لا توجد Jobs قيد التنفيذ</p>
+                            <p class="text-sm text-gray-400 mt-1">النظام في وضع الخمول</p>
+                        </div>
+                    @endif
+                </div>
+            </div>
+
+            {{-- قائمة Jobs الفاشلة --}}
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg mb-6">
+                <div class="p-6">
+                    <div class="flex justify-between items-center mb-4 border-b pb-2">
+                        <h3 class="text-lg font-semibold">❌ قائمة Jobs الفاشلة</h3>
                         @if ($stats['failed'] > 0)
                             <div class="flex gap-2">
                                 <form method="POST" action="{{ route('hr.monitor.retry-all-failed') }}"
@@ -313,12 +420,7 @@
                                     @csrf
                                     <button type="submit"
                                         class="px-3 py-1 bg-yellow-500 text-white text-sm rounded hover:bg-yellow-600 transition">
-                                        <svg class="w-4 h-4 inline ml-1" fill="none" stroke="currentColor"
-                                            viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                                        </svg>
-                                        إعادة محاولة الكل
+                                        🔄 إعادة محاولة الكل
                                     </button>
                                 </form>
                                 <form method="POST" action="{{ route('hr.monitor.delete-all-failed') }}"
@@ -326,329 +428,101 @@
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit"
-                                        class="px-3 py-1 bg-red-700 text-white text-sm rounded hover:bg-red-800 transition">
-                                        <svg class="w-4 h-4 inline ml-1" fill="none" stroke="currentColor"
-                                            viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                        </svg>
-                                        حذف الكل
+                                        class="px-3 py-1 bg-red-500 text-white text-sm rounded hover:bg-red-600 transition">
+                                        🗑️ حذف الكل
                                     </button>
                                 </form>
                             </div>
                         @endif
                     </div>
-                    <div class="p-6">
-                        @if (count($failedJobs) > 0)
-                            <div class="space-y-3 max-h-96 overflow-y-auto">
-                                @foreach ($failedJobs as $job)
-                                    <div class="border border-red-200 rounded-lg p-4 hover:bg-red-50 transition">
-                                        <div class="flex justify-between items-start mb-2">
-                                            <div class="flex-1">
-                                                <div class="flex items-center gap-2 mb-1">
-                                                    <span class="font-semibold text-gray-900">ID:
-                                                        {{ $job['id'] }}</span>
-                                                    <span
-                                                        class="px-2 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-700">
-                                                        {{ $job['queue'] }}
-                                                    </span>
-                                                </div>
-                                                <p class="text-sm text-gray-600 mb-1">{{ $job['job_name'] }}</p>
-                                                <p class="text-xs text-red-600 line-clamp-2"
-                                                    title="{{ $job['exception'] }}">
-                                                    {{ Str::limit($job['exception'], 100) }}
-                                                </p>
-                                                <p class="text-xs text-gray-500 mt-1">{{ $job['failed_at'] }}</p>
+
+                    @if (count($failedJobs) > 0)
+                        <div class="space-y-3">
+                            @foreach ($failedJobs as $job)
+                                <div class="border border-red-200 rounded p-4 hover:bg-red-50 transition">
+                                    <div class="flex justify-between items-start">
+                                        <div class="flex-1">
+                                            <div class="flex items-center gap-2 mb-2">
+                                                <span class="font-semibold text-gray-900">ID: {{ $job['id'] }}</span>
+                                                <span class="px-2 py-1 text-xs rounded-full bg-gray-100 text-gray-700">
+                                                    {{ $job['queue'] }}
+                                                </span>
                                             </div>
-                                            <div class="flex gap-2 mr-3">
-                                                <form method="POST"
-                                                    action="{{ route('hr.monitor.retry-failed', $job['id']) }}">
-                                                    @csrf
-                                                    <button type="submit"
-                                                        class="p-2 bg-yellow-500 text-white rounded hover:bg-yellow-600 transition"
-                                                        title="إعادة محاولة">
-                                                        <svg class="w-4 h-4" fill="none" stroke="currentColor"
-                                                            viewBox="0 0 24 24">
-                                                            <path stroke-linecap="round" stroke-linejoin="round"
-                                                                stroke-width="2"
-                                                                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                                                        </svg>
-                                                    </button>
-                                                </form>
-                                                <form method="POST"
-                                                    action="{{ route('hr.monitor.delete-failed', $job['id']) }}">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button type="submit"
-                                                        class="p-2 bg-red-500 text-white rounded hover:bg-red-600 transition"
-                                                        title="حذف">
-                                                        <svg class="w-4 h-4" fill="none" stroke="currentColor"
-                                                            viewBox="0 0 24 24">
-                                                            <path stroke-linecap="round" stroke-linejoin="round"
-                                                                stroke-width="2"
-                                                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                                        </svg>
-                                                    </button>
-                                                </form>
-                                            </div>
+                                            <p class="text-sm text-gray-700 mb-1">{{ $job['job_name'] }}</p>
+                                            <p class="text-xs text-red-600 mb-1">{{ Str::limit($job['exception'], 150) }}</p>
+                                            <p class="text-xs text-gray-500">{{ $job['failed_at'] }}</p>
+                                        </div>
+                                        <div class="flex gap-2 mr-3">
+                                            <form method="POST" action="{{ route('hr.monitor.retry-failed', $job['id']) }}">
+                                                @csrf
+                                                <button type="submit"
+                                                    class="px-3 py-1 bg-yellow-500 text-white text-sm rounded hover:bg-yellow-600 transition"
+                                                    title="إعادة محاولة">
+                                                    🔄
+                                                </button>
+                                            </form>
+                                            <form method="POST" action="{{ route('hr.monitor.delete-failed', $job['id']) }}">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit"
+                                                    class="px-3 py-1 bg-red-500 text-white text-sm rounded hover:bg-red-600 transition"
+                                                    title="حذف">
+                                                    🗑️
+                                                </button>
+                                            </form>
                                         </div>
                                     </div>
-                                @endforeach
-                            </div>
-                        @else
-                            <div class="text-center py-12">
-                                <svg class="mx-auto h-16 w-16 text-green-400 mb-4" fill="none"
-                                    stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                </svg>
-                                <p class="text-gray-500 font-semibold">لا توجد Jobs فاشلة</p>
-                                <p class="text-gray-400 text-sm mt-2">جميع المهام تعمل بنجاح</p>
-                            </div>
-                        @endif
-                    </div>
-                </div>
-            </div>
-
-            {{-- Recently Completed Jobs Section --}}
-            <div class="bg-white rounded-lg shadow-lg overflow-hidden mb-6">
-                <div class="bg-gradient-to-r from-green-600 to-emerald-600 px-6 py-4">
-                    <h3 class="text-white font-semibold flex items-center">
-                        <svg class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
-                        </svg>
-                        آخر العمليات المكتملة بنجاح
-                        <span class="mr-2 px-2 py-1 bg-white text-green-600 text-xs rounded-full font-bold">
-                            {{ count($completedJobs) }}
-                        </span>
-                    </h3>
-                </div>
-                <div class="p-6">
-                    @if (count($completedJobs) > 0)
-                        <div class="overflow-x-auto">
-                            <table class="min-w-full divide-y divide-gray-200">
-                                <thead class="bg-gray-50">
-                                    <tr>
-                                        <th
-                                            class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            الرقم الوظيفي</th>
-                                        <th
-                                            class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            اسم الموظف</th>
-                                        <th
-                                            class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            تاريخ العلاوة القادمة</th>
-                                        <th
-                                            class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            تاريخ الترفيع القادم</th>
-                                        <th
-                                            class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            وقت الإعادة حساب</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
-                                    @foreach ($completedJobs as $job)
-                                        <tr class="hover:bg-green-50 transition">
-                                            <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
-                                                {{ $job['employee_code'] }}</td>
-                                            <td class="px-4 py-3 text-sm text-gray-900">{{ $job['employee_name'] }}
-                                            </td>
-                                            <td class="px-4 py-3 whitespace-nowrap text-sm">
-                                                <span
-                                                    class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
-                                                    {{ $job['next_allowance'] }}
-                                                </span>
-                                            </td>
-                                            <td class="px-4 py-3 whitespace-nowrap text-sm">
-                                                <span
-                                                    class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-purple-100 text-purple-800">
-                                                    {{ $job['next_promotion'] }}
-                                                </span>
-                                            </td>
-                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500"
-                                                title="{{ $job['recalculated_at_full'] }}">
-                                                {{ $job['recalculated_at'] }}
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
+                                </div>
+                            @endforeach
                         </div>
                     @else
-                        <div class="text-center py-12">
-                            <svg class="mx-auto h-16 w-16 text-gray-400 mb-4" fill="none" stroke="currentColor"
-                                viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                            </svg>
-                            <p class="text-gray-500 font-semibold">لا توجد عمليات مكتملة مؤخراً</p>
-                            <p class="text-gray-400 text-sm mt-2">لم يتم تحديث أي موظف خلال الـ 24 ساعة الماضية</p>
+                        <div class="text-center py-8">
+                            <p class="text-gray-500">✅ لا توجد Jobs فاشلة</p>
+                            <p class="text-sm text-gray-400 mt-1">جميع المهام تعمل بنجاح</p>
                         </div>
                     @endif
-                </div>
-            </div>
-
-            {{-- Employee Statistics --}}
-            <div class="bg-white rounded-lg shadow-lg overflow-hidden">
-                <div class="bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-4">
-                    <h3 class="text-white font-semibold flex items-center">
-                        <svg class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                        </svg>
-                        إحصائيات الموظفين
-                    </h3>
-                </div>
-                <div class="p-6">
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                        <div
-                            class="text-center p-6 bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg border-2 border-blue-200">
-                            <svg class="w-12 h-12 mx-auto text-blue-600 mb-3" fill="none" stroke="currentColor"
-                                viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
-                            </svg>
-                            <h4 class="text-3xl font-bold text-blue-600">{{ number_format($employeeStats['total']) }}
-                            </h4>
-                            <p class="text-sm text-gray-600 mt-2 font-semibold">إجمالي الموظفين</p>
-                        </div>
-                        <div
-                            class="text-center p-6 bg-gradient-to-br from-cyan-50 to-cyan-100 rounded-lg border-2 border-cyan-200">
-                            <svg class="w-12 h-12 mx-auto text-cyan-600 mb-3" fill="none" stroke="currentColor"
-                                viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M7 11l5-5m0 0l5 5m-5-5v12" />
-                            </svg>
-                            <h4 class="text-3xl font-bold text-cyan-600">
-                                {{ number_format($employeeStats['with_allowance_date']) }}</h4>
-                            <p class="text-sm text-gray-600 mt-2 font-semibold">لديهم تاريخ علاوة</p>
-                        </div>
-                        <div
-                            class="text-center p-6 bg-gradient-to-br from-green-50 to-green-100 rounded-lg border-2 border-green-200">
-                            <svg class="w-12 h-12 mx-auto text-green-600 mb-3" fill="none" stroke="currentColor"
-                                viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
-                            </svg>
-                            <h4 class="text-3xl font-bold text-green-600">
-                                {{ number_format($employeeStats['with_promotion_date']) }}</h4>
-                            <p class="text-sm text-gray-600 mt-2 font-semibold">لديهم تاريخ ترفيع</p>
-                        </div>
-                        <div
-                            class="text-center p-6 bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg border-2 border-purple-200">
-                            <svg class="w-12 h-12 mx-auto text-purple-600 mb-3" fill="none" stroke="currentColor"
-                                viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                            </svg>
-                            <h4 class="text-3xl font-bold text-purple-600">
-                                {{ $employeeStats['percentage_calculated'] }}%</h4>
-                            <p class="text-sm text-gray-600 mt-2 font-semibold">نسبة المحسوبة مؤخراً</p>
-                            <div class="mt-3 w-full bg-gray-200 rounded-full h-2">
-                                <div class="bg-purple-600 h-2 rounded-full transition-all duration-1000"
-                                    style="width: {{ $employeeStats['percentage_calculated'] }}%"></div>
-                            </div>
-                        </div>
-                    </div>
                 </div>
             </div>
 
         </div>
     </div>
 
-    <style>
-        @keyframes fade-in {
-            from {
-                opacity: 0;
-                transform: translateY(-10px);
-            }
-
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        .animate-fade-in {
-            animation: fade-in 0.3s ease-out;
-        }
-
-        @keyframes spin-slow {
-            from {
-                transform: rotate(0deg);
-            }
-
-            to {
-                transform: rotate(360deg);
-            }
-        }
-
-        .animate-spin-slow {
-            animation: spin-slow 3s linear infinite;
-        }
-
-        .line-clamp-2 {
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-        }
-
-        #refresh-btn:hover #refresh-icon {
-            animation: spin-slow 1s linear;
-        }
-    </style>
-
     <script>
-        $(document).ready(function() {
-            // Auto-refresh every 10 seconds
-            setInterval(function() {
-                refreshStats();
-            }, 10000);
+        // دالة toggle للـ dropdown
+        function toggleDropdown() {
+            const dropdown = document.getElementById('dropdown-menu');
+            dropdown.classList.toggle('hidden');
+        }
 
-            // Manual refresh button
-            $('#refresh-btn').click(function() {
-                const icon = $(this).find('#refresh-icon');
-                icon.addClass('animate-spin-slow');
+        // إغلاق الـ dropdown عند النقر خارجه
+        window.addEventListener('click', function(e) {
+            const dropdown = document.getElementById('quick-tools-dropdown');
+            const dropdownMenu = document.getElementById('dropdown-menu');
+            if (dropdown && !dropdown.contains(e.target)) {
+                dropdownMenu.classList.add('hidden');
+            }
+        });
 
-                refreshStats();
+        document.addEventListener('DOMContentLoaded', function() {
+            // زر التحديث اليدوي
+            const refreshBtn = document.getElementById('refresh-btn');
+            if (refreshBtn) {
+                refreshBtn.addEventListener('click', function() {
+                    // تغيير نص الزر
+                    this.innerHTML = '⏳ جاري التحديث...';
+                    this.disabled = true;
 
-                setTimeout(function() {
-                    icon.removeClass('animate-spin-slow');
-                }, 1000);
-            });
-
-            function refreshStats() {
-                $.ajax({
-                    url: '{{ route('hr.monitor.live-stats') }}',
-                    method: 'GET',
-                    success: function(response) {
-                        if (response.success) {
-                            // Update stats with animation
-                            updateNumber('#pending-jobs', response.stats.pending);
-                            updateNumber('#processing-jobs', response.stats.processing);
-                            updateNumber('#failed-jobs', response.stats.failed);
-                            updateNumber('#completed-recently', response.stats.completed_recently);
-                            $('#last-update').text(response.timestamp);
-                        }
-                    },
-                    error: function() {
-                        console.error('Failed to refresh stats');
-                    }
+                    // إعادة تحميل الصفحة
+                    setTimeout(function() {
+                        window.location.reload();
+                    }, 300);
                 });
             }
 
-            function updateNumber(selector, newValue) {
-                const element = $(selector);
-                const currentValue = parseInt(element.text().replace(/,/g, '')) || 0;
-
-                if (currentValue !== newValue) {
-                    element.fadeOut(200, function() {
-                        element.text(newValue.toLocaleString()).fadeIn(200);
-                    });
-                }
-            }
+            // تحديث تلقائي كل 30 ثانية
+            setInterval(function() {
+                window.location.reload();
+            }, 30000);
         });
     </script>
 

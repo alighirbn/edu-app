@@ -14,7 +14,10 @@
       "Bash(powershell \"Get-ChildItem -Path c:\\xampp\\htdocs\\edu-app\\app\\Http\\Controllers -Recurse -Filter *EmployeeSearch*.php | Select-Object FullName\")",
       "Bash(powershell \"Get-Content c:\\xampp\\htdocs\\edu-app\\database\\migrations\\*create_employees*.php -Tail 100\")",
       "Bash(dir /b c:xampphtdocsedu-appdatabasemigrations*employee*)",
-      "Bash(powershell \"Get-ChildItem c:\\xampp\\htdocs\\edu-app\\database\\migrations\\ -Filter *employee* | Select-Object Name\")"
+      "Bash(powershell \"Get-ChildItem c:\\xampp\\htdocs\\edu-app\\database\\migrations\\ -Filter *employee* | Select-Object Name\")",
+      "Bash(find:*)",
+      "Bash(composer require:*)",
+      "Bash(php artisan tinker:*)"
     ],
     "deny": [],
     "ask": []

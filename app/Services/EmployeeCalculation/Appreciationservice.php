@@ -577,11 +577,17 @@ class AppreciationService
      */
     public function getTotalAdvancementMonths(Employee $employee, string $purpose = 'allowance'): int
     {
-        if (!$employee->hiring_date) {
+        // ✅ استخدام appointment_date (الحقل الصحيح) بدلاً من hiring_date
+        // ✅ مع fallback لـ career_stage_date أو job_grade_date إذا لم يكن موجوداً
+        $startDate = $employee->appointment_date
+            ?? $employee->career_stage_date
+            ?? $employee->job_grade_date;
+
+        if (!$startDate) {
             return 0;
         }
 
-        $hiringDate = Carbon::parse($employee->hiring_date);
+        $hiringDate = Carbon::parse($startDate);
         return $this->calculateAdvancementMonths($employee, $hiringDate, $purpose, true);
     }
 

@@ -18,12 +18,12 @@ class JobGradeRuleSeeder extends Seeder
             [
                 'job_grade' => 1,
                 'required_service_years' => 0,
-                'max_allowances' => 0,
+                'max_allowances' => 30,
                 'allowance_amount' => 20,
                 'can_promote' => false,
                 'notes' => 'الدرجة الأولى - أعلى درجة وظيفية',
             ],
-            
+
             // الدرجة الثانية
             [
                 'job_grade' => 2,
@@ -33,7 +33,7 @@ class JobGradeRuleSeeder extends Seeder
                 'can_promote' => true,
                 'notes' => '4 علاوات خلال 5 سنوات',
             ],
-            
+
             // الدرجة الثالثة
             [
                 'job_grade' => 3,
@@ -43,7 +43,7 @@ class JobGradeRuleSeeder extends Seeder
                 'can_promote' => true,
                 'notes' => '4 علاوات خلال 5 سنوات',
             ],
-            
+
             // الدرجة الرابعة
             [
                 'job_grade' => 4,
@@ -53,7 +53,7 @@ class JobGradeRuleSeeder extends Seeder
                 'can_promote' => true,
                 'notes' => '4 علاوات خلال 5 سنوات',
             ],
-            
+
             // الدرجة الخامسة
             [
                 'job_grade' => 5,
@@ -63,7 +63,7 @@ class JobGradeRuleSeeder extends Seeder
                 'can_promote' => true,
                 'notes' => '4 علاوات خلال 5 سنوات',
             ],
-            
+
             // الدرجة السادسة
             [
                 'job_grade' => 6,
@@ -73,7 +73,7 @@ class JobGradeRuleSeeder extends Seeder
                 'can_promote' => true,
                 'notes' => '3 علاوات خلال 4 سنوات',
             ],
-            
+
             // الدرجة السابعة
             [
                 'job_grade' => 7,
@@ -83,7 +83,7 @@ class JobGradeRuleSeeder extends Seeder
                 'can_promote' => true,
                 'notes' => '3 علاوات خلال 4 سنوات',
             ],
-            
+
             // الدرجة الثامنة
             [
                 'job_grade' => 8,
@@ -93,7 +93,7 @@ class JobGradeRuleSeeder extends Seeder
                 'can_promote' => true,
                 'notes' => '3 علاوات خلال 4 سنوات',
             ],
-            
+
             // الدرجة التاسعة
             [
                 'job_grade' => 9,
@@ -103,7 +103,7 @@ class JobGradeRuleSeeder extends Seeder
                 'can_promote' => true,
                 'notes' => '3 علاوات خلال 4 سنوات',
             ],
-            
+
             // الدرجة العاشرة
             [
                 'job_grade' => 10,

@@ -67,44 +67,166 @@
                 <div class="bg-white shadow rounded-lg p-6">
                     <div class="flex justify-between mb-4">
                         <h3 class="font-semibold">استحقاق العلاوة</h3>
-                        <span
-                            class="px-3 py-1 rounded text-sm 
-                            {{ $allowanceEligibility ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600' }}">
-                            {{ $allowanceEligibility ? 'مستحق' : 'غير مستحق' }}
-                        </span>
+                        @if(isset($allowanceDetails['has_missing_data']) && $allowanceDetails['has_missing_data'])
+                            <span class="px-3 py-1 rounded text-sm bg-red-100 text-red-700">
+                                بيانات ناقصة
+                            </span>
+                        @else
+                            <span
+                                class="px-3 py-1 rounded text-sm
+                                {{ $allowanceEligibility ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600' }}">
+                                {{ $allowanceEligibility ? 'مستحق' : 'غير مستحق' }}
+                            </span>
+                        @endif
                     </div>
 
-                    <div class="text-sm space-y-2">
-                        <p><span class="text-gray-600">تاريخ الاستحقاق:</span>
-                            <span class="font-semibold">{{ $employee->next_allowance_date }}</span>
-                        </p>
+                    @if(isset($allowanceDetails['has_missing_data']) && $allowanceDetails['has_missing_data'])
+                        {{-- عرض رسالة النقص في البيانات --}}
+                        <div class="p-4 bg-red-50 border-r-4 border-red-400 rounded-lg">
+                            <p class="text-red-800 font-medium mb-2">
+                                ⚠️ لا يمكن حساب استحقاق العلاوة بسبب نقص في البيانات التالية:
+                            </p>
+                            <ul class="list-disc list-inside text-red-700 text-sm space-y-1">
+                                @foreach($allowanceDetails['missing_data'] as $missing)
+                                    <li>{{ $missing }}</li>
+                                @endforeach
+                            </ul>
+                            <p class="mt-3 text-red-600 text-xs">
+                                الرجاء إكمال البيانات الناقصة لإجراء الحساب بشكل دقيق وصحيح.
+                            </p>
+                        </div>
+                    @else
+                        {{-- عرض البيانات العادية --}}
+                        <div class="text-sm space-y-2">
+                            <p><span class="text-gray-600">تاريخ الاستحقاق:</span>
+                                <span class="font-semibold">{{ $allowanceDetails['next_allowance_date'] ?? 'غير محدد' }}</span>
+                            </p>
 
-                        <p><span class="text-gray-600">الأشهر المتبقية:</span>
-                            <span class="font-semibold">{{ $allowanceDetails['months_remaining'] }}</span>
-                        </p>
-                    </div>
+                            <p><span class="text-gray-600">الأشهر المتبقية:</span>
+                                <span class="font-semibold">{{ $allowanceDetails['months_remaining'] ?? 'غير محدد' }}</span>
+                            </p>
+
+                            {{-- تفاصيل الحساب --}}
+                            <details class="mt-3">
+                                <summary class="cursor-pointer text-blue-600 hover:text-blue-800 font-medium">
+                                    📊 تفاصيل الحساب
+                                </summary>
+                                <div class="mt-3 p-3 bg-gray-50 rounded text-xs space-y-1">
+                                    <p><strong>تاريخ البداية:</strong> {{ $allowanceDetails['start_date'] }}
+                                        <span class="text-gray-500">({{ $allowanceDetails['start_date_source'] }})</span>
+                                    </p>
+                                    <p><strong>الأشهر الأساسية:</strong> {{ $allowanceDetails['base_months'] }} شهر</p>
+                                    <p><strong>القدم (كتب الشكر):</strong>
+                                        <span class="text-green-600 font-bold">-{{ $allowanceDetails['advancement_months'] }}</span> شهر
+                                    </p>
+                                    <p><strong>التأخير (عقوبات):</strong>
+                                        <span class="text-red-600 font-bold">+{{ $allowanceDetails['delay_months'] }}</span> شهر
+                                    </p>
+                                    <hr class="my-2">
+                                    <p class="font-bold">المعادلة: {{ $allowanceDetails['calculation_formula'] }}</p>
+                                    @if($allowanceDetails['leave_excluded_months'] > 0)
+                                        <p class="text-orange-600">
+                                            <strong>⚠️ إجازات مؤثرة:</strong> +{{ $allowanceDetails['leave_excluded_months'] }} شهر
+                                        </p>
+                                    @endif
+                                </div>
+                            </details>
+                        </div>
+                    @endif
                 </div>
 
                 {{-- الترفيع --}}
                 <div class="bg-white shadow rounded-lg p-6">
                     <div class="flex justify-between mb-4">
                         <h3 class="font-semibold">استحقاق الترفيع</h3>
-                        <span
-                            class="px-3 py-1 rounded text-sm 
-                            {{ $promotionEligibility ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600' }}">
-                            {{ $promotionEligibility ? 'مستحق' : 'غير مستحق' }}
-                        </span>
+                        @if($employee->job_grade_id <= 1)
+                            <span class="px-3 py-1 rounded text-sm bg-blue-100 text-blue-700">
+                                في أعلى درجة
+                            </span>
+                        @elseif(isset($promotionDetails['has_missing_data']) && $promotionDetails['has_missing_data'])
+                            <span class="px-3 py-1 rounded text-sm bg-red-100 text-red-700">
+                                بيانات ناقصة
+                            </span>
+                        @else
+                            <span
+                                class="px-3 py-1 rounded text-sm
+                                {{ $promotionEligibility ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600' }}">
+                                {{ $promotionEligibility ? 'مستحق' : 'غير مستحق' }}
+                            </span>
+                        @endif
                     </div>
 
-                    <div class="text-sm space-y-2">
-                        <p><span class="text-gray-600">تاريخ الاستحقاق:</span>
-                            <span class="font-semibold">{{ $employee->next_promotion_date }}</span>
-                        </p>
+                    @if($employee->job_grade_id <= 1)
+                        {{-- الموظف في الدرجة الأولى - لا يمكن الترفيع --}}
+                        <div class="text-sm p-4 bg-blue-50 rounded-lg border border-blue-200">
+                            <p class="text-blue-800 font-medium mb-2">
+                                🏆 الموظف في الدرجة الأولى (أعلى درجة وظيفية)
+                            </p>
+                            <p class="text-blue-700 text-xs">
+                                لا يمكن الترفيع إلى درجة أعلى. يمكن الحصول على علاوات سنوية فقط.
+                            </p>
+                        </div>
+                    @elseif(isset($promotionDetails['has_missing_data']) && $promotionDetails['has_missing_data'])
+                        {{-- عرض رسالة النقص في البيانات --}}
+                        <div class="p-4 bg-red-50 border-r-4 border-red-400 rounded-lg">
+                            <p class="text-red-800 font-medium mb-2">
+                                ⚠️ لا يمكن حساب استحقاق الترفيع بسبب نقص في البيانات التالية:
+                            </p>
+                            <ul class="list-disc list-inside text-red-700 text-sm space-y-1">
+                                @foreach($promotionDetails['missing_data'] as $missing)
+                                    <li>{{ $missing }}</li>
+                                @endforeach
+                            </ul>
+                            <p class="mt-3 text-red-600 text-xs">
+                                الرجاء إكمال البيانات الناقصة لإجراء الحساب بشكل دقيق وصحيح.
+                            </p>
+                        </div>
+                    @else
+                        {{-- الموظف يمكن ترفيعه --}}
+                        <div class="text-sm space-y-2">
+                            <p><span class="text-gray-600">تاريخ الاستحقاق:</span>
+                                <span class="font-semibold">{{ $promotionDetails['next_promotion_date'] ?? 'غير محدد' }}</span>
+                            </p>
 
-                        <p><span class="text-gray-600">الأشهر المتبقية:</span>
-                            <span class="font-semibold">{{ $promotionDetails['months_remaining'] }}</span>
-                        </p>
-                    </div>
+                            <p><span class="text-gray-600">الأشهر المتبقية:</span>
+                                <span class="font-semibold">{{ $promotionDetails['months_remaining'] ?? 'غير محدد' }}</span>
+                            </p>
+
+                            {{-- تفاصيل الحساب --}}
+                            @if(isset($promotionDetails['grade_start_date']))
+                                <details class="mt-3">
+                                    <summary class="cursor-pointer text-blue-600 hover:text-blue-800 font-medium">
+                                        📊 تفاصيل الحساب
+                                    </summary>
+                                    <div class="mt-3 p-3 bg-gray-50 rounded text-xs space-y-1">
+                                        <p><strong>تاريخ بداية الدرجة:</strong> {{ $promotionDetails['grade_start_date'] }}
+                                            <span class="text-gray-500">({{ $promotionDetails['grade_start_date_source'] }})</span>
+                                        </p>
+                                        <p><strong>الأشهر المطلوبة:</strong> {{ $promotionDetails['required_base_months'] }} شهر</p>
+                                        <p><strong>القدم (كتب شكر):</strong>
+                                            <span class="text-green-600 font-bold">-{{ $promotionDetails['appreciation_credit_months'] }}</span> شهر
+                                        </p>
+                                        <p><strong>القدم (أكاديمي):</strong>
+                                            <span class="text-green-600 font-bold">-{{ $promotionDetails['academic_credit_months'] }}</span> شهر
+                                        </p>
+                                        <p><strong>القدم (محمول):</strong>
+                                            <span class="text-green-600 font-bold">-{{ $promotionDetails['carried_service_months'] }}</span> شهر
+                                        </p>
+                                        <p><strong>التأخير (عقوبات):</strong>
+                                            <span class="text-red-600 font-bold">+{{ $promotionDetails['penalty_delay_months'] }}</span> شهر
+                                        </p>
+                                        <hr class="my-2">
+                                        <p class="font-bold">المعادلة: {{ $promotionDetails['calculation_formula'] }}</p>
+                                        @if($promotionDetails['leave_excluded_months'] > 0)
+                                            <p class="text-orange-600">
+                                                <strong>⚠️ إجازات مؤثرة:</strong> +{{ $promotionDetails['leave_excluded_months'] }} شهر
+                                            </p>
+                                        @endif
+                                    </div>
+                                </details>
+                            @endif
+                        </div>
+                    @endif
                 </div>
 
             </div>
@@ -128,10 +250,43 @@
                         </div>
 
                         <div class="p-3 bg-green-50 rounded">
-                            <div class="text-xl font-bold">{{ $appreciationStats['total_months'] }}</div>
-                            <div class="text-xs text-gray-600">أشهر قدم</div>
+                            <div class="text-xl font-bold
+                                {{ $appreciationStats['total_months'] > 0 ? 'text-green-600' : 'text-gray-400' }}">
+                                {{ $appreciationStats['total_months'] }}
+                            </div>
+                            <div class="text-xs text-gray-600">أشهر قدم متاحة</div>
                         </div>
                     </div>
+
+                    {{-- توضيح القدم = 0 --}}
+                    @if($appreciationStats['total_count'] > 0 && $appreciationStats['total_months'] == 0)
+                        <div class="mt-3 p-3 bg-orange-50 border-r-4 border-orange-400 rounded">
+                            <p class="text-sm text-orange-800">
+                                <strong>⚠️ ملاحظة:</strong> لديك {{ $appreciationStats['total_count'] }} كتب شكر
+                                ولكن القدم المتاح = 0. هذا يعني أن كتب الشكر تم استخدامها في علاوات/ترفيعات سابقة.
+                            </p>
+                            <details class="mt-2">
+                                <summary class="cursor-pointer text-orange-700 hover:text-orange-900 text-xs font-medium">
+                                    عرض تفاصيل الاستخدام
+                                </summary>
+                                <div class="mt-2 text-xs text-gray-700 space-y-1">
+                                    @foreach($appreciationLetters as $letter)
+                                        <div class="p-2 bg-white rounded border">
+                                            <strong>{{ $letter['title'] }}</strong> ({{ $letter['year'] }})
+                                            @if($letter['usage']['is_used'])
+                                                <span class="text-red-600 block text-xs">
+                                                    ✓ مستخدم في: {{ $letter['usage']['used_for_allowance'] ? 'علاوة' : '' }}
+                                                    {{ $letter['usage']['used_for_promotion'] ? 'ترفيع' : '' }}
+                                                </span>
+                                            @else
+                                                <span class="text-green-600 block text-xs">✓ متاح للاستخدام</span>
+                                            @endif
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </details>
+                        </div>
+                    @endif
                 </div>
 
                 {{-- العقوبات --}}
