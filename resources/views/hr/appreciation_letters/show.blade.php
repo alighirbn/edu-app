@@ -29,10 +29,6 @@
                                     <span class="px-3 py-1 inline-flex text-sm leading-5 font-semibold rounded-full bg-gray-100 text-gray-800">
                                         <i class="fas fa-file ml-1"></i> مسودة
                                     </span>
-                                @elseif($letter->status == 'pending')
-                                    <span class="px-3 py-1 inline-flex text-sm leading-5 font-semibold rounded-full bg-yellow-100 text-yellow-800">
-                                        <i class="fas fa-clock ml-1"></i> معلق (في الصادرة)
-                                    </span>
                                 @else
                                     <span class="px-3 py-1 inline-flex text-sm leading-5 font-semibold rounded-full bg-green-100 text-green-800">
                                         <i class="fas fa-check-circle ml-1"></i> صادر
@@ -100,14 +96,7 @@
                     <div class="mt-6 border-t pt-6">
                         <div class="flex flex-wrap gap-3">
                             @if($letter->status == 'draft')
-                                {{-- زر إرسال إلى الصادرة --}}
-                                <a href="{{ route('hr.appreciation-letters.send-pending-form', $letter->id) }}"
-                                    class="inline-flex items-center px-4 py-2 bg-yellow-500 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-yellow-600 active:bg-yellow-700 focus:outline-none focus:ring ring-yellow-300 transition">
-                                    <i class="fas fa-paper-plane ml-2"></i>
-                                    إرسال إلى الصادرة
-                                </a>
-                            @elseif($letter->status == 'pending')
-                                {{-- زر إصدار الكتاب --}}
+                                {{-- زر إصدار الكتاب مباشرة --}}
                                 <a href="{{ route('hr.appreciation-letters.issue-form', $letter->id) }}"
                                     class="inline-flex items-center px-4 py-2 bg-green-500 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-green-600 active:bg-green-700 focus:outline-none focus:ring ring-green-300 transition">
                                     <i class="fas fa-check-circle ml-2"></i>

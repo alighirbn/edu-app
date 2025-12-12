@@ -98,7 +98,7 @@ class AppreciationLetterController extends Controller
         // ملاحظة: لا نعيد حساب الموظفين الآن، سيتم ذلك عند الإصدار النهائي
 
         return redirect()->route('hr.appreciation-letters.show', $letter->id)
-            ->with('success', 'تم حفظ كتاب الشكر كمسودة بنجاح. يمكنك الآن إرساله إلى الصادرة.');
+            ->with('success', 'تم حفظ كتاب الشكر كمسودة بنجاح. يمكنك الآن إصداره مباشرة.');
     }
 
     /**
@@ -172,7 +172,7 @@ class AppreciationLetterController extends Controller
         // ملاحظة: لا نعيد حساب الموظفين الآن، سيتم ذلك عند الإصدار النهائي
 
         return redirect()->route('hr.appreciation-letters.show', $letter->id)
-            ->with('success', 'تم إضافة كتاب الشكر الجماعي كمسودة بنجاح. يمكنك الآن إرساله إلى الصادرة.');
+            ->with('success', 'تم إضافة كتاب الشكر الجماعي كمسودة بنجاح. يمكنك الآن إصداره مباشرة.');
     }
 
     /**
@@ -278,67 +278,14 @@ class AppreciationLetterController extends Controller
     }
 
     /**
-     * ⚡ عرض صفحة إرسال الكتاب إلى الصادرة
-     */
-    public function sendToPendingForm($id)
-    {
-        $letter = AppreciationLetter::findOrFail($id);
-
-        // التحقق من أن الكتاب في حالة مسودة
-        if (!$letter->isDraft()) {
-            return redirect()->route('hr.appreciation-letters.show', $letter->id)
-                ->with('error', 'لا يمكن إرسال هذا الكتاب. الحالة الحالية: ' . $letter->status);
-        }
-
-        // جلب أول 100 موظف فقط للعرض
-        if ($letter->type === 'individual') {
-            $letter->load(['employees' => function ($query) {
-                $query->select('employees.id', 'employees.full_name', 'employees.job_number')
-                    ->limit(100);
-            }]);
-        }
-
-        return view('hr.appreciation_letters.send_pending', compact('letter'));
-    }
-
-    /**
-     * ⚡ إرسال الكتاب إلى الصادرة
-     */
-    public function sendToPending($id)
-    {
-        $letter = AppreciationLetter::findOrFail($id);
-
-        // التحقق من أن الكتاب في حالة مسودة
-        if (!$letter->isDraft()) {
-            return redirect()->route('hr.appreciation-letters.show', $letter->id)
-                ->with('error', 'لا يمكن إرسال هذا الكتاب. الحالة الحالية: ' . $letter->status);
-        }
-
-        // التحقق من وجود موظفين
-        if ($letter->type === 'individual') {
-            $employeeCount = $letter->employees()->count();
-            if ($employeeCount === 0) {
-                return redirect()->back()
-                    ->with('error', 'لا يمكن إرسال كتاب شكر فارغ (لا يحتوي على موظفين)');
-            }
-        }
-
-        // تحديث الحالة
-        $letter->sendToPending();
-
-        return redirect()->route('hr.appreciation-letters.show', $letter->id)
-            ->with('success', 'تم إرسال الكتاب إلى الصادرة بنجاح. في انتظار الحصول على رقم وتاريخ الكتاب.');
-    }
-
-    /**
      * ⚡ عرض صفحة إصدار الكتاب
      */
     public function issueForm($id)
     {
         $letter = AppreciationLetter::findOrFail($id);
 
-        // التحقق من أن الكتاب في حالة معلق
-        if (!$letter->isPending()) {
+        // التحقق من أن الكتاب في حالة مسودة
+        if (!$letter->isDraft()) {
             return redirect()->route('hr.appreciation-letters.show', $letter->id)
                 ->with('error', 'لا يمكن إصدار هذا الكتاب. الحالة الحالية: ' . $letter->status);
         }
@@ -361,10 +308,19 @@ class AppreciationLetterController extends Controller
     {
         $letter = AppreciationLetter::findOrFail($id);
 
-        // التحقق من أن الكتاب في حالة معلق
-        if (!$letter->isPending()) {
+        // التحقق من أن الكتاب في حالة مسودة
+        if (!$letter->isDraft()) {
             return redirect()->route('hr.appreciation-letters.show', $letter->id)
                 ->with('error', 'لا يمكن إصدار هذا الكتاب. الحالة الحالية: ' . $letter->status);
+        }
+
+        // التحقق من وجود موظفين
+        if ($letter->type === 'individual') {
+            $employeeCount = $letter->employees()->count();
+            if ($employeeCount === 0) {
+                return redirect()->back()
+                    ->with('error', 'لا يمكن إصدار كتاب شكر فارغ (لا يحتوي على موظفين)');
+            }
         }
 
         $validator = Validator::make($request->all(), [

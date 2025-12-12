@@ -216,11 +216,7 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
 
                 Route::get('/{id}',               [AppreciationLetterController::class, 'show'])->name('show');
 
-                // ✅ إرسال للصادرة
-                Route::get('/{id}/send-pending', [AppreciationLetterController::class, 'sendToPendingForm'])->name('send-pending-form');
-                Route::post('/{id}/send-pending', [AppreciationLetterController::class, 'sendToPending'])->name('send-pending');
-
-                // ✅ إصدار الكتاب (إضافة رقم وتاريخ)
+                // ✅ إصدار الكتاب مباشرة (إضافة رقم وتاريخ) - تم حذف مرحلة الإرسال للصادرة
                 Route::get('/{id}/issue', [AppreciationLetterController::class, 'issueForm'])->name('issue-form');
                 Route::post('/{id}/issue', [AppreciationLetterController::class, 'issue'])->name('issue');
 

@@ -18,7 +18,7 @@ class AppreciationLetter extends Model
         'letter_date',
         'year',
         'type',
-        'status', // draft, pending, issued
+        'status', // draft, issued (تم حذف pending للتبسيط)
         'letter_category', // ✅ إضافة مهمة جداً
         'notes',
     ];
@@ -85,27 +85,11 @@ class AppreciationLetter extends Model
     }
 
     /**
-     * هل الكتاب معلق (في الصادرة)؟
-     */
-    public function isPending(): bool
-    {
-        return $this->status === 'pending';
-    }
-
-    /**
      * هل الكتاب صادر؟
      */
     public function isIssued(): bool
     {
         return $this->status === 'issued';
-    }
-
-    /**
-     * إرسال الكتاب إلى الصادرة
-     */
-    public function sendToPending(): void
-    {
-        $this->update(['status' => 'pending']);
     }
 
     /**

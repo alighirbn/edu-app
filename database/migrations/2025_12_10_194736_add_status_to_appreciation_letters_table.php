@@ -12,8 +12,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('appreciation_letters', function (Blueprint $table) {
-            // إضافة حقل الحالة (draft, pending, issued)
-            $table->enum('status', ['draft', 'pending', 'issued'])->default('draft')->after('type');
+            // إضافة حقل الحالة (draft, issued) - تم حذف pending للتبسيط
+            $table->enum('status', ['draft', 'issued'])->default('draft')->after('type');
 
             // جعل رقم وتاريخ الكتاب nullable لأنهما يُضافان عند الإصدار
             $table->string('letter_number')->nullable()->change();
