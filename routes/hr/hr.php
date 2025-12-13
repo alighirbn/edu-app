@@ -17,28 +17,47 @@ use App\Http\Controllers\HR\RecalculationMonitorController;
 
 Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
         // ✅ لوحة تحكم الموارد البشرية
-        Route::get('/dashboard', [HRDashboardController::class, 'index'])->name('dashboard');
+        Route::get('/dashboard', [HRDashboardController::class, 'index'])
+                ->middleware('permission:hr-dashboard')
+                ->name('dashboard');
         // ========== الفئات الوظيفية - Job Categories ==========
         Route::prefix('job-categories')->name('job-categories.')->group(function () {
 
                 // CRUD الأساسية
-                Route::get('/', [JobCategoryController::class, 'index'])->name('index');
-                Route::get('/create', [JobCategoryController::class, 'create'])->name('create');
-                Route::post('/', [JobCategoryController::class, 'store'])->name('store');
-                Route::get('/{id}', [JobCategoryController::class, 'show'])->name('show');
-                Route::get('/{id}/edit', [JobCategoryController::class, 'edit'])->name('edit');
-                Route::put('/{id}', [JobCategoryController::class, 'update'])->name('update');
-                Route::delete('/{id}', [JobCategoryController::class, 'destroy'])->name('destroy');
+                Route::get('/', [JobCategoryController::class, 'index'])
+                        ->middleware('permission:hr-job-categories-index')
+                        ->name('index');
+                Route::get('/create', [JobCategoryController::class, 'create'])
+                        ->middleware('permission:hr-job-categories-create')
+                        ->name('create');
+                Route::post('/', [JobCategoryController::class, 'store'])
+                        ->middleware('permission:hr-job-categories-store')
+                        ->name('store');
+                Route::get('/{id}', [JobCategoryController::class, 'show'])
+                        ->middleware('permission:hr-job-categories-show')
+                        ->name('show');
+                Route::get('/{id}/edit', [JobCategoryController::class, 'edit'])
+                        ->middleware('permission:hr-job-categories-edit')
+                        ->name('edit');
+                Route::put('/{id}', [JobCategoryController::class, 'update'])
+                        ->middleware('permission:hr-job-categories-update')
+                        ->name('update');
+                Route::delete('/{id}', [JobCategoryController::class, 'destroy'])
+                        ->middleware('permission:hr-job-categories-destroy')
+                        ->name('destroy');
 
                 // ✅ إضافة مسميات جديدة لفئة موجودة
                 Route::post('/{id}/add-titles', [JobCategoryController::class, 'addJobTitles'])
+                        ->middleware('permission:hr-job-categories-add-titles')
                         ->name('add-titles');
 
                 // ✅ API Endpoints
                 Route::get('/{id}/statistics', [JobCategoryController::class, 'getStatistics'])
+                        ->middleware('permission:hr-job-categories-statistics')
                         ->name('api.statistics');
 
                 Route::get('/{id}/validate', [JobCategoryController::class, 'validatePath'])
+                        ->middleware('permission:hr-job-categories-validate')
                         ->name('api.validate');
         });
 
@@ -46,128 +65,231 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
         Route::prefix('job-title-rules')->name('job-title-rules.')->group(function () {
 
                 // CRUD الأساسية
-                Route::get('/', [JobTitleRuleController::class, 'index'])->name('index');
-                Route::get('/create', [JobTitleRuleController::class, 'create'])->name('create');
-                Route::post('/', [JobTitleRuleController::class, 'store'])->name('store');
-                Route::get('/{id}', [JobTitleRuleController::class, 'show'])->name('show');
-                Route::get('/{id}/edit', [JobTitleRuleController::class, 'edit'])->name('edit');
-                Route::put('/{id}', [JobTitleRuleController::class, 'update'])->name('update');
-                Route::delete('/{id}', [JobTitleRuleController::class, 'destroy'])->name('destroy');
+                Route::get('/', [JobTitleRuleController::class, 'index'])
+                        ->middleware('permission:hr-job-title-rules-index')
+                        ->name('index');
+                Route::get('/create', [JobTitleRuleController::class, 'create'])
+                        ->middleware('permission:hr-job-title-rules-create')
+                        ->name('create');
+                Route::post('/', [JobTitleRuleController::class, 'store'])
+                        ->middleware('permission:hr-job-title-rules-store')
+                        ->name('store');
+                Route::get('/{id}', [JobTitleRuleController::class, 'show'])
+                        ->middleware('permission:hr-job-title-rules-show')
+                        ->name('show');
+                Route::get('/{id}/edit', [JobTitleRuleController::class, 'edit'])
+                        ->middleware('permission:hr-job-title-rules-edit')
+                        ->name('edit');
+                Route::put('/{id}', [JobTitleRuleController::class, 'update'])
+                        ->middleware('permission:hr-job-title-rules-update')
+                        ->name('update');
+                Route::delete('/{id}', [JobTitleRuleController::class, 'destroy'])
+                        ->middleware('permission:hr-job-title-rules-destroy')
+                        ->name('destroy');
 
                 // ✅ عرض مسار الترفيع لعنوان وظيفي
                 Route::get('/promotion-path/{jobTitleId}', [JobTitleRuleController::class, 'showPromotionPath'])
+                        ->middleware('permission:hr-job-title-rules-promotion-path')
                         ->name('promotion-path');
 
                 // ✅ إحصائيات
                 Route::get('/stats/overview', [JobTitleRuleController::class, 'statistics'])
+                        ->middleware('permission:hr-job-title-rules-statistics')
                         ->name('statistics');
 
                 // ✅ API Endpoints
                 Route::get('/api/next-job-title', [JobTitleRuleController::class, 'getNextJobTitle'])
+                        ->middleware('permission:hr-job-title-rules-next-job-title')
                         ->name('api.next-job-title');
         });
         Route::prefix('leaves')->name('leaves.')->group(function () {
 
                 // قائمة الإجازات
-                Route::get('/', [LeaveController::class, 'index'])->name('index');
+                Route::get('/', [LeaveController::class, 'index'])
+                        ->middleware('permission:hr-leaves-index')
+                        ->name('index');
 
                 // إضافة إجازة
-                Route::get('/create', [LeaveController::class, 'create'])->name('create');
-                Route::post('/store', [LeaveController::class, 'store'])->name('store');
+                Route::get('/create', [LeaveController::class, 'create'])
+                        ->middleware('permission:hr-leaves-create')
+                        ->name('create');
+                Route::post('/store', [LeaveController::class, 'store'])
+                        ->middleware('permission:hr-leaves-store')
+                        ->name('store');
 
                 // ✅ الإجازات في انتظار الانفكاك
-                Route::get('/pending-release', [LeaveController::class, 'pendingRelease'])->name('pending-release');
+                Route::get('/pending-release', [LeaveController::class, 'pendingRelease'])
+                        ->middleware('permission:hr-leaves-pending-release')
+                        ->name('pending-release');
 
                 // ✅ الإجازات المنفكة وفي انتظار المباشرة
-                Route::get('/released-not-returned', [LeaveController::class, 'releasedNotReturned'])->name('released-not-returned');
+                Route::get('/released-not-returned', [LeaveController::class, 'releasedNotReturned'])
+                        ->middleware('permission:hr-leaves-released-not-returned')
+                        ->name('released-not-returned');
 
                 // أنواع الإجازات
                 Route::prefix('types')->name('types.')->group(function () {
-                        Route::get('/', [LeaveController::class, 'typesIndex'])->name('index');
-                        Route::get('/create', [LeaveController::class, 'createType'])->name('create');
-                        Route::post('/store', [LeaveController::class, 'storeType'])->name('store');
-                        Route::get('/{id}/edit', [LeaveController::class, 'editType'])->name('edit');
-                        Route::put('/{id}', [LeaveController::class, 'updateType'])->name('update');
+                        Route::get('/', [LeaveController::class, 'typesIndex'])
+                                ->middleware('permission:hr-leaves-types-index')
+                                ->name('index');
+                        Route::get('/create', [LeaveController::class, 'createType'])
+                                ->middleware('permission:hr-leaves-types-create')
+                                ->name('create');
+                        Route::post('/store', [LeaveController::class, 'storeType'])
+                                ->middleware('permission:hr-leaves-types-store')
+                                ->name('store');
+                        Route::get('/{id}/edit', [LeaveController::class, 'editType'])
+                                ->middleware('permission:hr-leaves-types-edit')
+                                ->name('edit');
+                        Route::put('/{id}', [LeaveController::class, 'updateType'])
+                                ->middleware('permission:hr-leaves-types-update')
+                                ->name('update');
                 });
 
                 // إجازات موظف محدد + تقرير
-                Route::get('/employee/{employeeId}', [LeaveController::class, 'employeeLeaves'])->name('employee');
-                Route::get('/employee/{employeeId}/report', [LeaveController::class, 'leaveReport'])->name('employee.report');
+                Route::get('/employee/{employeeId}', [LeaveController::class, 'employeeLeaves'])
+                        ->middleware('permission:hr-leaves-employee')
+                        ->name('employee');
+                Route::get('/employee/{employeeId}/report', [LeaveController::class, 'leaveReport'])
+                        ->middleware('permission:hr-leaves-employee-report')
+                        ->name('employee.report');
 
                 // عرض تفاصيل إجازة
-                Route::get('/{id}', [LeaveController::class, 'show'])->name('show');
+                Route::get('/{id}', [LeaveController::class, 'show'])
+                        ->middleware('permission:hr-leaves-show')
+                        ->name('show');
 
                 // ✅ إصدار أمر الانفكاك
-                Route::get('/{id}/release-form', [LeaveController::class, 'releaseForm'])->name('release-form');
-                Route::post('/{id}/release', [LeaveController::class, 'release'])->name('release');
+                Route::get('/{id}/release-form', [LeaveController::class, 'releaseForm'])
+                        ->middleware('permission:hr-leaves-release-form')
+                        ->name('release-form');
+                Route::post('/{id}/release', [LeaveController::class, 'release'])
+                        ->middleware('permission:hr-leaves-release')
+                        ->name('release');
 
                 // إنهاء إجازة (المباشرة)
-                Route::get('/{id}/end-form', [LeaveController::class, 'endForm'])->name('end-form');
-                Route::post('/{id}/end', [LeaveController::class, 'end'])->name('end');
+                Route::get('/{id}/end-form', [LeaveController::class, 'endForm'])
+                        ->middleware('permission:hr-leaves-end-form')
+                        ->name('end-form');
+                Route::post('/{id}/end', [LeaveController::class, 'end'])
+                        ->middleware('permission:hr-leaves-end')
+                        ->name('end');
 
                 // إلغاء إجازة (تغيير الحالة فقط)
-                Route::post('/{id}/cancel', [LeaveController::class, 'cancel'])->name('cancel');
+                Route::post('/{id}/cancel', [LeaveController::class, 'cancel'])
+                        ->middleware('permission:hr-leaves-cancel')
+                        ->name('cancel');
 
                 // حذف إجازة نهائياً
-                Route::delete('/{id}', [LeaveController::class, 'destroy'])->name('destroy');
+                Route::delete('/{id}', [LeaveController::class, 'destroy'])
+                        ->middleware('permission:hr-leaves-destroy')
+                        ->name('destroy');
         });
 
         // ========== مسارات الغيابات ==========
         Route::prefix('absences')->name('absences.')->group(function () {
 
                 // قائمة الغيابات
-                Route::get('/', [AbsenceController::class, 'index'])->name('index');
+                Route::get('/', [AbsenceController::class, 'index'])
+                        ->middleware('permission:hr-absences-index')
+                        ->name('index');
 
                 // إضافة غياب
-                Route::get('/create', [AbsenceController::class, 'create'])->name('create');
-                Route::post('/store', [AbsenceController::class, 'store'])->name('store');
+                Route::get('/create', [AbsenceController::class, 'create'])
+                        ->middleware('permission:hr-absences-create')
+                        ->name('create');
+                Route::post('/store', [AbsenceController::class, 'store'])
+                        ->middleware('permission:hr-absences-store')
+                        ->name('store');
 
                 // غيابات موظف محدد + تقرير
-                Route::get('/employee/{employeeId}', [AbsenceController::class, 'employeeAbsences'])->name('employee');
-                Route::get('/employee/{employeeId}/report', [AbsenceController::class, 'absenceReport'])->name('employee.report');
+                Route::get('/employee/{employeeId}', [AbsenceController::class, 'employeeAbsences'])
+                        ->middleware('permission:hr-absences-employee')
+                        ->name('employee');
+                Route::get('/employee/{employeeId}/report', [AbsenceController::class, 'absenceReport'])
+                        ->middleware('permission:hr-absences-employee-report')
+                        ->name('employee.report');
 
                 // عرض تفاصيل غياب
-                Route::get('/{id}', [AbsenceController::class, 'show'])->name('show');
+                Route::get('/{id}', [AbsenceController::class, 'show'])
+                        ->middleware('permission:hr-absences-show')
+                        ->name('show');
 
                 // إنهاء غياب
-                Route::get('/{id}/complete-form', [AbsenceController::class, 'completeForm'])->name('complete-form');
-                Route::post('/{id}/complete', [AbsenceController::class, 'complete'])->name('complete');
+                Route::get('/{id}/complete-form', [AbsenceController::class, 'completeForm'])
+                        ->middleware('permission:hr-absences-complete-form')
+                        ->name('complete-form');
+                Route::post('/{id}/complete', [AbsenceController::class, 'complete'])
+                        ->middleware('permission:hr-absences-complete')
+                        ->name('complete');
 
                 // إلغاء غياب بأمر إداري
-                Route::get('/{id}/cancel-form', [AbsenceController::class, 'cancelForm'])->name('cancel-form');
-                Route::post('/{id}/cancel', [AbsenceController::class, 'cancel'])->name('cancel');
+                Route::get('/{id}/cancel-form', [AbsenceController::class, 'cancelForm'])
+                        ->middleware('permission:hr-absences-cancel-form')
+                        ->name('cancel-form');
+                Route::post('/{id}/cancel', [AbsenceController::class, 'cancel'])
+                        ->middleware('permission:hr-absences-cancel')
+                        ->name('cancel');
 
                 // حذف غياب نهائياً
-                Route::delete('/{id}', [AbsenceController::class, 'destroy'])->name('destroy');
+                Route::delete('/{id}', [AbsenceController::class, 'destroy'])
+                        ->middleware('permission:hr-absences-destroy')
+                        ->name('destroy');
         });
 
         Route::prefix('administrative-orders')->name('administrative-orders.')->group(function () {
 
                 // عرض القوائم
-                Route::get('/', [AdministrativeOrderController::class, 'index'])->name('index');
-                Route::get('/{id}', [AdministrativeOrderController::class, 'show'])->name('show');
+                Route::get('/', [AdministrativeOrderController::class, 'index'])
+                        ->middleware('permission:hr-administrative-orders-index')
+                        ->name('index');
+                Route::get('/{id}', [AdministrativeOrderController::class, 'show'])
+                        ->middleware('permission:hr-administrative-orders-show')
+                        ->name('show');
 
                 // ✅ إنشاء قوائم جديدة
-                Route::get('/allowances/create', [AdministrativeOrderController::class, 'createAllowanceList'])->name('allowances.create');
-                Route::post('/allowances/store', [AdministrativeOrderController::class, 'storeAllowanceList'])->name('allowances.store');
+                Route::get('/allowances/create', [AdministrativeOrderController::class, 'createAllowanceList'])
+                        ->middleware('permission:hr-administrative-orders-allowances-create')
+                        ->name('allowances.create');
+                Route::post('/allowances/store', [AdministrativeOrderController::class, 'storeAllowanceList'])
+                        ->middleware('permission:hr-administrative-orders-allowances-store')
+                        ->name('allowances.store');
 
-                Route::get('/promotions/create', [AdministrativeOrderController::class, 'createPromotionList'])->name('promotions.create');
-                Route::post('/promotions/store', [AdministrativeOrderController::class, 'storePromotionList'])->name('promotions.store');
+                Route::get('/promotions/create', [AdministrativeOrderController::class, 'createPromotionList'])
+                        ->middleware('permission:hr-administrative-orders-promotions-create')
+                        ->name('promotions.create');
+                Route::post('/promotions/store', [AdministrativeOrderController::class, 'storePromotionList'])
+                        ->middleware('permission:hr-administrative-orders-promotions-store')
+                        ->name('promotions.store');
 
                 // ✅ طباعة القائمة
-                Route::get('/{id}/print', [AdministrativeOrderController::class, 'printList'])->name('print');
+                Route::get('/{id}/print', [AdministrativeOrderController::class, 'printList'])
+                        ->middleware('permission:hr-administrative-orders-print')
+                        ->name('print');
 
                 // ✅ إرسال للصادرة
-                Route::get('/{id}/send-pending', [AdministrativeOrderController::class, 'sendToPendingForm'])->name('send-pending-form');
-                Route::post('/{id}/send-pending', [AdministrativeOrderController::class, 'sendToPending'])->name('send-pending');
+                Route::get('/{id}/send-pending', [AdministrativeOrderController::class, 'sendToPendingForm'])
+                        ->middleware('permission:hr-administrative-orders-send-pending')
+                        ->name('send-pending-form');
+                Route::post('/{id}/send-pending', [AdministrativeOrderController::class, 'sendToPending'])
+                        ->middleware('permission:hr-administrative-orders-send-pending')
+                        ->name('send-pending');
 
                 // ✅ إصدار الأمر (إضافة رقم وتاريخ)
-                Route::get('/{id}/issue', [AdministrativeOrderController::class, 'issueForm'])->name('issue-form');
-                Route::post('/{id}/issue', [AdministrativeOrderController::class, 'issue'])->name('issue');
+                Route::get('/{id}/issue', [AdministrativeOrderController::class, 'issueForm'])
+                        ->middleware('permission:hr-administrative-orders-issue')
+                        ->name('issue-form');
+                Route::post('/{id}/issue', [AdministrativeOrderController::class, 'issue'])
+                        ->middleware('permission:hr-administrative-orders-issue')
+                        ->name('issue');
 
                 // ✅ تنفيذ الأمر
-                Route::get('/{id}/execute', [AdministrativeOrderController::class, 'executeForm'])->name('execute-form');
-                Route::post('/{id}/execute', [AdministrativeOrderController::class, 'execute'])->name('execute');
+                Route::get('/{id}/execute', [AdministrativeOrderController::class, 'executeForm'])
+                        ->middleware('permission:hr-administrative-orders-execute')
+                        ->name('execute-form');
+                Route::post('/{id}/execute', [AdministrativeOrderController::class, 'execute'])
+                        ->middleware('permission:hr-administrative-orders-execute')
+                        ->name('execute');
 
                 // ========== مراحل الترفيع ==========
                 // المحضر
@@ -189,15 +311,25 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 Route::post('/{id}/issue-administrative-order', [AdministrativeOrderController::class, 'issueAdministrativeOrder'])->name('issue-administrative-order');
 
                 // حذف
-                Route::delete('/{id}', [AdministrativeOrderController::class, 'destroy'])->name('destroy');
+                Route::delete('/{id}', [AdministrativeOrderController::class, 'destroy'])
+                        ->middleware('permission:hr-administrative-orders-delete')
+                        ->name('destroy');
 
                 // ✅ البحث
-                Route::get('/search/allowances', [AdministrativeOrderController::class, 'searchAllowances'])->name('search.allowances');
-                Route::get('/search/promotions', [AdministrativeOrderController::class, 'searchPromotions'])->name('search.promotions');
+                Route::get('/search/allowances', [AdministrativeOrderController::class, 'searchAllowances'])
+                        ->middleware('permission:hr-administrative-orders-search-allowances')
+                        ->name('search.allowances');
+                Route::get('/search/promotions', [AdministrativeOrderController::class, 'searchPromotions'])
+                        ->middleware('permission:hr-administrative-orders-search-promotions')
+                        ->name('search.promotions');
 
                 // API للحصول على المستحقين
-                Route::get('/api/eligible-allowances', [AdministrativeOrderController::class, 'getEligibleForAllowance'])->name('api.eligible-allowances');
-                Route::get('/api/eligible-promotions', [AdministrativeOrderController::class, 'getEligibleForPromotion'])->name('api.eligible-promotions');
+                Route::get('/api/eligible-allowances', [AdministrativeOrderController::class, 'getEligibleForAllowance'])
+                        ->middleware('permission:hr-administrative-orders-api-eligible-allowances')
+                        ->name('api.eligible-allowances');
+                Route::get('/api/eligible-promotions', [AdministrativeOrderController::class, 'getEligibleForPromotion'])
+                        ->middleware('permission:hr-administrative-orders-api-eligible-promotions')
+                        ->name('api.eligible-promotions');
 
                 // ✅ API لفحص حالة إعادة الحساب
                 Route::get('/check-recalculation', [AdministrativeOrderController::class, 'checkRecalculationStatus'])
@@ -211,47 +343,81 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
         // ========== البحث الشامل عن الموظفين وعرض التفاصيل ==========
         Route::prefix('employee-details')->name('employee-details.')->group(function () {
                 // صفحة البحث الرئيسية
-                Route::get('/', [EmployeeSearchAndDetailsController::class, 'index'])->name('index');
+                Route::get('/', [EmployeeSearchAndDetailsController::class, 'index'])
+                        ->middleware('permission:hr-employee-details-index')
+                        ->name('index');
 
                 // البحث AJAX
-                Route::get('/search', [EmployeeSearchAndDetailsController::class, 'search'])->name('search');
+                Route::get('/search', [EmployeeSearchAndDetailsController::class, 'search'])
+                        ->middleware('permission:hr-employee-details-search')
+                        ->name('search');
 
                 // عرض تفاصيل موظف
-                Route::get('/{employeeId}', [EmployeeSearchAndDetailsController::class, 'show'])->name('show');
+                Route::get('/{employeeId}', [EmployeeSearchAndDetailsController::class, 'show'])
+                        ->middleware('permission:hr-employee-details-show')
+                        ->name('show');
 
                 // طباعة تقرير الموظف
-                Route::get('/{employeeId}/print', [EmployeeSearchAndDetailsController::class, 'print'])->name('print');
+                Route::get('/{employeeId}/print', [EmployeeSearchAndDetailsController::class, 'print'])
+                        ->middleware('permission:hr-employee-details-print')
+                        ->name('print');
 
                 // تصدير بيانات الموظف (JSON)
-                Route::get('/{employeeId}/export', [EmployeeSearchAndDetailsController::class, 'export'])->name('export');
+                Route::get('/{employeeId}/export', [EmployeeSearchAndDetailsController::class, 'export'])
+                        ->middleware('permission:hr-employee-details-export')
+                        ->name('export');
         });
 
         // ========== مسارات البحث عن الموظفين ==========
         Route::prefix('employees')->name('employees.')->group(function () {
-                Route::get('/search', [EmployeeSearchController::class, 'search'])->name('search');
-                Route::get('/{id}',   [EmployeeSearchController::class, 'getEmployee'])->name('get');
+                Route::get('/search', [EmployeeSearchController::class, 'search'])
+                        ->middleware('permission:hr-employees-search')
+                        ->name('search');
+                Route::get('/{id}',   [EmployeeSearchController::class, 'getEmployee'])
+                        ->middleware('permission:hr-employees-get')
+                        ->name('get');
         });
 
         // ========== كتب الشكر ==========
         Route::prefix('appreciation-letters')->name('appreciation-letters.')->group(function () {
-                Route::get('/', [AppreciationLetterController::class, 'index'])->name('index');
+                Route::get('/', [AppreciationLetterController::class, 'index'])
+                        ->middleware('permission:hr-appreciation-list')
+                        ->name('index');
 
                 // فردية
-                Route::get('/create-individual',  [AppreciationLetterController::class, 'createIndividual'])->name('create.individual');
-                Route::post('/store-individual',  [AppreciationLetterController::class, 'storeIndividual'])->name('store.individual');
+                Route::get('/create-individual',  [AppreciationLetterController::class, 'createIndividual'])
+                        ->middleware('permission:hr-appreciation-create-individual')
+                        ->name('create.individual');
+                Route::post('/store-individual',  [AppreciationLetterController::class, 'storeIndividual'])
+                        ->middleware('permission:hr-appreciation-create-individual')
+                        ->name('store.individual');
 
                 // جماعية
-                Route::get('/create-collective',  [AppreciationLetterController::class, 'createCollective'])->name('create.collective');
-                Route::post('/store-collective',  [AppreciationLetterController::class, 'storeCollective'])->name('store.collective');
+                Route::get('/create-collective',  [AppreciationLetterController::class, 'createCollective'])
+                        ->middleware('permission:hr-appreciation-create-collective')
+                        ->name('create.collective');
+                Route::post('/store-collective',  [AppreciationLetterController::class, 'storeCollective'])
+                        ->middleware('permission:hr-appreciation-create-collective')
+                        ->name('store.collective');
 
-                Route::get('/{id}',               [AppreciationLetterController::class, 'show'])->name('show');
+                Route::get('/{id}',               [AppreciationLetterController::class, 'show'])
+                        ->middleware('permission:hr-appreciation-show')
+                        ->name('show');
 
                 // ✅ إصدار الكتاب مباشرة (إضافة رقم وتاريخ) - تم حذف مرحلة الإرسال للصادرة
-                Route::get('/{id}/issue', [AppreciationLetterController::class, 'issueForm'])->name('issue-form');
-                Route::post('/{id}/issue', [AppreciationLetterController::class, 'issue'])->name('issue');
+                Route::get('/{id}/issue', [AppreciationLetterController::class, 'issueForm'])
+                        ->middleware('permission:hr-appreciation-issue')
+                        ->name('issue-form');
+                Route::post('/{id}/issue', [AppreciationLetterController::class, 'issue'])
+                        ->middleware('permission:hr-appreciation-issue')
+                        ->name('issue');
 
-                Route::delete('/{id}',            [AppreciationLetterController::class, 'destroy'])->name('destroy');
-                Route::get('/employee/{employeeId}', [AppreciationLetterController::class, 'employeeLetters'])->name('employee');
+                Route::delete('/{id}',            [AppreciationLetterController::class, 'destroy'])
+                        ->middleware('permission:hr-appreciation-delete')
+                        ->name('destroy');
+                Route::get('/employee/{employeeId}', [AppreciationLetterController::class, 'employeeLetters'])
+                        ->middleware('permission:hr-appreciation-employee-letters')
+                        ->name('employee');
         });
 
 
@@ -259,150 +425,209 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
         Route::prefix('penalties')->name('penalties.')->group(function () {
 
                 // Routes الأساسية
-                Route::get('/', [PenaltyController::class, 'index'])->name('index');
-                Route::get('/create', [PenaltyController::class, 'create'])->name('create');
-                Route::post('/', [PenaltyController::class, 'store'])->name('store');
-                Route::get('/{id}', [PenaltyController::class, 'show'])->name('show');
-                Route::delete('/{id}', [PenaltyController::class, 'destroy'])->name('destroy');
+                Route::get('/', [PenaltyController::class, 'index'])
+                        ->middleware('permission:hr-penalties-list')
+                        ->name('index');
+                Route::get('/create', [PenaltyController::class, 'create'])
+                        ->middleware('permission:hr-penalties-create')
+                        ->name('create');
+                Route::post('/', [PenaltyController::class, 'store'])
+                        ->middleware('permission:hr-penalties-store')
+                        ->name('store');
+                Route::get('/{id}', [PenaltyController::class, 'show'])
+                        ->middleware('permission:hr-penalties-show')
+                        ->name('show');
+                Route::delete('/{id}', [PenaltyController::class, 'destroy'])
+                        ->middleware('permission:hr-penalties-delete')
+                        ->name('destroy');
 
                 // ✅ إلغاء عادي
-                Route::get('/{id}/cancel', [PenaltyController::class, 'cancelForm'])->name('cancel-form');
-                Route::post('/{id}/cancel', [PenaltyController::class, 'cancel'])->name('cancel');
+                Route::get('/{id}/cancel', [PenaltyController::class, 'cancelForm'])
+                        ->middleware('permission:hr-penalties-cancel')
+                        ->name('cancel-form');
+                Route::post('/{id}/cancel', [PenaltyController::class, 'cancel'])
+                        ->middleware('permission:hr-penalties-cancel')
+                        ->name('cancel');
 
                 // ✅ إلغاء بالشكر (جديد)
                 Route::get('/{id}/cancel-by-appreciation', [PenaltyController::class, 'cancelByAppreciationForm'])
+                        ->middleware('permission:hr-penalties-cancel-by-appreciation')
                         ->name('cancel-by-appreciation-form');
                 Route::post('/{id}/cancel-by-appreciation', [PenaltyController::class, 'cancelByAppreciation'])
+                        ->middleware('permission:hr-penalties-cancel-by-appreciation')
                         ->name('cancel-by-appreciation');
 
                 // عقوبات موظف محدد
                 Route::get('/employee/{employeeId}', [PenaltyController::class, 'employeePenalties'])
+                        ->middleware('permission:hr-penalties-employee')
                         ->name('employee-penalties');
 
                 // AJAX
                 Route::get('/penalty-type/{id}/info', [PenaltyController::class, 'getPenaltyTypeInfo'])
+                        ->middleware('permission:hr-penalties-type-info')
                         ->name('penalty-type-info');
         });
 
         // ========== العلاوات والترفيعات ==========
         Route::prefix('promotions')->name('promotions.')->group(function () {
                 // Dashboard
-                Route::get('/dashboard', [EmployeePromotionController::class, 'dashboard'])->name('dashboard');
+                Route::get('/dashboard', [EmployeePromotionController::class, 'dashboard'])
+                        ->middleware('permission:hr-promotions-dashboard')
+                        ->name('dashboard');
 
                 // ✅ تفاصيل الموظف - استحقاق العلاوة/الترفيع
                 Route::get('/employee/{employeeId}/eligibility', [EmployeePromotionController::class, 'employeeEligibility'])
+                        ->middleware('permission:hr-promotions-employee-eligibility')
                         ->name('employee.eligibility');
 
 
                 // العلاوة
                 Route::get('/employee/{employeeId}/allowance-form', [EmployeePromotionController::class, 'showAllowanceForm'])
+                        ->middleware('permission:hr-promotions-allowance-form')
                         ->name('allowance.form');
 
                 Route::post('/employee/{employeeId}/execute-allowance', [EmployeePromotionController::class, 'grantAllowance'])
+                        ->middleware('permission:hr-promotions-allowance-execute')
                         ->name('allowance.execute');
 
                 // الترفيع
                 Route::get('/employee/{employeeId}/promotion-form', [EmployeePromotionController::class, 'showPromotionForm'])
+                        ->middleware('permission:hr-promotions-promotion-form')
                         ->name('promotion.form');
 
                 Route::post('/employee/{employeeId}/execute-promotion', [EmployeePromotionController::class, 'promoteEmployee'])
+                        ->middleware('permission:hr-promotions-promotion-execute')
                         ->name('promotion.execute');
 
                 // إعادة الحساب
                 Route::get('/employee/{employeeId}/recalculate-form', [EmployeePromotionController::class, 'calculationDetails'])
+                        ->middleware('permission:hr-promotions-recalculate-form')
                         ->name('recalculate.form');
 
                 Route::post('/employee/{employeeId}/recalculate', [EmployeePromotionController::class, 'recalculateEmployee'])
+                        ->middleware('permission:hr-promotions-recalculate-execute')
                         ->name('recalculate.employee');
 
                 // نموذج إعادة حساب الكل
                 Route::get('/recalculate-all-form', [EmployeePromotionController::class, 'recalculateAllForm'])
+                        ->middleware('permission:hr-promotions-recalculate-all-form')
                         ->name('recalculate.all.form');
 
                 // تنفيذ إعادة حساب الكل
                 Route::post('/recalculate-all', [EmployeePromotionController::class, 'recalculateAll'])
+                        ->middleware('permission:hr-promotions-recalculate-all')
                         ->name('recalculate.all');
 
                 // معالجة المستحقين (علاوات + ترفيعات أوتوماتيكياً)
                 Route::get('/process-eligible-form', [EmployeePromotionController::class, 'processEligibleForm'])
+                        ->middleware('permission:hr-promotions-process-eligible-form')
                         ->name('process.eligible.form');
 
                 Route::post('/process-eligible', [EmployeePromotionController::class, 'processEligible'])
+                        ->middleware('permission:hr-promotions-process-eligible')
                         ->name('process.eligible');
 
                 // قوائم المستحقين
                 Route::get('/eligible-for-allowance', [EmployeePromotionController::class, 'eligibleForAllowance'])
+                        ->middleware('permission:hr-promotions-eligible-allowance')
                         ->name('eligible.allowance');
 
                 Route::get('/eligible-for-promotion', [EmployeePromotionController::class, 'eligibleForPromotion'])
+                        ->middleware('permission:hr-promotions-eligible-promotion')
                         ->name('eligible.promotion');
         });
 
         // ========== التسكين الأكاديمي ==========
         Route::prefix('academic-placement')->name('academic-placement.')->group(function () {
-                Route::get('/', [AcademicPlacementController::class, 'index'])->name('index');
+                Route::get('/', [AcademicPlacementController::class, 'index'])
+                        ->middleware('permission:hr-academic-placement-list')
+                        ->name('index');
 
                 // نموذج التسكين
-                Route::get('/create', [AcademicPlacementController::class, 'create'])->name('create');
+                Route::get('/create', [AcademicPlacementController::class, 'create'])
+                        ->middleware('permission:hr-academic-placement-create')
+                        ->name('create');
 
                 // حفظ التسكين
-                Route::post('/store', [AcademicPlacementController::class, 'store'])->name('store');
+                Route::post('/store', [AcademicPlacementController::class, 'store'])
+                        ->middleware('permission:hr-academic-placement-store')
+                        ->name('store');
 
                 // عرض تفاصيل تسكين موظف
-                Route::get('/{employeeId}/show', [AcademicPlacementController::class, 'show'])->name('show');
+                Route::get('/{employeeId}/show', [AcademicPlacementController::class, 'show'])
+                        ->middleware('permission:hr-academic-placement-show')
+                        ->name('show');
 
                 // سجل التسكينات
-                Route::get('/history', [AcademicPlacementController::class, 'history'])->name('history');
+                Route::get('/history', [AcademicPlacementController::class, 'history'])
+                        ->middleware('permission:hr-academic-placement-history')
+                        ->name('history');
 
                 // AJAX endpoints
-                Route::get('/suggestions', [AcademicPlacementController::class, 'getSuggestions'])->name('suggestions');
-                Route::get('/check-eligibility', [AcademicPlacementController::class, 'checkEligibility'])->name('check.eligibility');
+                Route::get('/suggestions', [AcademicPlacementController::class, 'getSuggestions'])
+                        ->middleware('permission:hr-academic-placement-suggestions')
+                        ->name('suggestions');
+                Route::get('/check-eligibility', [AcademicPlacementController::class, 'checkEligibility'])
+                        ->middleware('permission:hr-academic-placement-check-eligibility')
+                        ->name('check.eligibility');
         });
 
         Route::prefix('monitor')->name('monitor.')->group(function () {
 
                 // صفحة المراقبة الرئيسية
                 Route::get('/recalculation', [RecalculationMonitorController::class, 'index'])
+                        ->middleware('permission:hr-monitor-recalculation')
                         ->name('recalculation');
 
                 // API: إحصائيات مباشرة
                 Route::get('/live-stats', [RecalculationMonitorController::class, 'liveStats'])
+                        ->middleware('permission:hr-monitor-live-stats')
                         ->name('live-stats');
 
                 // إدارة Jobs الفاشلة
                 Route::post('/retry-all-failed', [RecalculationMonitorController::class, 'retryAllFailed'])
+                        ->middleware('permission:hr-monitor-retry-all-failed')
                         ->name('retry-all-failed');
 
                 Route::post('/retry-failed/{id}', [RecalculationMonitorController::class, 'retryFailed'])
+                        ->middleware('permission:hr-monitor-retry-failed')
                         ->name('retry-failed');
 
                 Route::delete('/delete-all-failed', [RecalculationMonitorController::class, 'deleteAllFailed'])
+                        ->middleware('permission:hr-monitor-delete-all-failed')
                         ->name('delete-all-failed');
 
                 Route::delete('/delete-failed/{id}', [RecalculationMonitorController::class, 'deleteFailed'])
+                        ->middleware('permission:hr-monitor-delete-failed')
                         ->name('delete-failed');
 
                 // إلغاء Jobs المعلقة
                 Route::post('/cancel-pending', [RecalculationMonitorController::class, 'cancelPending'])
+                        ->middleware('permission:hr-monitor-cancel-pending')
                         ->name('cancel-pending');
 
                 // عرض تفاصيل Job
                 Route::get('/job/{id}/{type}', [RecalculationMonitorController::class, 'showJob'])
+                        ->middleware('permission:hr-monitor-show-job')
                         ->name('show-job');
 
                 // تنظيف Jobs القديمة
                 Route::post('/cleanup', [RecalculationMonitorController::class, 'cleanup'])
+                        ->middleware('permission:hr-monitor-cleanup')
                         ->name('cleanup');
 
                 // تصدير إحصائيات
                 Route::get('/export-stats', [RecalculationMonitorController::class, 'exportStats'])
+                        ->middleware('permission:hr-monitor-export-stats')
                         ->name('export-stats');
 
                 // إعادة حساب يدوية
                 Route::get('/manual-recalculation', [RecalculationMonitorController::class, 'manualRecalculation'])
+                        ->middleware('permission:hr-monitor-manual-recalculation')
                         ->name('manual-recalculation');
 
                 Route::post('/manual-recalculation', [RecalculationMonitorController::class, 'executeManualRecalculation'])
+                        ->middleware('permission:hr-monitor-execute-manual-recalculation')
                         ->name('execute-manual-recalculation');
         });
 });

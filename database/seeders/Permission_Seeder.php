@@ -73,11 +73,98 @@ class Permission_Seeder extends Seeder
             'financial_default-update',
 
 
+            // ************************ HR - Dashboard ************************
+            'hr-dashboard',
+
+
+            // ************************ HR - Job Categories ************************
+            'hr-job-categories-index',
+            'hr-job-categories-create',
+            'hr-job-categories-store',
+            'hr-job-categories-show',
+            'hr-job-categories-edit',
+            'hr-job-categories-update',
+            'hr-job-categories-destroy',
+            'hr-job-categories-add-titles',
+            'hr-job-categories-statistics',
+            'hr-job-categories-validate',
+
+
+            // ************************ HR - Job Title Rules ************************
+            'hr-job-title-rules-index',
+            'hr-job-title-rules-create',
+            'hr-job-title-rules-store',
+            'hr-job-title-rules-show',
+            'hr-job-title-rules-edit',
+            'hr-job-title-rules-update',
+            'hr-job-title-rules-destroy',
+            'hr-job-title-rules-promotion-path',
+            'hr-job-title-rules-statistics',
+            'hr-job-title-rules-next-job-title',
+
+
+            // ************************ HR - Leaves ************************
+            'hr-leaves-index',
+            'hr-leaves-create',
+            'hr-leaves-store',
+            'hr-leaves-pending-release',
+            'hr-leaves-released-not-returned',
+            'hr-leaves-types-index',
+            'hr-leaves-types-create',
+            'hr-leaves-types-store',
+            'hr-leaves-types-edit',
+            'hr-leaves-types-update',
+            'hr-leaves-employee',
+            'hr-leaves-employee-report',
+            'hr-leaves-show',
+            'hr-leaves-release-form',
+            'hr-leaves-release',
+            'hr-leaves-end-form',
+            'hr-leaves-end',
+            'hr-leaves-cancel',
+            'hr-leaves-destroy',
+
+
+            // ************************ HR - Absences ************************
+            'hr-absences-index',
+            'hr-absences-create',
+            'hr-absences-store',
+            'hr-absences-employee',
+            'hr-absences-employee-report',
+            'hr-absences-show',
+            'hr-absences-complete-form',
+            'hr-absences-complete',
+            'hr-absences-cancel-form',
+            'hr-absences-cancel',
+            'hr-absences-destroy',
+
+
+            // ************************ HR - Employee Search (Quick Search API) ************************
+            'hr-employees-search',
+            'hr-employees-get',
+
+
+            // ************************ HR - Monitor/Recalculation ************************
+            'hr-monitor-recalculation',
+            'hr-monitor-live-stats',
+            'hr-monitor-retry-all-failed',
+            'hr-monitor-retry-failed',
+            'hr-monitor-delete-all-failed',
+            'hr-monitor-delete-failed',
+            'hr-monitor-cancel-pending',
+            'hr-monitor-show-job',
+            'hr-monitor-cleanup',
+            'hr-monitor-export-stats',
+            'hr-monitor-manual-recalculation',
+            'hr-monitor-execute-manual-recalculation',
+
+
             // ************************ HR - Appreciation Letters ************************
             'hr-appreciation-list',
             'hr-appreciation-create-individual',
             'hr-appreciation-create-collective',
             'hr-appreciation-show',
+            'hr-appreciation-issue',
             'hr-appreciation-delete',
             'hr-appreciation-employee-letters',
 
@@ -85,10 +172,13 @@ class Permission_Seeder extends Seeder
             // ************************ HR - Penalties ************************
             'hr-penalties-list',
             'hr-penalties-create',
+            'hr-penalties-store',
             'hr-penalties-show',
             'hr-penalties-cancel',
+            'hr-penalties-cancel-by-appreciation',
             'hr-penalties-delete',
             'hr-penalties-employee',
+            'hr-penalties-type-info',
 
 
             // ************************ HR - Promotions & Allowances ************************

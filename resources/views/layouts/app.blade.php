@@ -48,9 +48,11 @@
 
 <body class="font-sans antialiased">
 
-    <div class="flex" id="wrapper" x-data="{ isOpen: false }">
+    <div class="flex" id="wrapper" x-data="{
+        isOpen: localStorage.getItem('sidebarOpen') === 'true'
+    }" x-init="$watch('isOpen', val => localStorage.setItem('sidebarOpen', val))">
         <div id="sidebar" class="h-screen  overflow-y-auto bg-gray-800 transition-all  duration-200"
-            x-bind:class="isOpen ? 'w-48' : 'w-0'"style="height:100dvh;position: sticky;top:0px;">
+            x-bind:class="isOpen ? 'w-72' : 'w-0'" x-cloak style="height:100dvh;position: sticky;top:0px;">
 
             @include('layouts.sidebar')
         </div>
@@ -62,7 +64,7 @@
         <div style="position: sticky;top:0px;">
 
             <div class="w-full  p-2 flex justify-between bg-gray-800">
-                <button onclick="myFunction()" x-on:click.prevent="isOpen=!isOpen">
+                <button x-on:click.prevent="isOpen=!isOpen">
                     <i class='bx bx-menu' style="color: #fff"> {{ __('word.dashboard') }} </i>
                 </button>
 
@@ -304,16 +306,6 @@
 
     </div>
 
-    <script>
-        function myFunction() {
-            var x = document.getElementById("sidebarmenu");
-            if (x.style.display === "block") {
-                x.style.display = "none";
-            } else {
-                x.style.display = "block";
-            }
-        }
-    </script>
 </body>
 
 </html>

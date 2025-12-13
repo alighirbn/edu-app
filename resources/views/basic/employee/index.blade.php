@@ -27,8 +27,6 @@
         $.fn.dataTable.ext.errMode = 'none';
     </script>
 
-
-
     {!! $dataTable->scripts() !!}
 
 </x-app-layout>
