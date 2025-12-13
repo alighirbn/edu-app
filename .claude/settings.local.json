@@ -20,7 +20,8 @@
       "Bash(php artisan tinker:*)",
       "Bash(php check_missing_salary_scales.php:*)",
       "Bash(php artisan db:seed:*)",
-      "Bash(php artisan migrate:*)"
+      "Bash(php artisan migrate:*)",
+      "Bash(php artisan db:show:*)"
     ],
     "deny": [],
     "ask": []

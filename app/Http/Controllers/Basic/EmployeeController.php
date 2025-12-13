@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Basic;
 
-use App\DataTables\EmployeeDataTable;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Basic\EmployeeRequest;
 use App\Models\Basic\Employee\Academic_Achievement;
@@ -28,7 +27,6 @@ use App\Notifications\Employee\EmployeeCreatedNotify;
 use App\Notifications\Employee\EmployeeUpdateNotify;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Response;
 
 class EmployeeController extends Controller
 {
@@ -54,9 +52,26 @@ class EmployeeController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index(EmployeeDataTable $dataTable)
+    public function index(Request $request)
     {
-        return $dataTable->render('basic.employee.index');
+        $query = Employee::with(['get_job_title', 'get_facility', 'get_employee_status']);
+
+        // Search functionality
+        if ($request->has('search') && $request->search != '') {
+            $search = $request->search;
+            $query->where(function($q) use ($search) {
+                $q->where('full_name', 'like', "%{$search}%")
+                  ->orWhere('job_number', 'like', "%{$search}%")
+                  ->orWhere('mother_full_name', 'like', "%{$search}%")
+                  ->orWhere('employee_phone_number', 'like', "%{$search}%")
+                  ->orWhere('employee_email', 'like', "%{$search}%");
+            });
+        }
+
+        // Pagination
+        $employees = $query->orderBy('created_at', 'desc')->paginate(15);
+
+        return view('basic.employee.index', compact('employees'));
     }
 
 
@@ -65,27 +80,45 @@ class EmployeeController extends Controller
      */
     public function create()
     {
-        // get data from the database and send it to employee.create view to use in <select> <options>
+        // Get all required data for dropdowns
+        $data = $this->getFormData();
 
-        $contract_types = Contract_Type::all();
-        $employee_statuss = Employee_Status::all();
-        $employment_types = Employment_Type::all();
-        $assignment_types = Assignment_Type::all();
-        $nationalitys = Nationality::all();
-        $mother_languages = Mother_Language::all();
-        $genders = Gender::all();
-        $scientific_title_stages = Scientific_Title_Stage::all();
-        $job_titles = Job_Title::all();
-        $job_grades = Job_Grade::all();
-        $career_stages = Career_Stage::all();
-        $teaching_specializations = Teaching_Specialization::all();
-        $political_dismissal_types = Political_Dismissal_Type::all();
-        $marital_statuss = Marital_Status::all();
-        $academic_achievements = Academic_Achievement::all();
+        return view('basic.employee.create', $data);
+    }
 
-        $yesnos = YesNo::all();
-
-        return view('basic.employee.create', compact(['contract_types', 'employee_statuss', 'employment_types', 'assignment_types', 'nationalitys', 'mother_languages', 'genders', 'scientific_title_stages', 'job_titles', 'job_grades', 'career_stages', 'teaching_specializations', 'political_dismissal_types', 'marital_statuss', 'yesnos', 'academic_achievements']));
+    /**
+     * Get all form data for create/edit views
+     */
+    private function getFormData()
+    {
+        return [
+            'contract_types' => Contract_Type::all(),
+            'employee_statuss' => Employee_Status::all(),
+            'employment_types' => Employment_Type::all(),
+            'assignment_types' => Assignment_Type::all(),
+            'nationalitys' => Nationality::all(),
+            'mother_languages' => Mother_Language::all(),
+            'genders' => Gender::all(),
+            'scientific_title_stages' => Scientific_Title_Stage::all(),
+            'job_titles' => Job_Title::all(),
+            'job_grades' => Job_Grade::all(),
+            'career_stages' => Career_Stage::all(),
+            'teaching_specializations' => Teaching_Specialization::all(),
+            'political_dismissal_types' => Political_Dismissal_Type::all(),
+            'marital_statuss' => Marital_Status::all(),
+            'academic_achievements' => Academic_Achievement::all(),
+            'children_counts' => Children_Count::all(),
+            'yesnos' => YesNo::all(),
+            'facilities' => \App\Models\Basic\Facility\Facility::all(),
+            'spouse_jobs' => \App\Models\Basic\Employee\Spouse_Job::all(),
+            'driver_allowances' => \App\Models\Basic\Employee\Driver_Allowance::all(),
+            'agricultural_risks' => \App\Models\Basic\Employee\Agricultural_Risk::all(),
+            'electric_shocks' => \App\Models\Basic\Employee\Electric_Shock::all(),
+            'university_services' => \App\Models\Basic\Employee\University_Service::all(),
+            'night_watchmans' => \App\Models\Basic\Employee\Night_Watchman::all(),
+            'security_guards' => \App\Models\Basic\Employee\Security_Guard::all(),
+            'danager_provisions' => \App\Models\Basic\Employee\Danager_Provision::all(),
+        ];
     }
 
     /**
@@ -123,34 +156,17 @@ class EmployeeController extends Controller
      */
     public function edit(string $url_address)
     {
-        //
         $employee = Employee::where('url_address', $url_address)->first();
-        // get data from the database and send it to employee.create view to use in <select> <options>
-        $contract_types = Contract_Type::all();
-        $employee_statuss = Employee_Status::all();
-        $employment_types = Employment_Type::all();
-        $assignment_types = Assignment_Type::all();
-        $nationalitys = Nationality::all();
-        $mother_languages = Mother_Language::all();
-        $genders = Gender::all();
-        $scientific_title_stages = Scientific_Title_Stage::all();
-        $job_titles = Job_Title::all();
-        $job_grades = Job_Grade::all();
-        $career_stages = Career_Stage::all();
-        $teaching_specializations = Teaching_Specialization::all();
-        $political_dismissal_types = Political_Dismissal_Type::all();
-        $marital_statuss = Marital_Status::all();
-        $academic_achievements = Academic_Achievement::all();
-        $children_counts = Children_Count::all();
-        $yesnos = YesNo::all();
 
-        $employee = Employee::where('url_address', '=', $url_address)->first();
-        if (isset($employee)) {
-            return view('basic.employee.edit', compact(['employee', 'children_counts', 'contract_types', 'employee_statuss', 'employment_types', 'assignment_types', 'nationalitys', 'mother_languages', 'genders', 'scientific_title_stages', 'job_titles', 'job_grades', 'career_stages', 'teaching_specializations', 'political_dismissal_types', 'marital_statuss', 'yesnos', 'academic_achievements']));
-        } else {
+        if (!isset($employee)) {
             $ip = $this->getIPAddress();
             return view('basic.employee.accessdenied', ['ip' => $ip]);
         }
+
+        $data = $this->getFormData();
+        $data['employee'] = $employee;
+
+        return view('basic.employee.edit', $data);
     }
 
     /**
@@ -177,49 +193,57 @@ class EmployeeController extends Controller
         return redirect()->route('employee.index')
             ->with('success', 'تمت حذف بيانات الموظف بنجاح ');
     }
+    /**
+     * Download employees as CSV
+     */
     public function download()
     {
-        $table = employee::all();
-        $filename = "employee.csv";
-        $handle = fopen($filename, 'w+');
-        fputcsv($handle, array('name', 'url_address', 'full_name', 'created_at'));
+        $employees = Employee::all();
+        $filename = "employees_" . date('Y-m-d') . ".csv";
 
-        foreach ($table as $row) {
-            fputcsv($handle, array($row['name'], $row['url_address'], $row['full_name'], $row['created_at']));
-        }
+        $headers = [
+            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
+            'Content-type' => 'text/csv',
+            'Content-Disposition' => 'attachment; filename=' . $filename,
+            'Expires' => '0',
+            'Pragma' => 'public'
+        ];
 
-        fclose($handle);
+        $callback = function() use ($employees) {
+            $handle = fopen('php://output', 'w');
 
-        $headers = array(
-            'Content-Type' => 'text/csv',
-        );
+            // Add CSV headers
+            fputcsv($handle, [
+                'ID',
+                'Job Number',
+                'Full Name',
+                'Mother Full Name',
+                'Date of Birth',
+                'Phone',
+                'Email',
+                'Job Title',
+                'Created At'
+            ]);
 
-        return Response::download($filename, 'employee.csv', $headers);
-        /*
-    $headers = [
-    'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0'
-    ,   'Content-type'        => 'text/csv'
-    ,   'Content-Disposition' => 'attachment; filename=galleries.csv'
-    ,   'Expires'             => '0'
-    ,   'Pragma'              => 'public'
-    ];
+            // Add data rows
+            foreach ($employees as $employee) {
+                fputcsv($handle, [
+                    $employee->id,
+                    $employee->job_number,
+                    $employee->full_name,
+                    $employee->mother_full_name,
+                    $employee->date_of_birth,
+                    $employee->employee_phone_number,
+                    $employee->employee_email,
+                    $employee->get_job_title->job_title ?? '',
+                    $employee->created_at
+                ]);
+            }
 
-    $list = Employee::all()->toArray();
+            fclose($handle);
+        };
 
-    # add headers for each column in the CSV download
-    array_unshift($list, array_keys($list[0]));
-
-    $callback = function() use ($list)
-    {
-    $FH = fopen('php://output', 'w');
-    foreach ($list as $row) {
-    fputcsv($FH, $row);
-    }
-    fclose($FH);
-    };
-
-    return response()->stream($callback, 200, $headers);
-     */
+        return response()->stream($callback, 200, $headers);
     }
     public function getIPAddress()
     {
