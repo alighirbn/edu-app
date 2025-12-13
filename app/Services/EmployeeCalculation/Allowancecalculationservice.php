@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 use App\Services\EmployeeCalculation\LeaveService; // ✅ إضافة
+use App\Services\EmployeeCalculation\AbsenceService; // ✅ إضافة الغيابات
 
 class AllowanceCalculationService
 {
@@ -20,9 +21,15 @@ class AllowanceCalculationService
      */
     protected LeaveService $leaveService;
 
+    /**
+     * ✅ خدمة الغيابات
+     */
+    protected AbsenceService $absenceService;
+
     public function __construct()
     {
         $this->leaveService = new LeaveService();
+        $this->absenceService = new AbsenceService();
     }
 
     /**
@@ -143,6 +150,13 @@ class AllowanceCalculationService
             'allowance'
         );
 
+        // ✅ تعديل إضافي بسبب الغيابات
+        // مثال: 30 يوم غياب → يتأخر التاريخ شهراً
+        $nextAllowanceDate = $this->absenceService->adjustDateForAbsences(
+            $nextAllowanceDate,
+            $employee
+        );
+
         return $nextAllowanceDate;
     }
 
@@ -242,7 +256,12 @@ class AllowanceCalculationService
             return false;
         }
 
-        // ✅ حساب تاريخ الاستحقاق (مع احتساب الإجازات)
+        // ✅ منع العلاوة أثناء وجود غياب نشط
+        if ($this->absenceService->hasActiveAbsence($employee)) {
+            return false;
+        }
+
+        // ✅ حساب تاريخ الاستحقاق (مع احتساب الإجازات والغيابات)
         $nextAllowanceDate = $this->calculateNextAllowanceDate($employee);
 
         if (!$nextAllowanceDate) {

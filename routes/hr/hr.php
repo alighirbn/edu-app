@@ -12,6 +12,7 @@ use App\Http\Controllers\HR\HRDashboardController;
 use App\Http\Controllers\HR\JobCategoryController;
 use App\Http\Controllers\HR\JobTitleRuleController;
 use App\Http\Controllers\HR\LeaveController;
+use App\Http\Controllers\HR\AbsenceController;
 use App\Http\Controllers\HR\RecalculationMonitorController;
 
 Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
@@ -109,6 +110,35 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
 
                 // حذف إجازة نهائياً
                 Route::delete('/{id}', [LeaveController::class, 'destroy'])->name('destroy');
+        });
+
+        // ========== مسارات الغيابات ==========
+        Route::prefix('absences')->name('absences.')->group(function () {
+
+                // قائمة الغيابات
+                Route::get('/', [AbsenceController::class, 'index'])->name('index');
+
+                // إضافة غياب
+                Route::get('/create', [AbsenceController::class, 'create'])->name('create');
+                Route::post('/store', [AbsenceController::class, 'store'])->name('store');
+
+                // غيابات موظف محدد + تقرير
+                Route::get('/employee/{employeeId}', [AbsenceController::class, 'employeeAbsences'])->name('employee');
+                Route::get('/employee/{employeeId}/report', [AbsenceController::class, 'absenceReport'])->name('employee.report');
+
+                // عرض تفاصيل غياب
+                Route::get('/{id}', [AbsenceController::class, 'show'])->name('show');
+
+                // إنهاء غياب
+                Route::get('/{id}/complete-form', [AbsenceController::class, 'completeForm'])->name('complete-form');
+                Route::post('/{id}/complete', [AbsenceController::class, 'complete'])->name('complete');
+
+                // إلغاء غياب بأمر إداري
+                Route::get('/{id}/cancel-form', [AbsenceController::class, 'cancelForm'])->name('cancel-form');
+                Route::post('/{id}/cancel', [AbsenceController::class, 'cancel'])->name('cancel');
+
+                // حذف غياب نهائياً
+                Route::delete('/{id}', [AbsenceController::class, 'destroy'])->name('destroy');
         });
 
         Route::prefix('administrative-orders')->name('administrative-orders.')->group(function () {

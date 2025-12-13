@@ -363,4 +363,22 @@ class Employee extends Model
         'political_dismissal_ministerial_reappointment_date',
 
     ];
+
+    // ========== العلاقات ==========
+
+    /**
+     * علاقة الغيابات
+     */
+    public function absences()
+    {
+        return $this->hasMany(\App\Models\HR\EmployeeAbsence::class);
+    }
+
+    /**
+     * الغيابات النشطة
+     */
+    public function activeAbsences()
+    {
+        return $this->absences()->where('status', 'active');
+    }
 }

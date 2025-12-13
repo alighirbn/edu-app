@@ -18,14 +18,466 @@
     <div class="py-10" dir="rtl">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
 
-            {{-- Banner --}}
-            <div class="bg-gradient-to-r from-blue-50 to-green-50 border-r-4 border-blue-500 p-6 rounded-lg shadow">
-                <h3 class="text-lg font-bold text-gray-800 mb-1">ملخص الموظف</h3>
-                <p class="text-sm text-gray-600">
-                    رقم وظيفي: <span class="font-semibold">{{ $employee->job_number }}</span> •
-                    المسمى الوظيفي: <span class="font-semibold">{{ $employee->get_job_title?->job_title }}</span> •
-                    الدائرة: <span class="font-semibold">{{ $employee->get_facility?->facility_name }}</span>
-                </p>
+            {{-- Banner المحسّن --}}
+            <div class="bg-gradient-to-r from-blue-600 to-green-600 text-white p-6 rounded-lg shadow-lg">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h3 class="text-2xl font-bold mb-1">{{ $employee->full_name }}</h3>
+                        <p class="text-sm opacity-90">
+                            {{ $employee->get_job_title?->job_title }} • {{ $employee->get_facility?->facility_name }}
+                        </p>
+                    </div>
+                    <div class="text-left">
+                        <div class="text-3xl font-bold">{{ $employee->job_number }}</div>
+                        <div class="text-xs opacity-75">الرقم الوظيفي</div>
+                    </div>
+                </div>
+                <div class="flex gap-4 text-sm">
+                    <div class="flex items-center gap-1">
+                        <span class="opacity-75">الدرجة:</span>
+                        <span class="font-semibold">{{ $employee->get_job_grade?->job_grade }}</span>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <span class="opacity-75">المرحلة:</span>
+                        <span class="font-semibold">{{ $employee->get_career_stage?->career_stage }}</span>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <span class="opacity-75">الشهادة:</span>
+                        <span class="font-semibold">{{ $employee->get_academic_achievement?->name }}</span>
+                    </div>
+                </div>
+            </div>
+
+            {{-- لوحة التحكم الشاملة - Dashboard --}}
+            <div class="bg-white shadow-lg rounded-lg p-6">
+                <h3 class="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+                    <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                    </svg>
+                    لوحة المتابعة الشاملة
+                </h3>
+
+                {{-- التحذيرات والبيانات الناقصة --}}
+                @php
+                    $hasAllowanceMissingData = isset($allowanceDetails['has_missing_data']) && $allowanceDetails['has_missing_data'];
+                    $hasPromotionMissingData = isset($promotionDetails['has_missing_data']) && $promotionDetails['has_missing_data'];
+                    $hasActivePenalties = $penaltyStats['active_penalties'] > 0;
+                @endphp
+
+                @if($hasAllowanceMissingData || $hasPromotionMissingData || $hasActivePenalties)
+                    <div class="mb-6 p-4 bg-yellow-50 border-r-4 border-yellow-400 rounded-lg">
+                        <h4 class="font-bold text-yellow-800 mb-2 flex items-center gap-2">
+                            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path>
+                            </svg>
+                            تنبيهات مهمة
+                        </h4>
+                        <div class="space-y-2 text-sm">
+                            @if($hasAllowanceMissingData)
+                                <div class="flex items-start gap-2">
+                                    <span class="text-red-600 font-bold">•</span>
+                                    <span class="text-yellow-800">
+                                        <strong>العلاوة:</strong> بيانات ناقصة ({{ implode(', ', $allowanceDetails['missing_data']) }})
+                                    </span>
+                                </div>
+                            @endif
+                            @if($hasPromotionMissingData)
+                                <div class="flex items-start gap-2">
+                                    <span class="text-red-600 font-bold">•</span>
+                                    <span class="text-yellow-800">
+                                        <strong>الترفيع:</strong> بيانات ناقصة ({{ implode(', ', $promotionDetails['missing_data']) }})
+                                    </span>
+                                </div>
+                            @endif
+                            @if($hasActivePenalties)
+                                <div class="flex items-start gap-2">
+                                    <span class="text-red-600 font-bold">•</span>
+                                    <span class="text-yellow-800">
+                                        <strong>عقوبات نافذة:</strong> {{ $penaltyStats['active_penalties'] }} عقوبة ({{ $penaltyStats['total_delay_months'] }} شهر تأخير)
+                                    </span>
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+                @endif
+
+                {{-- حالة الاستحقاق --}}
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+
+                    {{-- بطاقة العلاوة --}}
+                    <div class="relative overflow-hidden rounded-lg border-2
+                        @if($hasAllowanceMissingData)
+                            border-red-300 bg-red-50
+                        @elseif($allowanceEligibility)
+                            border-green-300 bg-green-50
+                        @else
+                            border-gray-300 bg-gray-50
+                        @endif
+                        p-5">
+
+                        <div class="flex items-center justify-between mb-3">
+                            <h4 class="text-lg font-bold text-gray-800">العلاوة السنوية</h4>
+                            @if($hasAllowanceMissingData)
+                                <span class="px-3 py-1 rounded-full text-xs font-bold bg-red-600 text-white">
+                                    بيانات ناقصة
+                                </span>
+                            @elseif($allowanceEligibility)
+                                <span class="px-3 py-1 rounded-full text-xs font-bold bg-green-600 text-white">
+                                    ✓ مستحق
+                                </span>
+                            @else
+                                <span class="px-3 py-1 rounded-full text-xs font-bold bg-gray-600 text-white">
+                                    غير مستحق
+                                </span>
+                            @endif
+                        </div>
+
+                        @if(!$hasAllowanceMissingData)
+                            <div class="space-y-3">
+                                <div class="flex justify-between items-end">
+                                    <div>
+                                        <div class="text-xs text-gray-600 mb-1">تاريخ الاستحقاق</div>
+                                        <div class="text-xl font-bold text-gray-800">
+                                            {{ $allowanceDetails['next_allowance_date'] ?? 'غير محدد' }}
+                                        </div>
+                                    </div>
+                                    <div class="text-left">
+                                        <div class="text-xs text-gray-600 mb-1">الأشهر المتبقية</div>
+                                        <div class="text-3xl font-bold
+                                            @if(isset($allowanceDetails['months_remaining']) && $allowanceDetails['months_remaining'] <= 0)
+                                                text-green-600
+                                            @else
+                                                text-blue-600
+                                            @endif">
+                                            {{ $allowanceDetails['months_remaining'] ?? '–' }}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {{-- Progress Bar --}}
+                                @if(isset($allowanceDetails['base_months']) && isset($allowanceDetails['months_remaining']))
+                                    @php
+                                        $totalMonths = $allowanceDetails['base_months'] - $allowanceDetails['advancement_months'] + $allowanceDetails['delay_months'];
+                                        $elapsedMonths = max(0, $totalMonths - $allowanceDetails['months_remaining']);
+                                        $progressPercent = $totalMonths > 0 ? min(100, ($elapsedMonths / $totalMonths) * 100) : 0;
+                                    @endphp
+                                    <div class="mt-3">
+                                        <div class="flex justify-between text-xs text-gray-600 mb-1">
+                                            <span>التقدم</span>
+                                            <span>{{ number_format($progressPercent, 0) }}%</span>
+                                        </div>
+                                        <div class="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
+                                            <div class="h-full rounded-full transition-all duration-500
+                                                @if($progressPercent >= 100)
+                                                    bg-green-500
+                                                @elseif($progressPercent >= 75)
+                                                    bg-blue-500
+                                                @else
+                                                    bg-blue-400
+                                                @endif"
+                                                style="width: {{ $progressPercent }}%">
+                                            </div>
+                                        </div>
+                                    </div>
+                                @endif
+                            </div>
+                        @else
+                            <div class="text-sm text-red-700">
+                                يرجى إكمال البيانات الناقصة لحساب الاستحقاق
+                            </div>
+                        @endif
+                    </div>
+
+                    {{-- بطاقة الترفيع --}}
+                    <div class="relative overflow-hidden rounded-lg border-2
+                        @if($employee->job_grade_id <= 1)
+                            border-blue-300 bg-blue-50
+                        @elseif($hasPromotionMissingData)
+                            border-red-300 bg-red-50
+                        @elseif($promotionEligibility)
+                            border-green-300 bg-green-50
+                        @else
+                            border-gray-300 bg-gray-50
+                        @endif
+                        p-5">
+
+                        <div class="flex items-center justify-between mb-3">
+                            <h4 class="text-lg font-bold text-gray-800">الترفيع الوظيفي</h4>
+                            @if($employee->job_grade_id <= 1)
+                                <span class="px-3 py-1 rounded-full text-xs font-bold bg-blue-600 text-white">
+                                    أعلى درجة
+                                </span>
+                            @elseif($hasPromotionMissingData)
+                                <span class="px-3 py-1 rounded-full text-xs font-bold bg-red-600 text-white">
+                                    بيانات ناقصة
+                                </span>
+                            @elseif($promotionEligibility)
+                                <span class="px-3 py-1 rounded-full text-xs font-bold bg-green-600 text-white">
+                                    ✓ مستحق
+                                </span>
+                            @else
+                                <span class="px-3 py-1 rounded-full text-xs font-bold bg-gray-600 text-white">
+                                    غير مستحق
+                                </span>
+                            @endif
+                        </div>
+
+                        @if($employee->job_grade_id <= 1)
+                            <div class="text-sm text-blue-700">
+                                الموظف في الدرجة الأولى (أعلى درجة وظيفية)
+                            </div>
+                        @elseif(!$hasPromotionMissingData)
+                            <div class="space-y-3">
+                                <div class="flex justify-between items-end">
+                                    <div>
+                                        <div class="text-xs text-gray-600 mb-1">تاريخ الاستحقاق</div>
+                                        <div class="text-xl font-bold text-gray-800">
+                                            {{ $promotionDetails['next_promotion_date'] ?? 'غير محدد' }}
+                                        </div>
+                                    </div>
+                                    <div class="text-left">
+                                        <div class="text-xs text-gray-600 mb-1">الأشهر المتبقية</div>
+                                        <div class="text-3xl font-bold
+                                            @if(isset($promotionDetails['months_remaining']) && $promotionDetails['months_remaining'] <= 0)
+                                                text-green-600
+                                            @else
+                                                text-blue-600
+                                            @endif">
+                                            {{ $promotionDetails['months_remaining'] ?? '–' }}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {{-- Progress Bar --}}
+                                @if(isset($promotionDetails['required_base_months']) && isset($promotionDetails['months_remaining']))
+                                    @php
+                                        $totalMonths = $promotionDetails['required_base_months']
+                                            - $promotionDetails['appreciation_credit_months']
+                                            - $promotionDetails['academic_credit_months']
+                                            - $promotionDetails['carried_service_months']
+                                            + $promotionDetails['penalty_delay_months'];
+                                        $elapsedMonths = max(0, $totalMonths - $promotionDetails['months_remaining']);
+                                        $progressPercent = $totalMonths > 0 ? min(100, ($elapsedMonths / $totalMonths) * 100) : 0;
+                                    @endphp
+                                    <div class="mt-3">
+                                        <div class="flex justify-between text-xs text-gray-600 mb-1">
+                                            <span>التقدم</span>
+                                            <span>{{ number_format($progressPercent, 0) }}%</span>
+                                        </div>
+                                        <div class="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
+                                            <div class="h-full rounded-full transition-all duration-500
+                                                @if($progressPercent >= 100)
+                                                    bg-green-500
+                                                @elseif($progressPercent >= 75)
+                                                    bg-blue-500
+                                                @else
+                                                    bg-blue-400
+                                                @endif"
+                                                style="width: {{ $progressPercent }}%">
+                                            </div>
+                                        </div>
+                                    </div>
+                                @endif
+                            </div>
+                        @else
+                            <div class="text-sm text-red-700">
+                                يرجى إكمال البيانات الناقصة لحساب الاستحقاق
+                            </div>
+                        @endif
+                    </div>
+                </div>
+
+                {{-- معلومات إضافية سريعة --}}
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div class="text-center p-4 bg-yellow-50 rounded-lg border border-yellow-200">
+                        <div class="text-2xl font-bold text-yellow-700">{{ $appreciationStats['total_months'] }}</div>
+                        <div class="text-xs text-gray-600 mt-1">أشهر قدم متاحة</div>
+                        <div class="text-xs text-gray-500">({{ $appreciationStats['total_count'] }} كتاب شكر)</div>
+                    </div>
+
+                    <div class="text-center p-4 bg-red-50 rounded-lg border border-red-200">
+                        <div class="text-2xl font-bold text-red-700">{{ $penaltyStats['total_delay_months'] }}</div>
+                        <div class="text-xs text-gray-600 mt-1">أشهر تأخير</div>
+                        <div class="text-xs text-gray-500">({{ $penaltyStats['active_penalties'] }} عقوبة نافذة)</div>
+                    </div>
+
+                    <div class="text-center p-4 bg-blue-50 rounded-lg border border-blue-200">
+                        <div class="text-2xl font-bold text-blue-700">{{ $leaveStats['total_leaves'] }}</div>
+                        <div class="text-xs text-gray-600 mt-1">إجمالي الإجازات</div>
+                        <div class="text-xs text-gray-500">{{ $leaveStats['annual_leaves'] }} سنوية • {{ $leaveStats['sick_leaves'] }} مرضية</div>
+                    </div>
+
+                    <div class="text-center p-4 bg-green-50 rounded-lg border border-green-200">
+                        <div class="text-2xl font-bold text-green-700">
+                            {{ $allowanceHistory->count() + $promotionHistory->count() }}
+                        </div>
+                        <div class="text-xs text-gray-600 mt-1">سجل الحركات</div>
+                        <div class="text-xs text-gray-500">{{ $allowanceHistory->count() }} علاوة • {{ $promotionHistory->count() }} ترفيع</div>
+                    </div>
+                </div>
+            </div>
+
+            {{-- الخط الزمني للأحداث المهمة --}}
+            <div class="bg-white shadow-lg rounded-lg p-6">
+                <h3 class="text-xl font-bold text-gray-800 mb-6 flex items-center gap-2">
+                    <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    الخط الزمني
+                </h3>
+
+                <div class="relative">
+                    {{-- الخط الرأسي --}}
+                    <div class="absolute right-4 top-0 bottom-0 w-0.5 bg-gradient-to-b from-blue-300 via-purple-300 to-green-300"></div>
+
+                    <div class="space-y-6">
+                        {{-- آخر علاوة --}}
+                        @if($allowanceHistory->count() > 0)
+                            @php
+                                $lastAllowance = $allowanceHistory->first();
+                            @endphp
+                            <div class="relative pr-12">
+                                <div class="absolute right-2.5 w-3 h-3 bg-blue-500 rounded-full border-2 border-white shadow"></div>
+                                <div class="bg-blue-50 rounded-lg p-4 border-r-4 border-blue-500">
+                                    <div class="flex justify-between items-start mb-1">
+                                        <h4 class="font-bold text-blue-700">آخر علاوة</h4>
+                                        <span class="text-xs text-gray-500">
+                                            {{ \Carbon\Carbon::parse($lastAllowance->allowance_date)->format('Y-m-d') }}
+                                        </span>
+                                    </div>
+                                    <p class="text-sm text-gray-700">
+                                        من المرحلة {{ $lastAllowance->from_career_stage }} إلى {{ $lastAllowance->to_career_stage }}
+                                    </p>
+                                    <p class="text-xs text-gray-600 mt-1">
+                                        الراتب: {{ number_format($lastAllowance->old_salary) }} ← {{ number_format($lastAllowance->new_salary) }} دينار
+                                    </p>
+                                </div>
+                            </div>
+                        @endif
+
+                        {{-- آخر ترفيع --}}
+                        @if($promotionHistory->count() > 0)
+                            @php
+                                $lastPromotion = $promotionHistory->first();
+                            @endphp
+                            <div class="relative pr-12">
+                                <div class="absolute right-2.5 w-3 h-3 bg-green-500 rounded-full border-2 border-white shadow"></div>
+                                <div class="bg-green-50 rounded-lg p-4 border-r-4 border-green-500">
+                                    <div class="flex justify-between items-start mb-1">
+                                        <h4 class="font-bold text-green-700">آخر ترفيع</h4>
+                                        <span class="text-xs text-gray-500">
+                                            {{ \Carbon\Carbon::parse($lastPromotion->promotion_date)->format('Y-m-d') }}
+                                        </span>
+                                    </div>
+                                    <p class="text-sm text-gray-700">
+                                        من الدرجة {{ $lastPromotion->from_job_grade }} إلى {{ $lastPromotion->to_job_grade }}
+                                    </p>
+                                    <p class="text-xs text-gray-600 mt-1">
+                                        الراتب: {{ number_format($lastPromotion->old_salary) }} ← {{ number_format($lastPromotion->new_salary) }} دينار
+                                    </p>
+                                </div>
+                            </div>
+                        @endif
+
+                        {{-- العلاوة القادمة --}}
+                        @if(!$hasAllowanceMissingData && isset($allowanceDetails['next_allowance_date']))
+                            <div class="relative pr-12">
+                                <div class="absolute right-2.5 w-3 h-3
+                                    @if($allowanceEligibility)
+                                        bg-green-400 animate-pulse
+                                    @else
+                                        bg-gray-400
+                                    @endif
+                                    rounded-full border-2 border-white shadow"></div>
+                                <div class="bg-gradient-to-l
+                                    @if($allowanceEligibility)
+                                        from-green-50 to-transparent border-r-4 border-green-400
+                                    @else
+                                        from-gray-50 to-transparent border-r-4 border-gray-400
+                                    @endif
+                                    rounded-lg p-4">
+                                    <div class="flex justify-between items-start mb-1">
+                                        <h4 class="font-bold
+                                            @if($allowanceEligibility)
+                                                text-green-700
+                                            @else
+                                                text-gray-700
+                                            @endif">
+                                            العلاوة القادمة
+                                            @if($allowanceEligibility)
+                                                <span class="text-xs bg-green-600 text-white px-2 py-0.5 rounded-full mr-2">مستحق الآن</span>
+                                            @endif
+                                        </h4>
+                                        <span class="text-xs text-gray-500">
+                                            {{ $allowanceDetails['next_allowance_date'] }}
+                                        </span>
+                                    </div>
+                                    <p class="text-sm
+                                        @if($allowanceEligibility)
+                                            text-green-700
+                                        @else
+                                            text-gray-600
+                                        @endif">
+                                        @if($allowanceEligibility)
+                                            الموظف مستحق للعلاوة الآن
+                                        @else
+                                            متبقي {{ $allowanceDetails['months_remaining'] }} شهر
+                                        @endif
+                                    </p>
+                                </div>
+                            </div>
+                        @endif
+
+                        {{-- الترفيع القادم --}}
+                        @if($employee->job_grade_id > 1 && !$hasPromotionMissingData && isset($promotionDetails['next_promotion_date']))
+                            <div class="relative pr-12">
+                                <div class="absolute right-2.5 w-3 h-3
+                                    @if($promotionEligibility)
+                                        bg-purple-400 animate-pulse
+                                    @else
+                                        bg-gray-400
+                                    @endif
+                                    rounded-full border-2 border-white shadow"></div>
+                                <div class="bg-gradient-to-l
+                                    @if($promotionEligibility)
+                                        from-purple-50 to-transparent border-r-4 border-purple-400
+                                    @else
+                                        from-gray-50 to-transparent border-r-4 border-gray-400
+                                    @endif
+                                    rounded-lg p-4">
+                                    <div class="flex justify-between items-start mb-1">
+                                        <h4 class="font-bold
+                                            @if($promotionEligibility)
+                                                text-purple-700
+                                            @else
+                                                text-gray-700
+                                            @endif">
+                                            الترفيع القادم
+                                            @if($promotionEligibility)
+                                                <span class="text-xs bg-purple-600 text-white px-2 py-0.5 rounded-full mr-2">مستحق الآن</span>
+                                            @endif
+                                        </h4>
+                                        <span class="text-xs text-gray-500">
+                                            {{ $promotionDetails['next_promotion_date'] }}
+                                        </span>
+                                    </div>
+                                    <p class="text-sm
+                                        @if($promotionEligibility)
+                                            text-purple-700
+                                        @else
+                                            text-gray-600
+                                        @endif">
+                                        @if($promotionEligibility)
+                                            الموظف مستحق للترفيع الآن
+                                        @else
+                                            متبقي {{ $promotionDetails['months_remaining'] }} شهر
+                                        @endif
+                                    </p>
+                                </div>
+                            </div>
+                        @endif
+                    </div>
+                </div>
             </div>
 
             {{-- معلومات أساسية --}}

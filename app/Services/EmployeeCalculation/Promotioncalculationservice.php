@@ -14,14 +14,17 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 use App\Services\EmployeeCalculation\LeaveService;
+use App\Services\EmployeeCalculation\AbsenceService;
 
 class PromotionCalculationService
 {
     protected LeaveService $leaveService;
+    protected AbsenceService $absenceService;
 
     public function __construct()
     {
         $this->leaveService = new LeaveService();
+        $this->absenceService = new AbsenceService();
     }
 
     /**
@@ -74,6 +77,12 @@ class PromotionCalculationService
             'promotion'
         );
 
+        // ✅ تعديل إضافي بسبب الغيابات
+        $nextPromotionDate = $this->absenceService->adjustDateForAbsences(
+            $nextPromotionDate,
+            $employee
+        );
+
         return $nextPromotionDate;
     }
 
@@ -115,6 +124,11 @@ class PromotionCalculationService
         }
 
         if ($this->leaveService->hasActiveAffectingLeave($employee, 'promotion')) {
+            return false;
+        }
+
+        // ✅ منع الترفيع أثناء وجود غياب نشط
+        if ($this->absenceService->hasActiveAbsence($employee)) {
             return false;
         }
 
