@@ -189,8 +189,15 @@
                                 </div>
                                 <div class=" mx-4 my-4 w-full">
                                     <x-input-label for="bank_name_id" class="w-full mb-1" :value="__('word.bank_name_id')" />
-                                    <x-text-input id="bank_name_id" class="w-full block mt-1" type="text"
-                                        name="bank_name_id" value="{{ $employee->bank_name_id }}" />
+                                    <select id="bank_name_id" class="w-full block mt-1" name="bank_name_id">
+                                        <option value="">{{ __('word.select_bank') ?? 'اختر المصرف' }}</option>
+                                        @foreach ($bank_names as $bank_name)
+                                            <option value="{{ $bank_name->id }}"
+                                                {{ $employee->bank_name_id == $bank_name->id ? 'selected' : '' }}>
+                                                {{ $bank_name->name }}
+                                            </option>
+                                        @endforeach
+                                    </select>
                                     <x-input-error :messages="$errors->get('bank_name_id')" class="w-full mt-2" />
                                 </div>
                                 <div class=" mx-4 my-4 w-full">

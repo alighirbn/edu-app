@@ -138,6 +138,10 @@ class Employee extends Model
     {
         return $this->hasone(Gender::class, 'id', 'gender_id');
     }
+    public function get_bank_name()
+    {
+        return $this->hasone(Bank_Name::class, 'id', 'bank_name_id');
+    }
     public function get_scientific_title_stage()
     {
         return $this->hasone(Scientific_Title_Stage::class, 'id', 'scientific_title_stage_id');

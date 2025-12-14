@@ -17,6 +17,9 @@ Route::group(['prefix' => 'financial/payroll'], function () {
     Route::get('/show/{url_address}', [PayrollController::class, 'show'])->middleware(['auth', 'verified', 'permission:payroll-show'])->name('payroll.show');
     Route::get('/facility_sum', [PayrollController::class, 'sum_payrolls'])->middleware(['auth', 'verified', 'permission:payroll-show'])->name('payroll.facility_sum');
 
+    //export
+    Route::get('/export-csv', [PayrollController::class, 'exportCsv'])->middleware(['auth', 'verified', 'permission:payroll-show'])->name('payroll.export_csv');
+
     //update
     Route::get('/edit/{url_address}', [PayrollController::class, 'edit'])->middleware(['auth', 'verified', 'permission:payroll-update'])->name('payroll.edit');
     Route::patch('/update/{url_address}', [PayrollController::class, 'update'])->middleware(['auth', 'verified', 'permission:payroll-update'])->name('payroll.update');
