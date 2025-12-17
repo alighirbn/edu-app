@@ -38,7 +38,7 @@ class Employee_Seeder extends Seeder
         'assignment_type_id' => 1,
         'job_title_id' => 1, // ثابت حالياً
         // ❌️ حذفنا job_grade_id و career_stage_id من الـ defaults حتى نقرأها من CSV
-        'academic_achievement_id' => 1,
+        'academic_achievement_id' => 5,
         'teaching_specialization_id' => 1,
         'employee_password' => '00000000',
     ];

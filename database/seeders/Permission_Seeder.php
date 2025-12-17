@@ -234,13 +234,20 @@ class Permission_Seeder extends Seeder
 
 
             // ************************ HR - Academic Placement ************************
-            'hr-academic-placement-list',
+            'hr-academic-placement-index',
             'hr-academic-placement-create',
             'hr-academic-placement-store',
             'hr-academic-placement-show',
-            'hr-academic-placement-history',
-            'hr-academic-placement-suggestions',
-            'hr-academic-placement-check-eligibility',
+            'hr-academic-placement-destroy',
+            'hr-academic-placement-print',
+            'hr-academic-placement-eligible',
+            'hr-academic-placement-send-protocol',
+            'hr-academic-placement-create-protocol',
+            'hr-academic-placement-send-decision',
+            'hr-academic-placement-issue-decision',
+            'hr-academic-placement-send-order',
+            'hr-academic-placement-issue-order',
+            'hr-academic-placement-execute',
 
 
             // ************************ Users ************************

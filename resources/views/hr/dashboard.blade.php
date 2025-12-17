@@ -92,6 +92,22 @@
                     </div>
                 </a>
 
+                {{-- لجان احتساب الشهادات --}}
+                <a href="{{ route('hr.academic-placement.index') }}"
+                    class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition">
+                    <div class="p-6">
+                        <h3 class="text-lg font-semibold mb-4 border-b pb-2">
+                            🎓 لجان احتساب الشهادات
+                        </h3>
+                        <div class="space-y-2 text-sm text-gray-700">
+                            <p>• عرض جميع قوائم احتساب الشهادات.</p>
+                            <p>• إنشاء قائمة احتساب شهادة جديدة.</p>
+                            <p>• إدارة المحاضر والقرارات.</p>
+                            <p>• إصدار وتنفيذ أوامر احتساب الشهادات.</p>
+                        </div>
+                    </div>
+                </a>
+
                 {{-- البحث التفصيلي عن الموظف --}}
                 <a href="{{ route('hr.employee-details.index') }}"
                     class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition">

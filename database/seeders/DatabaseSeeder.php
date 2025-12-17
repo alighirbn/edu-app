@@ -73,7 +73,6 @@ class DatabaseSeeder extends Seeder
       //Finacial Seeders
       Salary_Scale_Seeder::class,
       PromotionRuleSeeder::class,
-      Academicplacementruleseeder::class,
       PenaltyTypeSeeder::class,
       JobGradeRuleSeeder::class,
     ]);

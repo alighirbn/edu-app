@@ -31,7 +31,12 @@
       "Bash(php check_banks.php:*)",
       "Bash(del:*)",
       "Bash(php artisan cache:clear:*)",
-      "Bash(cat:*)"
+      "Bash(cat:*)",
+      "Bash(rm:*)",
+      "Bash(php artisan migrate:fresh:*)",
+      "Bash(php test_search.php:*)",
+      "Bash(del test_search.php)",
+      "Bash(php test_api.php:*)"
     ],
     "deny": [],
     "ask": []

@@ -2,287 +2,282 @@
 
 namespace App\Services\EmployeeCalculation;
 
+use App\Models\Basic\Employee\Academic_Achievement;
 use App\Models\Basic\Employee\Employee;
+use App\Models\Financial\Salary_Scale;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class AcademicPlacementService
 {
     /**
-     * تسكين أكاديمي مع حساب الفترة المدورة والقدم
-     * 
-     * القواعد:
-     * 1. تسكين في نفس الدرجة → الخدمة السابقة تستمر
-     * 2. قدم ماجستير = 6 أشهر (حسب القانون العراقي)
-     * 3. قدم دكتوراه = 12 شهر (حسب القانون العراقي)
-     * 4. شرط القدم: التسكين ≥ الدرجة/المرحلة الحالية
+     * حساب الدرجة والمرحلة الجديدة بناءً على الشهادة
+     *
+     * @param Employee $employee
+     * @param int $academicAchievementId
+     * @param Carbon $graduationDate
+     * @return array
      */
-    public function placeEmployee(
-        Employee $employee,
-        int $newGradeId,
-        int $newStageId,
-        string $qualificationType,
-        Carbon $placementDate
-    ): array {
-        DB::beginTransaction();
-
+    public function calculateAcademicPlacement(Employee $employee, int $academicAchievementId, Carbon $graduationDate): array
+    {
         try {
-            $currentGrade = $employee->job_grade_id;
-            $currentStage = $employee->career_stage_id;
+            // جلب بيانات الشهادة
+            $academicAchievement = Academic_Achievement::find($academicAchievementId);
 
-            // حساب الخدمة الحالية
-            $currentServiceMonths = $this->calculateServiceInCurrentGrade($employee);
-
-            // نوع التسكين
-            $isSameGrade = ($currentGrade === $newGradeId);
-
-            // حساب الفترة المدورة والقدم
-            if ($isSameGrade) {
-                // نفس الدرجة → الخدمة تستمر
-                $carriedService = $currentServiceMonths;
-                $gradeStartDate = $employee->job_grade_date ?? $employee->hiring_date;
-            } else {
-                // درجة جديدة → بداية جديدة
-                $carriedService = 0;
-                $gradeStartDate = $placementDate;
+            if (!$academicAchievement) {
+                return [
+                    'success' => false,
+                    'message' => 'الشهادة غير موجودة'
+                ];
             }
 
-            // حساب القدم الأكاديمي
-            $academicCredit = $this->calculateAcademicCredit(
-                $currentGrade,
-                $currentStage,
-                $newGradeId,
-                $newStageId,
-                $qualificationType
-            );
+            // التحقق من الحد الأدنى للدرجة والمرحلة
+            if (!$academicAchievement->min_job_grade_id || !$academicAchievement->min_career_stage_id) {
+                return [
+                    'success' => false,
+                    'message' => 'الشهادة لا تحتوي على الحد الأدنى للدرجة والمرحلة'
+                ];
+            }
 
-            // تحديث الموظف
-            $employee->update([
-                'previous_job_grade_id' => $currentGrade,
-                'previous_career_stage_id' => $currentStage,
-                'job_grade_id' => $newGradeId,
-                'career_stage_id' => $newStageId,
-                'carried_service_months' => $carriedService,
-                'academic_credit_months' => $employee->academic_credit_months + $academicCredit,
-                'last_academic_placement_date' => $placementDate,
-                'job_grade_date' => $gradeStartDate,
-            ]);
+            $newGradeId = $academicAchievement->min_job_grade_id;
+            $newStageId = $academicAchievement->min_career_stage_id;
 
-            DB::commit();
+            // حساب الراتب القديم من جدول الرواتب
+            $oldSalary = $this->calculateNewSalary($employee->job_grade_id, $employee->career_stage_id);
+
+            // إذا لم يتم العثور على الراتب القديم، استخدم الراتب الاسمي للموظف
+            if (!$oldSalary) {
+                $oldSalary = $employee->nominal_salary ?? 0;
+            }
+
+            // حساب الراتب الجديد
+            $newSalary = $this->calculateNewSalary($newGradeId, $newStageId);
+
+            if (!$newSalary) {
+                return [
+                    'success' => false,
+                    'message' => 'لم يتم العثور على راتب للدرجة والمرحلة الجديدة'
+                ];
+            }
+
+            // الحصول على العنوان الوظيفي الجديد (نفس العنوان الحالي أو حسب القواعد)
+            $newJobTitleId = $this->determineNewJobTitle($employee, $newGradeId);
 
             return [
                 'success' => true,
-                'carried_service' => $carriedService,
-                'academic_credit' => $academicCredit,
-                'same_grade' => $isSameGrade,
+                'old_grade_id' => $employee->job_grade_id,
+                'old_stage_id' => $employee->career_stage_id,
+                'old_salary' => $oldSalary,
+                'old_job_title_id' => $employee->job_title_id,
+                'new_grade_id' => $newGradeId,
+                'new_stage_id' => $newStageId,
+                'new_salary' => $newSalary,
+                'new_job_title_id' => $newJobTitleId,
+                'graduation_date' => $graduationDate->format('Y-m-d'),
             ];
         } catch (\Exception $e) {
-            DB::rollBack();
-            return ['success' => false, 'error' => $e->getMessage()];
+            Log::error('Academic Placement Calculation Error', [
+                'employee_id' => $employee->id,
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
+            return [
+                'success' => false,
+                'message' => 'حدث خطأ أثناء حساب احتساب الشهادة: ' . $e->getMessage()
+            ];
         }
-    }
-
-    protected function calculateServiceInCurrentGrade(Employee $employee): int
-    {
-        $startDate = $employee->job_grade_date
-            ? Carbon::parse($employee->job_grade_date)
-            : Carbon::parse($employee->hiring_date);
-
-        return $startDate->diffInMonths(now()) + $employee->carried_service_months;
-    }
-
-    protected function calculateAcademicCredit(
-        int $currentGrade,
-        int $currentStage,
-        int $newGrade,
-        int $newStage,
-        string $qualificationType
-    ): int {
-        // التسكين أقل من الحالي → لا قدم
-        if (
-            $newGrade > $currentGrade ||
-            ($newGrade === $currentGrade && $newStage < $currentStage)
-        ) {
-            return 0;
-        }
-
-        // ✅ القدم حسب نوع الشهادة (محدّث حسب القانون العراقي)
-        return $qualificationType === 'masters' ? 6 : ($qualificationType === 'phd' ? 12 : 0);
     }
 
     /**
-     * التحقق من أن الموظف يحتاج تسكين أكاديمي
-     * 
-     * الموظف يحتاج تسكين إذا:
-     * 1. الشهادة الحالية أعلى من شهادة التعيين
-     * 2. لم يتم تسكينه للشهادة الجديدة بعد
+     * حساب الراتب الجديد بناءً على الدرجة والمرحلة
      */
-    public function needsPlacement(Employee $employee): bool
+    public function calculateNewSalary(int $gradeId, int $stageId): ?float
     {
-        // إذا ما عنده شهادة حالية، ما يحتاج تسكين
-        if (!$employee->academic_achievement_id) {
+        $salaryScale = Salary_Scale::where('job_grade_id', $gradeId)
+            ->where('career_stage_id', $stageId)
+            ->first();
+
+        return $salaryScale ? $salaryScale->salary : null;
+    }
+
+    /**
+     * تحديد العنوان الوظيفي الجديد
+     * يمكن تطوير هذه الدالة لاحقاً حسب قواعد النظام
+     */
+    protected function determineNewJobTitle(Employee $employee, int $newGradeId): int
+    {
+        // الآن: نحتفظ بنفس العنوان الوظيفي
+        // يمكن تطويره لاحقاً لتغيير العنوان حسب الدرجة
+        return $employee->job_title_id;
+    }
+
+    /**
+     * تطبيق احتساب الشهادة على الموظف
+     *
+     * @param Employee $employee
+     * @param array $placementData
+     * @return bool
+     */
+    public function applyAcademicPlacement(Employee $employee, array $placementData): bool
+    {
+        try {
+            DB::beginTransaction();
+
+            // ✅ استخدام تاريخ التنفيذ (اليوم) وليس تاريخ التخرج
+            // هذا هو التاريخ الفعلي لدخول الموظف في الدرجة والمرحلة الجديدة
+            $effectiveDate = now()->format('Y-m-d');
+
+            // تحديث بيانات الموظف
+            $employee->update([
+                'job_grade_id' => $placementData['new_grade_id'],
+                'career_stage_id' => $placementData['new_stage_id'],
+                'nominal_salary' => $placementData['new_salary'],
+                'job_title_id' => $placementData['new_job_title_id'],
+                'job_grade_date' => $effectiveDate, // ✅ تاريخ دخول الدرجة الجديدة (تاريخ التنفيذ)
+                'career_stage_date' => $effectiveDate, // ✅ تاريخ دخول المرحلة الجديدة (تاريخ التنفيذ)
+            ]);
+
+            // إعادة حساب التواريخ المستقبلية
+            $this->recalculateFutureDates($employee);
+
+            DB::commit();
+            return true;
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            Log::error('Apply Academic Placement Error', [
+                'employee_id' => $employee->id,
+                'error' => $e->getMessage(),
+            ]);
+
             return false;
         }
-
-        // إذا ما عنده شهادة تعيين، نعتبرها أقل شهادة (بكالوريوس مثلاً)
-        $firstAchievement = $employee->first_academic_achievement_id ?? 1;
-
-        // إذا الشهادة الحالية أعلى من شهادة التعيين
-        if ($employee->academic_achievement_id > $firstAchievement) {
-            // تحقق إذا تم التسكين قبل كذا
-            // إذا last_academic_placement_date فارغة، يعني ما تسكن
-            if (!$employee->last_academic_placement_date) {
-                return true;
-            }
-
-            // أو إذا حصل على شهادة جديدة بعد آخر تسكين
-            // (هذا يتطلب تاريخ الحصول على الشهادة - غير متوفر حالياً)
-            // نفترض أنه إذا academic_achievement_id تغير، يحتاج تسكين جديد
-        }
-
-        return false;
     }
 
     /**
-     * التحقق من أهلية الموظف للتسكين
-     * 
+     * إعادة حساب تواريخ العلاوات والترفيعات بعد احتساب الشهادة
+     */
+    protected function recalculateFutureDates(Employee $employee): void
+    {
+        // إعادة حساب تاريخ العلاوة القادمة
+        $allowanceService = new AllowanceCalculationService();
+        $nextAllowanceDate = $allowanceService->calculateNextAllowanceDate($employee);
+        $employee->update(['next_allowance_date' => $nextAllowanceDate]);
+
+        // إعادة حساب تاريخ الترفيع القادم
+        $promotionService = new PromotionCalculationService();
+        $nextPromotionDate = $promotionService->calculateNextPromotionDate($employee);
+        $employee->update(['next_promotion_date' => $nextPromotionDate]);
+    }
+
+    /**
+     * التحقق من صلاحية الموظف لاحتساب الشهادة
+     *
      * @param Employee $employee
-     * @param int $newGradeId الدرجة المقترحة
-     * @param int $newStageId المرحلة المقترحة
+     * @param int $academicAchievementId
      * @return array
      */
-    public function canBePlaced(Employee $employee, int $newGradeId, int $newStageId): array
+    public function checkEligibility(Employee $employee, int $academicAchievementId): array
     {
-        $currentGrade = $employee->job_grade_id;
-        $currentStage = $employee->career_stage_id;
+        $academicAchievement = Academic_Achievement::find($academicAchievementId);
 
-        // التحقق 1: التسكين يجب أن يكون أعلى أو مساوي للوضع الحالي
-        if ($newGradeId > $currentGrade) {
+        if (!$academicAchievement) {
             return [
-                'can_place' => false,
-                'reason' => 'لا يمكن التسكين في درجة أقل من الدرجة الحالية'
+                'eligible' => false,
+                'reason' => 'الشهادة غير موجودة'
             ];
         }
 
-        if ($newGradeId === $currentGrade && $newStageId < $currentStage) {
+        // التحقق من أن الموظف لم يحصل على هذه الشهادة مسبقاً
+        if ($employee->academic_achievement_id === $academicAchievementId) {
             return [
-                'can_place' => false,
-                'reason' => 'لا يمكن التسكين في مرحلة أقل من المرحلة الحالية في نفس الدرجة'
+                'eligible' => false,
+                'reason' => 'الموظف حاصل على هذه الشهادة بالفعل'
             ];
         }
 
-        // التحقق 2: الموظف لديه شهادة أكاديمية
-        if (!$employee->academic_achievement_id) {
+        // التحقق من أن الشهادة الجديدة أعلى من الحالية
+        $currentAchievement = Academic_Achievement::find($employee->academic_achievement_id);
+        if ($currentAchievement && $currentAchievement->amount >= $academicAchievement->amount) {
             return [
-                'can_place' => false,
-                'reason' => 'الموظف ليس لديه شهادة أكاديمية'
+                'eligible' => false,
+                'reason' => 'الشهادة الجديدة يجب أن تكون أعلى من الشهادة الحالية'
             ];
         }
 
-        // التحقق 3: الشهادة أعلى من شهادة التعيين
-        $firstAchievement = $employee->first_academic_achievement_id ?? 1;
-        if ($employee->academic_achievement_id <= $firstAchievement) {
+        // التحقق من أن درجة الموظف الحالية أقل من أو تساوي الحد الأدنى للشهادة الجديدة
+        if ($employee->job_grade_id < $academicAchievement->min_job_grade_id) {
             return [
-                'can_place' => false,
-                'reason' => 'الشهادة الحالية ليست أعلى من شهادة التعيين'
+                'eligible' => false,
+                'reason' => 'درجة الموظف الحالية أعلى من الحد الأدنى للشهادة'
             ];
         }
 
         return [
-            'can_place' => true,
-            'reason' => null
+            'eligible' => true,
+            'reason' => 'الموظف مؤهل لاحتساب الشهادة'
         ];
     }
 
     /**
-     * اقتراح التسكين الأنسب للموظف
-     * 
-     * @param Employee $employee
-     * @param string $qualificationType (masters, phd)
-     * @return array
+     * احتساب الشهادات العليا فقط (ماجستير ودكتوراه)
+     *
+     * @param array $employeeIds
+     * @param string|null $search
+     * @return \Illuminate\Database\Eloquent\Collection
      */
-    public function suggestPlacement(Employee $employee, string $qualificationType): array
+    public function getEligibleForHigherDegrees(array $employeeIds = null, ?string $search = null)
     {
-        $currentGrade = $employee->job_grade_id;
-        $currentStage = $employee->career_stage_id;
+        // الشهادات العليا: ماجستير (ID = 9) و دكتوراه (ID = 10)
+        $higherDegreeIds = [9, 10];
 
-        // القواعد العامة للتسكين حسب الشهادة
-        $suggestions = [];
+        $query = Employee::query()
+            ->with(['jobGrade', 'careerStage', 'jobTitle', 'facility', 'get_academic_achievement'])
+            ->whereNotIn('academic_achievement_id', $higherDegreeIds)
+            ->where('employee_status_id', 1); // 1 = على رأس العمل
 
-        if ($qualificationType === 'masters') {
-            // ✅ ماجستير: قدم 6 أشهر
-            // عادة درجة واحدة أعلى أو مرحلتين في نفس الدرجة
-
-            // اقتراح 1: درجة أعلى، مرحلة 1
-            if ($currentGrade > 1) {
-                $suggestions[] = [
-                    'grade' => $currentGrade - 1,
-                    'stage' => 1,
-                    'description' => 'ترفيع لدرجة أعلى',
-                    'academic_credit' => 6, // ✅ محدّث
-                ];
-            }
-
-            // اقتراح 2: نفس الدرجة، مرحلتين أعلى
-            if ($currentStage <= 9) {
-                $suggestions[] = [
-                    'grade' => $currentGrade,
-                    'stage' => min(11, $currentStage + 2),
-                    'description' => 'تسكين في نفس الدرجة',
-                    'academic_credit' => 6, // ✅ محدّث
-                ];
-            }
-        } elseif ($qualificationType === 'phd') {
-            // ✅ دكتوراه: قدم 12 شهر
-            // عادة درجتين أعلى أو 4 مراحل في نفس الدرجة
-
-            // اقتراح 1: درجتين أعلى، مرحلة 1
-            if ($currentGrade > 2) {
-                $suggestions[] = [
-                    'grade' => $currentGrade - 2,
-                    'stage' => 1,
-                    'description' => 'ترفيع لدرجتين أعلى',
-                    'academic_credit' => 12, // ✅ محدّث
-                ];
-            }
-
-            // اقتراح 2: درجة واحدة أعلى، مرحلة متقدمة
-            if ($currentGrade > 1) {
-                $suggestions[] = [
-                    'grade' => $currentGrade - 1,
-                    'stage' => 5,
-                    'description' => 'ترفيع لدرجة أعلى مع مراحل متقدمة',
-                    'academic_credit' => 12, // ✅ محدّث
-                ];
-            }
-
-            // اقتراح 3: نفس الدرجة، 4 مراحل أعلى
-            if ($currentStage <= 7) {
-                $suggestions[] = [
-                    'grade' => $currentGrade,
-                    'stage' => min(11, $currentStage + 4),
-                    'description' => 'تسكين في نفس الدرجة',
-                    'academic_credit' => 12, // ✅ محدّث
-                ];
-            }
+        if ($employeeIds) {
+            $query->whereIn('id', $employeeIds);
         }
 
-        return $suggestions;
+        // إضافة البحث
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('full_name', 'like', '%' . $search . '%')
+                    ->orWhere('job_number', 'like', '%' . $search . '%');
+            });
+        }
+
+        return $query->get();
     }
 
     /**
-     * الحصول على قيمة القدم الأكاديمي حسب نوع الشهادة
-     * 
-     * @param string $qualificationType
-     * @return int عدد الأشهر
+     * احتساب جميع الشهادات
+     *
+     * @param array $employeeIds
+     * @param string|null $search
+     * @return \Illuminate\Database\Eloquent\Collection
      */
-    public function getAcademicCreditMonths(string $qualificationType): int
+    public function getEligibleForAllDegrees(array $employeeIds = null, ?string $search = null)
     {
-        // ✅ محدّث حسب القانون العراقي
-        return match ($qualificationType) {
-            'masters' => 6,  // ماجستير = 6 أشهر
-            'phd' => 12,     // دكتوراه = 12 شهر
-            default => 0,
-        };
+        $query = Employee::query()
+            ->with(['jobGrade', 'careerStage', 'jobTitle', 'facility', 'get_academic_achievement'])
+            ->where('employee_status_id', 1); // 1 = على رأس العمل
+
+        if ($employeeIds) {
+            $query->whereIn('id', $employeeIds);
+        }
+
+        // إضافة البحث
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('full_name', 'like', '%' . $search . '%')
+                    ->orWhere('job_number', 'like', '%' . $search . '%');
+            });
+        }
+
+        return $query->get();
     }
 }

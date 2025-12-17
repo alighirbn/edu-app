@@ -3,306 +3,652 @@
 namespace App\Http\Controllers\HR;
 
 use App\Http\Controllers\Controller;
-use App\Models\Basic\Employee\Employee;
+use App\Models\HR\AcademicPlacementOrder;
+use App\Services\EmployeeCalculation\AcademicPlacementOrderService;
 use App\Services\EmployeeCalculation\AcademicPlacementService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Log;
 
 class AcademicPlacementController extends Controller
 {
-    protected AcademicPlacementService $service;
+    protected AcademicPlacementOrderService $orderService;
+    protected AcademicPlacementService $placementService;
 
     public function __construct()
     {
-        $this->service = new AcademicPlacementService();
+        $this->orderService = new AcademicPlacementOrderService();
+        $this->placementService = new AcademicPlacementService();
     }
 
     /**
-     * عرض قائمة الموظفين الذين يحتاجون تسكين
+     * عرض قائمة أوامر احتساب الشهادة
      */
-    public function index()
+    public function index(Request $request)
     {
-        // الموظفون الذين شهادتهم الحالية أعلى من شهادة التعيين
-        $employees = Employee::with([
-            'get_job_grade',
-            'get_career_stage',
-            'get_academic_achievement',
-            'get_first_academic_achievement'
-        ])
-            ->whereNotNull('academic_achievement_id')
-            ->whereColumn('academic_achievement_id', '>', 'first_academic_achievement_id')
-            ->orWhereNull('first_academic_achievement_id')
-            ->paginate(20);
+        $query = AcademicPlacementOrder::with(['details', 'creator']);
 
-        // فحص كل موظف إذا كان يحتاج تسكين فعلاً
-        $employeesData = $employees->map(function ($employee) {
-            return [
-                'employee' => $employee,
-                'needs_placement' => $this->service->needsPlacement($employee),
-                'last_placement' => $employee->last_academic_placement_date
-                    ? Carbon::parse($employee->last_academic_placement_date)->format('Y-m-d')
-                    : 'لم يتم التسكين',
-            ];
-        });
+        // تصفية حسب النوع
+        if ($request->has('placement_type')) {
+            if ($request->placement_type === 'higher_only') {
+                $query->higherOnly();
+            } else {
+                $query->all();
+            }
+        }
 
-        return view('hr.academic_placement.index', [
-            'employees' => $employees,
-            'employeesData' => $employeesData,
-        ]);
+        // تصفية حسب الحالة
+        if ($request->has('status')) {
+            $query->where('status', $request->status);
+        }
+
+        // تصفية حسب السنة
+        if ($request->has('year')) {
+            $query->whereYear('created_date', $request->year);
+        }
+
+        $orders = $query->orderBy('created_date', 'desc')->paginate(20);
+
+        return view('hr.academic_placement.index', compact('orders'));
     }
 
     /**
-     * نموذج تسكين موظف جديد
+     * صفحة إنشاء قائمة احتساب شهادة جديدة
      */
     public function create(Request $request)
     {
-        $employeeId = $request->query('employee_id');
+        $placementType = $request->input('placement_type', 'all');
+        $academicAchievements = \App\Models\Basic\Employee\Academic_Achievement::select('id', 'academic_achievement', 'min_job_grade_id', 'min_career_stage_id', 'amount')
+            ->orderBy('amount')
+            ->get();
 
-        if (!$employeeId) {
-            return redirect()
-                ->route('hr.academic-placement.index')
-                ->with('error', 'يجب تحديد الموظف');
-        }
+        $jobTitles = \App\Models\Basic\Employee\Job_Title::select('id', 'job_title')
+            ->orderBy('job_title')
+            ->get();
 
-        $employee = Employee::with([
-            'get_job_grade',
-            'get_career_stage',
-            'get_academic_achievement'
-        ])->findOrFail($employeeId);
+        $jobGrades = \App\Models\Basic\Employee\Job_Grade::select('id', 'job_grade')
+            ->orderBy('id', 'desc')
+            ->get();
 
-        // التحقق من إمكانية التسكين
-        if (!$this->service->needsPlacement($employee)) {
-            return redirect()
-                ->route('hr.academic-placement.index')
-                ->with('warning', 'هذا الموظف لا يحتاج لتسكين أكاديمي');
-        }
+        $careerStages = \App\Models\Basic\Employee\Career_Stage::select('id', 'career_stage')
+            ->orderBy('id')
+            ->get();
 
-        // تحديد نوع الشهادة
-        $qualificationType = $this->getQualificationType($employee);
-
-        // اقتراح تسكينات مناسبة
-        $suggestions = $this->service->suggestPlacement($employee, $qualificationType);
-
-        // قواعد الدرجات (1-10)
-        $jobGrades = range(1, 10);
-
-        // المراحل (1-11)
-        $careerStages = range(1, 11);
-
-        return view('hr.academic_placement.create', compact(
-            'employee',
-            'suggestions',
-            'qualificationType',
-            'jobGrades',
-            'careerStages'
-        ));
+        return view('hr.academic_placement.create', compact('placementType', 'academicAchievements', 'jobTitles', 'jobGrades', 'careerStages'));
     }
 
     /**
-     * حفظ التسكين
+     * ✅ إنشاء قائمة احتساب شهادة
      */
     public function store(Request $request)
     {
+        $validator = Validator::make($request->all(), [
+            'employee_data' => 'required|array',
+            'employee_data.*.employee_id' => 'required|exists:employees,id',
+            'employee_data.*.academic_achievement_id' => 'required|exists:academic_achievements,id',
+            'employee_data.*.new_job_title_id' => 'required|exists:job_title,id',
+            'employee_data.*.new_job_grade_id' => 'required|exists:job_grade,id',
+            'employee_data.*.new_career_stage_id' => 'required|exists:career_stage,id',
+            'employee_data.*.graduation_date' => 'required|date',
+            'placement_type' => 'required|in:all,higher_only',
+        ]);
+
+        if ($validator->fails()) {
+            return redirect()->back()
+                ->withErrors($validator)
+                ->withInput();
+        }
+
+        $result = $this->orderService->createPlacementOrder(
+            $request->employee_data,
+            $request->placement_type
+        );
+
+        if ($result['success']) {
+            return redirect()->route('hr.academic-placement.show', $result['order_id'])
+                ->with('success', $result['message']);
+        }
+
+        return redirect()->back()
+            ->with('error', $result['message'])
+            ->withInput();
+    }
+
+    /**
+     * عرض تفاصيل أمر احتساب الشهادة
+     */
+    public function show($id)
+    {
+        $order = AcademicPlacementOrder::with([
+            'creator',
+            'protocolCreator',
+            'decisionCreator',
+            'issuer',
+            'executor'
+        ])->findOrFail($id);
+
+        // Paginate the details
+        $details = $order->details()
+            ->with([
+                'employee.facility',
+                'employee.jobTitle',
+                'employee.jobGrade',
+                'employee.careerStage',
+                'academicAchievement',
+                'fromJobTitle',
+                'toJobTitle',
+                'fromJobGrade',
+                'toJobGrade',
+                'fromCareerStage',
+                'toCareerStage'
+            ])
+            ->paginate(50);
+
+        return view('hr.academic_placement.show', compact('order', 'details'));
+    }
+
+    /**
+     * ✅ API: جلب قائمة العناوين الوظيفية
+     */
+    public function getJobTitles(Request $request)
+    {
         try {
-            $validated = $request->validate([
-                'employee_id' => 'required|exists:employees,id',
-                'new_grade_id' => 'required|integer|min:1|max:10',
-                'new_stage_id' => 'required|integer|min:1|max:11',
-                'qualification_type' => 'required|in:masters,phd',
-                'placement_date' => 'required|date',
-                'notes' => 'nullable|string|max:1000',
+            $jobTitles = \App\Models\Basic\Employee\Job_Title::select('id', 'job_title')
+                ->orderBy('job_title')
+                ->get();
+
+            return response()->json([
+                'success' => true,
+                'job_titles' => $jobTitles
+            ]);
+        } catch (\Exception $e) {
+            Log::error('خطأ في جلب العناوين الوظيفية', [
+                'error' => $e->getMessage(),
             ]);
 
-            $employee = Employee::findOrFail($validated['employee_id']);
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage()
+            ]);
+        }
+    }
 
-            // التحقق من الأهلية
-            $eligibility = $this->service->canBePlaced(
-                $employee,
-                $validated['new_grade_id'],
-                $validated['new_stage_id']
-            );
+    /**
+     * ✅ API: حساب العنوان الوظيفي الجديد بعد احتساب الشهادة
+     */
+    public function calculateNewJobTitle(Request $request)
+    {
+        try {
+            $employeeId = $request->input('employee_id');
+            $academicAchievementId = $request->input('academic_achievement_id');
+            $graduationDate = $request->input('graduation_date');
 
-            if (!$eligibility['can_place']) {
-                return redirect()
-                    ->back()
-                    ->withInput()
-                    ->with('error', $eligibility['reason']);
-            }
-
-            // تنفيذ التسكين
-            $result = $this->service->placeEmployee(
-                $employee,
-                $validated['new_grade_id'],
-                $validated['new_stage_id'],
-                $validated['qualification_type'],
-                Carbon::parse($validated['placement_date'])
-            );
-
-            if ($result['success']) {
-                Log::info("Academic placement completed for employee {$employee->id}", [
-                    'employee_id' => $employee->id,
-                    'from_grade' => $employee->previous_job_grade_id,
-                    'to_grade' => $validated['new_grade_id'],
-                    'academic_credit' => $result['academic_credit'],
-                    'carried_service' => $result['carried_service'],
+            if (!$employeeId || !$academicAchievementId || !$graduationDate) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'البيانات المطلوبة غير مكتملة'
                 ]);
-
-                $message = $result['same_grade']
-                    ? "تم التسكين بنجاح في نفس الدرجة. القدم الأكاديمي: {$result['academic_credit']} شهر، الفترة المدورة: {$result['carried_service']} شهر"
-                    : "تم التسكين بنجاح في درجة جديدة. القدم الأكاديمي: {$result['academic_credit']} شهر";
-
-                return redirect()
-                    ->route('hr.academic-placement.show', $employee->id)
-                    ->with('success', $message);
-            } else {
-                return redirect()
-                    ->back()
-                    ->withInput()
-                    ->with('error', $result['error'] ?? 'حدث خطأ في التسكين');
             }
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            return redirect()
-                ->back()
-                ->withInput()
-                ->withErrors($e->errors())
-                ->with('error', 'يرجى التحقق من البيانات المدخلة');
-        } catch (\Exception $e) {
-            Log::error('خطأ في حفظ التسكين الأكاديمي: ' . $e->getMessage(), [
-                'trace' => $e->getTraceAsString()
-            ]);
 
-            return redirect()
-                ->back()
-                ->withInput()
-                ->with('error', 'حدث خطأ: ' . $e->getMessage());
-        }
-    }
+            $employee = \App\Models\Basic\Employee\Employee::with('jobTitle')->find($employeeId);
 
-    /**
-     * عرض تفاصيل تسكين موظف
-     */
-    public function show($employeeId)
-    {
-        $employee = Employee::with([
-            'get_job_grade',
-            'get_career_stage',
-            'get_academic_achievement',
-            'get_first_academic_achievement'
-        ])->findOrFail($employeeId);
+            if (!$employee) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'الموظف غير موجود'
+                ]);
+            }
 
-        // معلومات التسكين السابق
-        $previousPlacement = [
-            'grade' => $employee->previous_job_grade_id,
-            'stage' => $employee->previous_career_stage_id,
-            'date' => $employee->last_academic_placement_date,
-        ];
+            // حساب البيانات الجديدة
+            $placementResult = $this->placementService->calculateAcademicPlacement(
+                $employee,
+                $academicAchievementId,
+                \Carbon\Carbon::parse($graduationDate)
+            );
 
-        // الوضع الحالي
-        $currentStatus = [
-            'grade' => $employee->job_grade_id,
-            'stage' => $employee->career_stage_id,
-            'academic_credit' => $employee->academic_credit_months,
-            'carried_service' => $employee->carried_service_months,
-        ];
+            if (!$placementResult['success']) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $placementResult['message']
+                ]);
+            }
 
-        return view('hr.academic_placement.show', compact(
-            'employee',
-            'previousPlacement',
-            'currentStatus'
-        ));
-    }
-
-    /**
-     * عرض سجل التسكينات الأكاديمية
-     */
-    public function history()
-    {
-        $placements = Employee::with([
-            'get_job_grade',
-            'get_career_stage',
-            'get_academic_achievement'
-        ])
-            ->whereNotNull('last_academic_placement_date')
-            ->orderBy('last_academic_placement_date', 'desc')
-            ->paginate(20);
-
-        return view('hr.academic_placement.history', compact('placements'));
-    }
-
-    /**
-     * تحديد نوع الشهادة (ماجستير أو دكتوراه)
-     */
-    protected function getQualificationType(Employee $employee): string
-    {
-        // هذا مثال - يعتمد على كيفية تخزين الشهادات في قاعدة البيانات
-
-        if (!$employee->get_academic_achievement) {
-            return 'masters';
-        }
-
-        $achievementName = strtolower($employee->get_academic_achievement->name ?? '');
-
-        if (str_contains($achievementName, 'دكتوراه') || str_contains($achievementName, 'phd')) {
-            return 'phd';
-        }
-
-        if (str_contains($achievementName, 'ماجستير') || str_contains($achievementName, 'master')) {
-            return 'masters';
-        }
-
-        // افتراضي
-        return 'masters';
-    }
-
-    /**
-     * AJAX: الحصول على اقتراحات التسكين
-     */
-    public function getSuggestions(Request $request)
-    {
-        try {
-            $employeeId = $request->input('employee_id');
-            $qualificationType = $request->input('qualification_type', 'masters');
-
-            $employee = Employee::findOrFail($employeeId);
-            $suggestions = $this->service->suggestPlacement($employee, $qualificationType);
+            // جلب العنوان الوظيفي الجديد
+            $newJobTitle = \App\Models\Basic\Employee\Job_Title::find($placementResult['new_job_title_id']);
 
             return response()->json([
                 'success' => true,
-                'suggestions' => $suggestions,
+                'old_job_title_id' => $placementResult['old_job_title_id'],
+                'old_job_title' => $employee->jobTitle?->job_title,
+                'new_job_title_id' => $placementResult['new_job_title_id'],
+                'new_job_title' => $newJobTitle?->job_title,
+                'new_grade_id' => $placementResult['new_grade_id'],
+                'new_stage_id' => $placementResult['new_stage_id'],
             ]);
         } catch (\Exception $e) {
+            Log::error('خطأ في حساب العنوان الوظيفي الجديد', [
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
             return response()->json([
                 'success' => false,
-                'error' => $e->getMessage(),
-            ], 400);
+                'message' => $e->getMessage()
+            ]);
         }
     }
 
     /**
-     * AJAX: التحقق من إمكانية التسكين
+     * ✅ API: البحث عن الموظفين المؤهلين
      */
-    public function checkEligibility(Request $request)
+    public function getEligibleEmployees(Request $request)
     {
         try {
-            $employeeId = $request->input('employee_id');
-            $newGradeId = $request->input('new_grade_id');
-            $newStageId = $request->input('new_stage_id');
+            $employeeIds = $request->input('employee_ids');
+            $placementType = $request->input('placement_type', 'all');
+            $limit = $request->input('limit', 500);
+            $search = $request->input('search');
 
-            $employee = Employee::findOrFail($employeeId);
+            $eligibleEmployees = $this->orderService->getEligibleEmployees($employeeIds, $placementType, $search);
 
-            $result = $this->service->canBePlaced($employee, $newGradeId, $newStageId);
+            // تحديد العدد
+            if ($limit && $eligibleEmployees->count() > $limit) {
+                $totalCount = $eligibleEmployees->count();
+                $eligibleEmployees = $eligibleEmployees->take($limit);
+            } else {
+                $totalCount = $eligibleEmployees->count();
+            }
+
+            $employees = $eligibleEmployees->map(function ($employee) {
+                return [
+                    'id' => $employee->id,
+                    'full_name' => $employee->full_name,
+                    'job_number' => $employee->job_number,
+                    'job_grade_id' => $employee->job_grade_id,
+                    'career_stage_id' => $employee->career_stage_id,
+                    'academic_achievement_id' => $employee->academic_achievement_id,
+                    'academic_achievement' => $employee->get_academic_achievement?->academic_achievement,
+                    'nominal_salary' => $employee->nominal_salary,
+                    'job_title_id' => $employee->job_title_id,
+                    'job_title' => $employee->jobTitle?->job_title,
+                ];
+            });
 
             return response()->json([
                 'success' => true,
-                'can_place' => $result['can_place'],
-                'reason' => $result['reason'],
+                'employees' => $employees,
+                'employees_count' => $employees->count(),
+                'total_count' => $totalCount,
+                'showing' => $employees->count(),
+                'message' => $totalCount > $employees->count()
+                    ? "يتم عرض {$employees->count()} من أصل {$totalCount} موظف"
+                    : "جميع الموظفين ({$totalCount})",
             ]);
         } catch (\Exception $e) {
+            Log::error('خطأ في جلب الموظفين المؤهلين', [
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
             return response()->json([
                 'success' => false,
-                'error' => $e->getMessage(),
-            ], 400);
+                'message' => $e->getMessage(),
+                'employees_count' => 0,
+            ]);
         }
+    }
+
+    // ========== مراحل المحضر ==========
+
+    /**
+     * ✅ صفحة إرسال للمحضر
+     */
+    public function sendToProtocolForm($id)
+    {
+        $order = AcademicPlacementOrder::with(['details' => function($query) {
+            $query->limit(100);
+        }, 'details.employee'])->findOrFail($id);
+
+        if (!$order->isDraft()) {
+            return redirect()->route('hr.academic-placement.show', $id)
+                ->with('error', 'الأمر ليس في حالة مسودة');
+        }
+
+        return view('hr.academic_placement.send_to_protocol', compact('order'));
+    }
+
+    /**
+     * ✅ إرسال الأمر للمحضر
+     */
+    public function sendToProtocol($id)
+    {
+        $result = $this->orderService->sendToProtocol($id);
+
+        if ($result['success']) {
+            return redirect()->route('hr.academic-placement.show', $id)
+                ->with('success', $result['message']);
+        }
+
+        return redirect()->back()
+            ->with('error', $result['message']);
+    }
+
+    /**
+     * ✅ صفحة إنشاء المحضر
+     */
+    public function createProtocolForm($id)
+    {
+        $order = AcademicPlacementOrder::with(['details' => function($query) {
+            $query->limit(100);
+        }, 'details.employee'])->findOrFail($id);
+
+        if (!$order->isDraft() && !$order->isPendingProtocol()) {
+            return redirect()->route('hr.academic-placement.show', $id)
+                ->with('error', 'لا يمكن إنشاء المحضر في هذه المرحلة');
+        }
+
+        return view('hr.academic_placement.create_protocol', compact('order'));
+    }
+
+    /**
+     * ✅ إنشاء المحضر
+     */
+    public function createProtocol(Request $request, $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'protocol_number' => 'required|string|max:100|unique:academic_placement_orders,protocol_number',
+            'protocol_date' => 'required|date',
+        ], [
+            'protocol_number.unique' => 'رقم المحضر موجود مسبقاً',
+        ]);
+
+        if ($validator->fails()) {
+            return redirect()->back()
+                ->withErrors($validator)
+                ->withInput();
+        }
+
+        $result = $this->orderService->createProtocol(
+            $id,
+            $request->protocol_number,
+            Carbon::parse($request->protocol_date)
+        );
+
+        if ($result['success']) {
+            return redirect()->route('hr.academic-placement.show', $id)
+                ->with('success', $result['message']);
+        }
+
+        return redirect()->back()
+            ->with('error', $result['message'])
+            ->withInput();
+    }
+
+    // ========== مراحل القرار ==========
+
+    /**
+     * ✅ صفحة إرسال للقرار
+     */
+    public function sendToDecisionForm($id)
+    {
+        $order = AcademicPlacementOrder::with(['details' => function($query) {
+            $query->limit(100);
+        }, 'details.employee'])->findOrFail($id);
+
+        if (!$order->hasProtocol()) {
+            return redirect()->route('hr.academic-placement.show', $id)
+                ->with('error', 'يجب إنشاء المحضر أولاً');
+        }
+
+        return view('hr.academic_placement.send_to_decision', compact('order'));
+    }
+
+    /**
+     * ✅ إرسال الأمر للقرار
+     */
+    public function sendToDecision($id)
+    {
+        $result = $this->orderService->sendToDecision($id);
+
+        if ($result['success']) {
+            return redirect()->route('hr.academic-placement.show', $id)
+                ->with('success', $result['message']);
+        }
+
+        return redirect()->back()
+            ->with('error', $result['message']);
+    }
+
+    /**
+     * ✅ صفحة إصدار القرار
+     */
+    public function issueDecisionForm($id)
+    {
+        $order = AcademicPlacementOrder::with(['details' => function($query) {
+            $query->limit(100);
+        }, 'details.employee'])->findOrFail($id);
+
+        if (!$order->hasProtocol() || $order->hasDecision()) {
+            return redirect()->route('hr.academic-placement.show', $id)
+                ->with('error', 'لا يمكن إصدار القرار في هذه المرحلة');
+        }
+
+        return view('hr.academic_placement.issue_decision', compact('order'));
+    }
+
+    /**
+     * ✅ إصدار القرار
+     */
+    public function issueDecision(Request $request, $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'decision_number' => 'required|string|max:100|unique:academic_placement_orders,decision_number',
+            'decision_date' => 'required|date',
+        ], [
+            'decision_number.unique' => 'رقم القرار موجود مسبقاً',
+        ]);
+
+        if ($validator->fails()) {
+            return redirect()->back()
+                ->withErrors($validator)
+                ->withInput();
+        }
+
+        $result = $this->orderService->issueDecision(
+            $id,
+            $request->decision_number,
+            Carbon::parse($request->decision_date)
+        );
+
+        if ($result['success']) {
+            return redirect()->route('hr.academic-placement.show', $id)
+                ->with('success', $result['message']);
+        }
+
+        return redirect()->back()
+            ->with('error', $result['message'])
+            ->withInput();
+    }
+
+    // ========== مراحل الأمر الإداري ==========
+
+    /**
+     * ✅ صفحة إرسال للأمر الإداري
+     */
+    public function sendToAdministrativeOrderForm($id)
+    {
+        $order = AcademicPlacementOrder::with(['details' => function($query) {
+            $query->limit(100);
+        }, 'details.employee'])->findOrFail($id);
+
+        if (!$order->hasDecision()) {
+            return redirect()->route('hr.academic-placement.show', $id)
+                ->with('error', 'يجب إصدار القرار أولاً');
+        }
+
+        return view('hr.academic_placement.send_to_administrative_order', compact('order'));
+    }
+
+    /**
+     * ✅ إرسال للأمر الإداري
+     */
+    public function sendToAdministrativeOrder($id)
+    {
+        $result = $this->orderService->sendToAdministrativeOrder($id);
+
+        if ($result['success']) {
+            return redirect()->route('hr.academic-placement.show', $id)
+                ->with('success', $result['message']);
+        }
+
+        return redirect()->back()
+            ->with('error', $result['message']);
+    }
+
+    /**
+     * ✅ صفحة إصدار الأمر الإداري
+     */
+    public function issueAdministrativeOrderForm($id)
+    {
+        $order = AcademicPlacementOrder::with(['details' => function($query) {
+            $query->limit(100);
+        }, 'details.employee'])->findOrFail($id);
+
+        if (!$order->hasDecision() || $order->isIssued() || $order->isExecuted()) {
+            return redirect()->route('hr.academic-placement.show', $id)
+                ->with('error', 'لا يمكن إصدار الأمر الإداري في هذه المرحلة');
+        }
+
+        return view('hr.academic_placement.issue_administrative_order', compact('order'));
+    }
+
+    /**
+     * ✅ إصدار الأمر الإداري
+     */
+    public function issueAdministrativeOrder(Request $request, $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'administrative_order_number' => 'required|string|max:100|unique:academic_placement_orders,administrative_order_number',
+            'administrative_order_date' => 'required|date',
+        ], [
+            'administrative_order_number.unique' => 'رقم الأمر الإداري موجود مسبقاً',
+        ]);
+
+        if ($validator->fails()) {
+            return redirect()->back()
+                ->withErrors($validator)
+                ->withInput();
+        }
+
+        $result = $this->orderService->issueAdministrativeOrder(
+            $id,
+            $request->administrative_order_number,
+            Carbon::parse($request->administrative_order_date)
+        );
+
+        if ($result['success']) {
+            return redirect()->route('hr.academic-placement.show', $id)
+                ->with('success', $result['message']);
+        }
+
+        return redirect()->back()
+            ->with('error', $result['message'])
+            ->withInput();
+    }
+
+    // ========== التنفيذ ==========
+
+    /**
+     * ✅ صفحة تنفيذ الأمر
+     */
+    public function executeForm($id)
+    {
+        $order = AcademicPlacementOrder::with(['details' => function($query) {
+            $query->limit(100);
+        }, 'details.employee'])->findOrFail($id);
+
+        if (!$order->isIssued()) {
+            return redirect()->route('hr.academic-placement.show', $id)
+                ->with('error', 'لا يمكن تنفيذ الأمر، يجب أن يكون صادراً');
+        }
+
+        return view('hr.academic_placement.execute', compact('order'));
+    }
+
+    /**
+     * ✅ تنفيذ الأمر
+     */
+    public function execute(Request $request, $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'execution_date' => 'required|date',
+        ]);
+
+        if ($validator->fails()) {
+            return redirect()->back()
+                ->withErrors($validator)
+                ->withInput();
+        }
+
+        $order = AcademicPlacementOrder::findOrFail($id);
+
+        if ($order->isExecuted()) {
+            return redirect()->route('hr.academic-placement.index')
+                ->with('error', 'هذا الأمر تم تنفيذه مسبقاً في تاريخ ' . optional($order->execution_date)->format('Y-m-d'));
+        }
+
+        $executionDate = Carbon::parse($request->execution_date);
+
+        $result = $this->orderService->executeOrder($id, $executionDate);
+
+        if ($result['success']) {
+            $message = $result['message'];
+
+            return redirect()->route('hr.academic-placement.index')
+                ->with('success', $message)
+                ->with('execution_details', $result);
+        }
+
+        return redirect()->back()
+            ->with('error', $result['message']);
+    }
+
+    /**
+     * حذف أمر (المسودات فقط)
+     */
+    public function destroy($id)
+    {
+        $result = $this->orderService->deleteOrder($id);
+
+        if ($result['success']) {
+            return redirect()->route('hr.academic-placement.index')
+                ->with('success', $result['message']);
+        }
+
+        return redirect()->back()
+            ->with('error', $result['message']);
+    }
+
+    /**
+     * ✅ طباعة قائمة الأمر
+     */
+    public function printList($id)
+    {
+        $order = AcademicPlacementOrder::with([
+            'details.employee.facility',
+            'details.employee.jobTitle',
+            'details.employee.jobGrade',
+            'details.employee.careerStage',
+            'details.academicAchievement',
+            'details.fromJobTitle',
+            'details.toJobTitle',
+            'details.fromJobGrade',
+            'details.toJobGrade',
+            'details.fromCareerStage',
+            'details.toCareerStage'
+        ])->findOrFail($id);
+
+        return view('hr.academic_placement.print', compact('order'));
     }
 }

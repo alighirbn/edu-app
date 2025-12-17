@@ -53,9 +53,6 @@ class PromotionCalculationService
             true
         );
 
-        $academicMonths = $employee->academic_credit_months ?? 0;
-        $carriedMonths = $employee->carried_service_months ?? 0;
-
         $penaltyService = new PenaltyService();
         $delayMonths = $penaltyService->calculateDelayMonths(
             $employee,
@@ -65,8 +62,6 @@ class PromotionCalculationService
 
         $totalRequiredMonths = $requiredMonths
             - $advancementMonths
-            - $academicMonths
-            - $carriedMonths
             + $delayMonths;
 
         $nextPromotionDate = $gradeStartDate->copy()->addMonths($totalRequiredMonths);
@@ -373,13 +368,10 @@ class PromotionCalculationService
             true
         );
 
-        $academicMonths = $employee->academic_credit_months ?? 0;
-        $carriedMonths = $employee->carried_service_months ?? 0;
-
         $penaltyService = new PenaltyService();
         $delayMonths = $penaltyService->calculateDelayMonths($employee, $gradeStartDate, 'promotion');
 
-        $totalRequiredMonths = $requiredMonths - $advancementMonths - $academicMonths - $carriedMonths + $delayMonths;
+        $totalRequiredMonths = $requiredMonths - $advancementMonths + $delayMonths;
 
         $rawNextPromotionDate = $gradeStartDate->copy()->addMonths($totalRequiredMonths);
         $adjustedNextPromotionDate = $this->leaveService->adjustDateForLeaves(
@@ -409,8 +401,6 @@ class PromotionCalculationService
             'grade_start_date_source' => $this->getGradeStartDateSource($employee),
             'required_base_months' => $requiredMonths,
             'appreciation_credit_months' => $advancementMonths,
-            'academic_credit_months' => $academicMonths,
-            'carried_service_months' => $carriedMonths,
             'penalty_delay_months' => $delayMonths,
             'total_required_months' => $totalRequiredMonths,
             'raw_next_promotion_date' => $rawNextPromotionDate->format('Y-m-d'),
@@ -422,7 +412,7 @@ class PromotionCalculationService
             'allowances_required' => $gradeRule->max_allowances,
             'allowances_remaining' => max(0, $gradeRule->max_allowances - $allowancesInGrade),
             'is_eligible' => $this->isEligibleForPromotion($employee),
-            'calculation_formula' => "{$requiredMonths} - {$advancementMonths} - {$academicMonths} - {$carriedMonths} + {$delayMonths} = {$totalRequiredMonths} شهر (قبل احتساب الإجازات)",
+            'calculation_formula' => "{$requiredMonths} - {$advancementMonths} + {$delayMonths} = {$totalRequiredMonths} شهر (قبل احتساب الإجازات)",
         ];
     }
 

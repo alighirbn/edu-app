@@ -298,14 +298,6 @@
                         <td style="color: green;">-{{ $promotionDetails['appreciation_credit_months'] ?? 0 }} شهر</td>
                     </tr>
                     <tr>
-                        <td>القدم الأكاديمي</td>
-                        <td style="color: green;">-{{ $promotionDetails['academic_credit_months'] ?? 0 }} شهر</td>
-                    </tr>
-                    <tr>
-                        <td>الفترة المدورة</td>
-                        <td style="color: green;">-{{ $promotionDetails['carried_service_months'] ?? 0 }} شهر</td>
-                    </tr>
-                    <tr>
                         <td>التأخير (عقوبات)</td>
                         <td style="color: red;">+{{ $promotionDetails['penalty_delay_months'] ?? 0 }} شهر</td>
                     </tr>

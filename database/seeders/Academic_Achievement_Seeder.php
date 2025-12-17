@@ -18,52 +18,72 @@ class Academic_Achievement_Seeder extends Seeder
             [
               'academic_achievement' => 'غير محدد',
               'amount_type_id' => 2,
-              'amount' => 0
+              'amount' => 0,
+              'min_job_grade_id' => 10, // الدرجة العاشرة
+              'min_career_stage_id' => 1  // المرحلة الأولى
             ],
             [
               'academic_achievement' => 'بدون شهادة',
               'amount_type_id' => 2,
-              'amount' => 0.15
+              'amount' => 0.15,
+              'min_job_grade_id' => 10, // الدرجة العاشرة
+              'min_career_stage_id' => 1  // المرحلة الأولى
             ],
             [
               'academic_achievement' => 'ابتدائية',
               'amount_type_id' => 2,
-              'amount' => 0.15
+              'amount' => 0.15,
+              'min_job_grade_id' => 10, // الدرجة العاشرة
+              'min_career_stage_id' => 1  // المرحلة الأولى
             ],
             [
               'academic_achievement' => 'متوسطة',
               'amount_type_id' => 2,
-              'amount' => 0.15
+              'amount' => 0.15,
+              'min_job_grade_id' => 10, // الدرجة العاشرة
+              'min_career_stage_id' => 1  // المرحلة الأولى
             ],
             [
               'academic_achievement' => 'اعدادية',
               'amount_type_id' => 2,
-              'amount' => 0.25
+              'amount' => 0.25,
+              'min_job_grade_id' => 10, // الدرجة العاشرة
+              'min_career_stage_id' => 1  // المرحلة الأولى
             ],
             [
               'academic_achievement' => 'دبلوم',
               'amount_type_id' => 2,
-              'amount' => 0.35
+              'amount' => 0.35,
+              'min_job_grade_id' => 8,  // الدرجة الثامنة
+              'min_career_stage_id' => 1  // المرحلة الأولى
             ],
             [
               'academic_achievement' => 'بكلوريوس',
               'amount_type_id' => 2,
-              'amount' => 0.45
+              'amount' => 0.45,
+              'min_job_grade_id' => 7,  // الدرجة السابعة
+              'min_career_stage_id' => 1  // المرحلة الأولى
             ],
             [
               'academic_achievement' => 'دبلوم عالي',
               'amount_type_id' => 2,
-              'amount' => 0.55
+              'amount' => 0.55,
+              'min_job_grade_id' => 10, // الدرجة العاشرة
+              'min_career_stage_id' => 1  // المرحلة الأولى
             ],
             [
               'academic_achievement' => 'ماجستير',
               'amount_type_id' => 2,
-              'amount' => 0.75
+              'amount' => 0.75,
+              'min_job_grade_id' => 6,  // الدرجة السادسة
+              'min_career_stage_id' => 3  // المرحلة الثالثة
             ],
             [
               'academic_achievement' => 'دكتوراه',
               'amount_type_id' => 2,
-              'amount' => 1
+              'amount' => 1,
+              'min_job_grade_id' => 5,  // الدرجة الخامسة
+              'min_career_stage_id' => 3  // المرحلة الثالثة
             ],
 
         ];

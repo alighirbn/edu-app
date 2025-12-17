@@ -4,8 +4,8 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\HR\AppreciationLetterController;
 use App\Http\Controllers\HR\PenaltyController;
 use App\Http\Controllers\HR\EmployeePromotionController;
-use App\Http\Controllers\HR\AcademicPlacementController;
 use App\Http\Controllers\HR\AdministrativeOrderController;
+use App\Http\Controllers\HR\AcademicPlacementController;
 use App\Http\Controllers\HR\EmployeeSearchAndDetailsController;
 use App\Http\Controllers\HR\EmployeeSearchController;
 use App\Http\Controllers\HR\HRDashboardController;
@@ -537,40 +537,6 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                         ->name('eligible.promotion');
         });
 
-        // ========== التسكين الأكاديمي ==========
-        Route::prefix('academic-placement')->name('academic-placement.')->group(function () {
-                Route::get('/', [AcademicPlacementController::class, 'index'])
-                        ->middleware('permission:hr-academic-placement-list')
-                        ->name('index');
-
-                // نموذج التسكين
-                Route::get('/create', [AcademicPlacementController::class, 'create'])
-                        ->middleware('permission:hr-academic-placement-create')
-                        ->name('create');
-
-                // حفظ التسكين
-                Route::post('/store', [AcademicPlacementController::class, 'store'])
-                        ->middleware('permission:hr-academic-placement-store')
-                        ->name('store');
-
-                // عرض تفاصيل تسكين موظف
-                Route::get('/{employeeId}/show', [AcademicPlacementController::class, 'show'])
-                        ->middleware('permission:hr-academic-placement-show')
-                        ->name('show');
-
-                // سجل التسكينات
-                Route::get('/history', [AcademicPlacementController::class, 'history'])
-                        ->middleware('permission:hr-academic-placement-history')
-                        ->name('history');
-
-                // AJAX endpoints
-                Route::get('/suggestions', [AcademicPlacementController::class, 'getSuggestions'])
-                        ->middleware('permission:hr-academic-placement-suggestions')
-                        ->name('suggestions');
-                Route::get('/check-eligibility', [AcademicPlacementController::class, 'checkEligibility'])
-                        ->middleware('permission:hr-academic-placement-check-eligibility')
-                        ->name('check.eligibility');
-        });
 
         Route::prefix('monitor')->name('monitor.')->group(function () {
 
@@ -629,5 +595,107 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 Route::post('/manual-recalculation', [RecalculationMonitorController::class, 'executeManualRecalculation'])
                         ->middleware('permission:hr-monitor-execute-manual-recalculation')
                         ->name('execute-manual-recalculation');
+        });
+
+        // ========== احتساب الشهادة - Academic Placement ==========
+        Route::prefix('academic-placement')->name('academic-placement.')->group(function () {
+                // القائمة الرئيسية
+                Route::get('/', [AcademicPlacementController::class, 'index'])
+                        ->middleware('permission:hr-academic-placement-index')
+                        ->name('index');
+
+                // إنشاء قائمة جديدة
+                Route::get('/create', [AcademicPlacementController::class, 'create'])
+                        ->middleware('permission:hr-academic-placement-create')
+                        ->name('create');
+
+                Route::post('/', [AcademicPlacementController::class, 'store'])
+                        ->middleware('permission:hr-academic-placement-store')
+                        ->name('store');
+
+                // عرض تفاصيل الأمر
+                Route::get('/{id}', [AcademicPlacementController::class, 'show'])
+                        ->middleware('permission:hr-academic-placement-show')
+                        ->name('show');
+
+                // حذف (المسودات فقط)
+                Route::delete('/{id}', [AcademicPlacementController::class, 'destroy'])
+                        ->middleware('permission:hr-academic-placement-destroy')
+                        ->name('destroy');
+
+                // طباعة القائمة
+                Route::get('/{id}/print', [AcademicPlacementController::class, 'printList'])
+                        ->middleware('permission:hr-academic-placement-print')
+                        ->name('print');
+
+                // ✅ API: البحث عن الموظفين المؤهلين
+                Route::post('/get-eligible-employees', [AcademicPlacementController::class, 'getEligibleEmployees'])
+                        ->middleware('permission:hr-academic-placement-eligible')
+                        ->name('get-eligible-employees');
+
+                // ✅ API: حساب العنوان الوظيفي الجديد
+                Route::post('/calculate-new-job-title', [AcademicPlacementController::class, 'calculateNewJobTitle'])
+                        ->middleware('permission:hr-academic-placement-eligible')
+                        ->name('calculate-new-job-title');
+
+                // ========== مراحل المحضر ==========
+                Route::get('/{id}/send-to-protocol', [AcademicPlacementController::class, 'sendToProtocolForm'])
+                        ->middleware('permission:hr-academic-placement-send-protocol')
+                        ->name('send-to-protocol-form');
+
+                Route::post('/{id}/send-to-protocol', [AcademicPlacementController::class, 'sendToProtocol'])
+                        ->middleware('permission:hr-academic-placement-send-protocol')
+                        ->name('send-to-protocol');
+
+                Route::get('/{id}/create-protocol', [AcademicPlacementController::class, 'createProtocolForm'])
+                        ->middleware('permission:hr-academic-placement-create-protocol')
+                        ->name('create-protocol-form');
+
+                Route::post('/{id}/create-protocol', [AcademicPlacementController::class, 'createProtocol'])
+                        ->middleware('permission:hr-academic-placement-create-protocol')
+                        ->name('create-protocol');
+
+                // ========== مراحل القرار ==========
+                Route::get('/{id}/send-to-decision', [AcademicPlacementController::class, 'sendToDecisionForm'])
+                        ->middleware('permission:hr-academic-placement-send-decision')
+                        ->name('send-to-decision-form');
+
+                Route::post('/{id}/send-to-decision', [AcademicPlacementController::class, 'sendToDecision'])
+                        ->middleware('permission:hr-academic-placement-send-decision')
+                        ->name('send-to-decision');
+
+                Route::get('/{id}/issue-decision', [AcademicPlacementController::class, 'issueDecisionForm'])
+                        ->middleware('permission:hr-academic-placement-issue-decision')
+                        ->name('issue-decision-form');
+
+                Route::post('/{id}/issue-decision', [AcademicPlacementController::class, 'issueDecision'])
+                        ->middleware('permission:hr-academic-placement-issue-decision')
+                        ->name('issue-decision');
+
+                // ========== مراحل الأمر الإداري ==========
+                Route::get('/{id}/send-to-administrative-order', [AcademicPlacementController::class, 'sendToAdministrativeOrderForm'])
+                        ->middleware('permission:hr-academic-placement-send-order')
+                        ->name('send-to-administrative-order-form');
+
+                Route::post('/{id}/send-to-administrative-order', [AcademicPlacementController::class, 'sendToAdministrativeOrder'])
+                        ->middleware('permission:hr-academic-placement-send-order')
+                        ->name('send-to-administrative-order');
+
+                Route::get('/{id}/issue-administrative-order', [AcademicPlacementController::class, 'issueAdministrativeOrderForm'])
+                        ->middleware('permission:hr-academic-placement-issue-order')
+                        ->name('issue-administrative-order-form');
+
+                Route::post('/{id}/issue-administrative-order', [AcademicPlacementController::class, 'issueAdministrativeOrder'])
+                        ->middleware('permission:hr-academic-placement-issue-order')
+                        ->name('issue-administrative-order');
+
+                // ========== التنفيذ ==========
+                Route::get('/{id}/execute', [AcademicPlacementController::class, 'executeForm'])
+                        ->middleware('permission:hr-academic-placement-execute')
+                        ->name('execute-form');
+
+                Route::post('/{id}/execute', [AcademicPlacementController::class, 'execute'])
+                        ->middleware('permission:hr-academic-placement-execute')
+                        ->name('execute');
         });
 });

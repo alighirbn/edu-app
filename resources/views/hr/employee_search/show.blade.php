@@ -253,8 +253,6 @@
                                     @php
                                         $totalMonths = $promotionDetails['required_base_months']
                                             - $promotionDetails['appreciation_credit_months']
-                                            - $promotionDetails['academic_credit_months']
-                                            - $promotionDetails['carried_service_months']
                                             + $promotionDetails['penalty_delay_months'];
                                         $elapsedMonths = max(0, $totalMonths - $promotionDetails['months_remaining']);
                                         $progressPercent = $totalMonths > 0 ? min(100, ($elapsedMonths / $totalMonths) * 100) : 0;
@@ -657,12 +655,6 @@
                                         <p><strong>الأشهر المطلوبة:</strong> {{ $promotionDetails['required_base_months'] }} شهر</p>
                                         <p><strong>القدم (كتب شكر):</strong>
                                             <span class="text-green-600 font-bold">-{{ $promotionDetails['appreciation_credit_months'] }}</span> شهر
-                                        </p>
-                                        <p><strong>القدم (أكاديمي):</strong>
-                                            <span class="text-green-600 font-bold">-{{ $promotionDetails['academic_credit_months'] }}</span> شهر
-                                        </p>
-                                        <p><strong>القدم (محمول):</strong>
-                                            <span class="text-green-600 font-bold">-{{ $promotionDetails['carried_service_months'] }}</span> شهر
                                         </p>
                                         <p><strong>التأخير (عقوبات):</strong>
                                             <span class="text-red-600 font-bold">+{{ $promotionDetails['penalty_delay_months'] }}</span> شهر

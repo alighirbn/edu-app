@@ -37,18 +37,6 @@
                                             شهر</span>
                                     </div>
                                     <div>
-                                        <span class="text-gray-600">القدم الأكاديمي:</span>
-                                        <span
-                                            class="font-medium text-green-600">-{{ $details['academic_credit_months'] }}
-                                            شهر</span>
-                                    </div>
-                                    <div>
-                                        <span class="text-gray-600">الفترة المدورة:</span>
-                                        <span
-                                            class="font-medium text-green-600">-{{ $details['carried_service_months'] }}
-                                            شهر</span>
-                                    </div>
-                                    <div>
                                         <span class="text-gray-600">العقوبات:</span>
                                         <span class="font-medium text-red-600">+{{ $details['penalty_delay_months'] }}
                                             شهر</span>

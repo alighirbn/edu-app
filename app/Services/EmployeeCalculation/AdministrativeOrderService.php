@@ -138,7 +138,6 @@ class AdministrativeOrderService
             'nominal_salary'         => $detail->new_salary,
             'job_grade_date'         => $newJobGradeDate,
             'career_stage_date'      => $newJobGradeDate,
-            'carried_service_months' => 0,
             'next_promotion_date'    => $nextPromotionDate,  // ✅ محسوب مباشرة
             'next_allowance_date'    => $nextAllowanceDate,  // ✅ محسوب مباشرة
             'last_recalculation_date' => now(),
@@ -1046,7 +1045,6 @@ class AdministrativeOrderService
             'nominal_salary'         => $detail->new_salary,
             'job_grade_date'         => $newJobGradeDate,
             'career_stage_date'      => $newJobGradeDate,
-            'carried_service_months' => 0,
             'next_promotion_date'    => $nextPromotionDate,  // ✅ محسوب مباشرة
             'next_allowance_date'    => $nextAllowanceDate,  // ✅ محسوب مباشرة
             'last_recalculation_date' => now(),

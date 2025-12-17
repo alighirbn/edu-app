@@ -19,5 +19,7 @@ class Academic_Achievement extends Model
         'academic_achievement',
         'amount_type_id',
         'amount',
+        'min_job_grade_id',
+        'min_career_stage_id',
     ];
 }

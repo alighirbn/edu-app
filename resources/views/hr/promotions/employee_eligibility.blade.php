@@ -257,11 +257,6 @@
                                     -{{ $eligibility['promotion_details']['appreciation_credit_months'] }} شهر</p>
                             </div>
                             <div>
-                                <p class="text-sm text-gray-600">القدم الأكاديمي</p>
-                                <p class="text-xl font-bold text-green-600">
-                                    -{{ $eligibility['promotion_details']['academic_credit_months'] }} شهر</p>
-                            </div>
-                            <div>
                                 <p class="text-sm text-gray-600">التأخير (عقوبات)</p>
                                 <p class="text-xl font-bold text-red-600">
                                     +{{ $eligibility['promotion_details']['penalty_delay_months'] }} شهر</p>
