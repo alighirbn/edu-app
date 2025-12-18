@@ -250,6 +250,25 @@ class Permission_Seeder extends Seeder
             'hr-academic-placement-execute',
 
 
+            // ************************ HR - Acceleration Management ************************
+            'hr-acceleration-index',
+            'hr-acceleration-mark-training',
+            'hr-acceleration-execute',
+            'hr-acceleration-employee-details',
+            'hr-acceleration-update-statuses',
+
+
+            // ************************ HR - Training Courses ************************
+            'hr-training-courses-index',
+            'hr-training-courses-create',
+            'hr-training-courses-store',
+            'hr-training-courses-show',
+            'hr-training-courses-edit',
+            'hr-training-courses-update',
+            'hr-training-courses-destroy',
+            'hr-training-courses-update-status',
+
+
             // ************************ Users ************************
             'user-list',
             'user-show',

@@ -64,6 +64,15 @@ class AcademicPlacementService
             // الحصول على العنوان الوظيفي الجديد (نفس العنوان الحالي أو حسب القواعد)
             $newJobTitleId = $this->determineNewJobTitle($employee, $newGradeId);
 
+            // ✅ حساب معلومات التسريع وفق قرار (103)
+            $accelerationService = new AccelerationService();
+            $accelerationInfo = $accelerationService->determineAccelerationEligibility(
+                $employee,
+                $newGradeId,
+                $newStageId,
+                $newJobTitleId
+            );
+
             return [
                 'success' => true,
                 'old_grade_id' => $employee->job_grade_id,
@@ -75,6 +84,8 @@ class AcademicPlacementService
                 'new_salary' => $newSalary,
                 'new_job_title_id' => $newJobTitleId,
                 'graduation_date' => $graduationDate->format('Y-m-d'),
+                // معلومات التسريع
+                'acceleration' => $accelerationInfo,
             ];
         } catch (\Exception $e) {
             Log::error('Academic Placement Calculation Error', [
@@ -159,7 +170,7 @@ class AcademicPlacementService
     /**
      * إعادة حساب تواريخ العلاوات والترفيعات بعد احتساب الشهادة
      */
-    protected function recalculateFutureDates(Employee $employee): void
+    public function recalculateFutureDates(Employee $employee): void
     {
         // إعادة حساب تاريخ العلاوة القادمة
         $allowanceService = new AllowanceCalculationService();

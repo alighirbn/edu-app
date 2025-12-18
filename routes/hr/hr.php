@@ -14,6 +14,8 @@ use App\Http\Controllers\HR\JobTitleRuleController;
 use App\Http\Controllers\HR\LeaveController;
 use App\Http\Controllers\HR\AbsenceController;
 use App\Http\Controllers\HR\RecalculationMonitorController;
+use App\Http\Controllers\HR\AccelerationManagementController;
+use App\Http\Controllers\HR\TrainingCourseController;
 
 Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
         // ✅ لوحة تحكم الموارد البشرية
@@ -420,7 +422,6 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                         ->name('employee');
         });
 
-
         // العقوبات - Penalties
         Route::prefix('penalties')->name('penalties.')->group(function () {
 
@@ -697,5 +698,74 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 Route::post('/{id}/execute', [AcademicPlacementController::class, 'execute'])
                         ->middleware('permission:hr-academic-placement-execute')
                         ->name('execute');
+        });
+
+        // ========== إدارة التسريع والدورات التدريبية - Acceleration Management ==========
+        Route::prefix('acceleration')->name('acceleration.')->group(function () {
+                // صفحة إدارة التسريع الرئيسية
+                Route::get('/', [AccelerationManagementController::class, 'index'])
+                        ->middleware('permission:hr-acceleration-index')
+                        ->name('index');
+
+                // تسجيل إكمال الدورة التدريبية
+                Route::post('/{accelerationId}/mark-training-completed', [AccelerationManagementController::class, 'markTrainingCompleted'])
+                        ->middleware('permission:hr-acceleration-mark-training')
+                        ->name('mark-training-completed');
+
+                // تنفيذ الترقية بالتسريع
+                Route::post('/{accelerationId}/execute', [AccelerationManagementController::class, 'executeAcceleration'])
+                        ->middleware('permission:hr-acceleration-execute')
+                        ->name('execute');
+
+                // عرض تفاصيل تسريع موظف محدد
+                Route::get('/employee/{employeeId}', [AccelerationManagementController::class, 'showEmployeeAcceleration'])
+                        ->middleware('permission:hr-acceleration-employee-details')
+                        ->name('employee-details');
+
+                // ✅ API: تحديث حالات الترقيات تلقائياً (للـ Cron Job)
+                Route::post('/update-statuses', [AccelerationManagementController::class, 'updateEligibleStatuses'])
+                        ->middleware('permission:hr-acceleration-update-statuses')
+                        ->name('update-statuses');
+        });
+
+        // ========== الدورات التدريبية - Training Courses ==========
+        Route::prefix('training-courses')->name('training-courses.')->group(function () {
+                // قائمة الدورات
+                Route::get('/', [TrainingCourseController::class, 'index'])
+                        ->middleware('permission:hr-training-courses-index')
+                        ->name('index');
+
+                // إضافة دورة جديدة
+                Route::get('/create', [TrainingCourseController::class, 'create'])
+                        ->middleware('permission:hr-training-courses-create')
+                        ->name('create');
+
+                Route::post('/', [TrainingCourseController::class, 'store'])
+                        ->middleware('permission:hr-training-courses-store')
+                        ->name('store');
+
+                // عرض تفاصيل دورة
+                Route::get('/{id}', [TrainingCourseController::class, 'show'])
+                        ->middleware('permission:hr-training-courses-show')
+                        ->name('show');
+
+                // تعديل دورة
+                Route::get('/{id}/edit', [TrainingCourseController::class, 'edit'])
+                        ->middleware('permission:hr-training-courses-edit')
+                        ->name('edit');
+
+                Route::put('/{id}', [TrainingCourseController::class, 'update'])
+                        ->middleware('permission:hr-training-courses-update')
+                        ->name('update');
+
+                // حذف دورة
+                Route::delete('/{id}', [TrainingCourseController::class, 'destroy'])
+                        ->middleware('permission:hr-training-courses-destroy')
+                        ->name('destroy');
+
+                // ✅ API: تغيير حالة الدورة
+                Route::post('/{id}/update-status', [TrainingCourseController::class, 'updateStatus'])
+                        ->middleware('permission:hr-training-courses-update-status')
+                        ->name('update-status');
         });
 });

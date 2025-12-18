@@ -188,6 +188,38 @@
                     </div>
                 </a>
 
+                {{-- إدارة التسريع --}}
+                <a href="{{ route('hr.acceleration.index') }}"
+                    class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition">
+                    <div class="p-6">
+                        <h3 class="text-lg font-semibold mb-4 border-b pb-2">
+                            🚀 إدارة التسريع
+                        </h3>
+                        <div class="space-y-2 text-sm text-gray-700">
+                            <p>• إدارة ترقيات التسريع وفق قرار (103).</p>
+                            <p>• متابعة الموظفين المشمولين بآلية التسريع.</p>
+                            <p>• تسجيل إكمال الدورات التدريبية المطلوبة.</p>
+                            <p>• تنفيذ الترقيات المستحقة كل سنتين.</p>
+                        </div>
+                    </div>
+                </a>
+
+                {{-- الدورات التدريبية --}}
+                <a href="{{ route('hr.training-courses.index') }}"
+                    class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition">
+                    <div class="p-6">
+                        <h3 class="text-lg font-semibold mb-4 border-b pb-2">
+                            📚 الدورات التدريبية
+                        </h3>
+                        <div class="space-y-2 text-sm text-gray-700">
+                            <p>• إدارة الدورات التدريبية الأصولية.</p>
+                            <p>• إضافة دورات تدريبية جديدة.</p>
+                            <p>• متابعة الموظفين المسجلين في الدورات.</p>
+                            <p>• ربط الدورات بآلية التسريع الوظيفي.</p>
+                        </div>
+                    </div>
+                </a>
+
             </div>
 
         </div>

@@ -32,6 +32,13 @@ class AcademicPlacementOrderDetail extends Model
         'graduation_date',
         'eligibility_date',
         'notes',
+        // ✅ حقول التسريع وفق قرار (103)
+        'is_acceleration_eligible',
+        'acceleration_type',
+        'acceleration_eligibility_date',
+        'target_job_grade',
+        'target_career_stage',
+        'acceleration_notes',
     ];
 
     protected $casts = [
@@ -39,6 +46,8 @@ class AcademicPlacementOrderDetail extends Model
         'new_salary' => 'decimal:2',
         'graduation_date' => 'date',
         'eligibility_date' => 'date',
+        'is_acceleration_eligible' => 'boolean',
+        'acceleration_eligibility_date' => 'date',
     ];
 
     // ========== Relationships ==========

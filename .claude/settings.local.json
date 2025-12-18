@@ -36,7 +36,10 @@
       "Bash(php artisan migrate:fresh:*)",
       "Bash(php test_search.php:*)",
       "Bash(del test_search.php)",
-      "Bash(php test_api.php:*)"
+      "Bash(php test_api.php:*)",
+      "Bash(dir \"c:\\xampp\\htdocs\\edu-app\\resources\\views\\hr\\acceleration\" /b)",
+      "Bash(php -r:*)",
+      "Bash(php check_courses.php:*)"
     ],
     "deny": [],
     "ask": []

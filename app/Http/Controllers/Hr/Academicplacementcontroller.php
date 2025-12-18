@@ -92,6 +92,11 @@ class AcademicPlacementController extends Controller
             'employee_data.*.new_career_stage_id' => 'required|exists:career_stage,id',
             'employee_data.*.graduation_date' => 'required|date',
             'placement_type' => 'required|in:all,higher_only',
+            // ✅ حقول التسريع (اختيارية - يحددها المستخدم)
+            'employee_data.*.is_acceleration_eligible' => 'nullable|boolean',
+            'employee_data.*.acceleration_type' => 'nullable|in:same_category,different_category,no_acceleration',
+            'employee_data.*.target_job_grade' => 'nullable|exists:job_grade,id',
+            'employee_data.*.target_career_stage' => 'nullable|exists:career_stage,id',
         ]);
 
         if ($validator->fails()) {
@@ -225,6 +230,8 @@ class AcademicPlacementController extends Controller
                 'new_job_title' => $newJobTitle?->job_title,
                 'new_grade_id' => $placementResult['new_grade_id'],
                 'new_stage_id' => $placementResult['new_stage_id'],
+                // ✅ معلومات التسريع المقترحة (يمكن للمستخدم تعديلها)
+                'acceleration_suggestion' => $placementResult['acceleration'] ?? null,
             ]);
         } catch (\Exception $e) {
             Log::error('خطأ في حساب العنوان الوظيفي الجديد', [
@@ -650,5 +657,98 @@ class AcademicPlacementController extends Controller
         ])->findOrFail($id);
 
         return view('hr.academic_placement.print', compact('order'));
+    }
+
+    // ========== آلية التسريع وفق قرار (103) ==========
+
+    /**
+     * ✅ عرض حالة التسريع للموظف
+     */
+    public function showEmployeeAcceleration($employeeId)
+    {
+        $accelerationService = new \App\Services\EmployeeCalculation\AccelerationService();
+        $employee = \App\Models\Basic\Employee\Employee::findOrFail($employeeId);
+
+        $accelerationStatus = $accelerationService->getEmployeeAccelerationStatus($employeeId);
+
+        return view('hr.academic_placement.acceleration_status', compact('employee', 'accelerationStatus'));
+    }
+
+    /**
+     * ✅ API: تحديث حالة الدورة التدريبية
+     */
+    public function markTrainingCompleted(Request $request, $accelerationId)
+    {
+        try {
+            $accelerationService = new \App\Services\EmployeeCalculation\AccelerationService();
+            $acceleration = \App\Models\HR\AcademicPlacementAcceleration::findOrFail($accelerationId);
+
+            $trainingCourseId = $request->input('training_course_id');
+
+            $result = $accelerationService->markTrainingCompleted($acceleration, $trainingCourseId);
+
+            if ($result['success']) {
+                return response()->json([
+                    'success' => true,
+                    'message' => $result['message']
+                ]);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => $result['message']
+            ], 400);
+        } catch (\Exception $e) {
+            Log::error('خطأ في تحديث حالة الدورة التدريبية', [
+                'acceleration_id' => $accelerationId,
+                'error' => $e->getMessage()
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'حدث خطأ: ' . $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * ✅ تنفيذ ترقية بالتسريع
+     */
+    public function executeAcceleration(Request $request, $accelerationId)
+    {
+        try {
+            $accelerationService = new \App\Services\EmployeeCalculation\AccelerationService();
+            $acceleration = \App\Models\HR\AcademicPlacementAcceleration::findOrFail($accelerationId);
+
+            $executionDate = $request->input('execution_date')
+                ? \Carbon\Carbon::parse($request->input('execution_date'))
+                : now();
+
+            $result = $accelerationService->executeAcceleration($acceleration, $executionDate);
+
+            if ($result['success']) {
+                return redirect()->back()->with('success', $result['message']);
+            }
+
+            return redirect()->back()->with('error', $result['message']);
+        } catch (\Exception $e) {
+            Log::error('خطأ في تنفيذ الترقية بالتسريع', [
+                'acceleration_id' => $accelerationId,
+                'error' => $e->getMessage()
+            ]);
+
+            return redirect()->back()->with('error', 'حدث خطأ: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * ✅ عرض الترقيات المستحقة
+     */
+    public function eligibleAccelerations()
+    {
+        $accelerationService = new \App\Services\EmployeeCalculation\AccelerationService();
+        $accelerations = $accelerationService->getEligibleAccelerations();
+
+        return view('hr.academic_placement.eligible_accelerations', compact('accelerations'));
     }
 }

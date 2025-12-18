@@ -74,8 +74,28 @@ class AcademicPlacementOrderService
                     $newSalary = $placementResult['new_salary']; // استخدام الراتب المحسوب إذا لم يتم العثور على الراتب
                 }
 
+                // ✅ معلومات التسريع - يحددها المستخدم أو يستخدم الاقتراح التلقائي
+                $acceleration = $placementResult['acceleration'] ?? null;
+
+                // إذا حدد المستخدم الأهلية يدوياً، نستخدمها، وإلا نستخدم الاقتراح
+                if (isset($data['is_acceleration_eligible'])) {
+                    // المستخدم حدد يدوياً
+                    $isAccelerationEligible = $data['is_acceleration_eligible'];
+                    $accelerationType = $data['acceleration_type'] ?? 'no_acceleration';
+                    $targetGrade = $data['target_job_grade'] ?? null;
+                    $targetStage = $data['target_career_stage'] ?? null;
+                    $accelerationNotes = 'تم التحديد يدوياً من قبل المستخدم';
+                } else {
+                    // استخدام الاقتراح التلقائي
+                    $isAccelerationEligible = $acceleration && $acceleration['eligible'];
+                    $accelerationType = $acceleration['type'] ?? 'no_acceleration';
+                    $targetGrade = $acceleration['target_grade'] ?? null;
+                    $targetStage = $acceleration['target_stage'] ?? null;
+                    $accelerationNotes = $acceleration['reason'] ?? null;
+                }
+
                 // إنشاء التفاصيل
-                AcademicPlacementOrderDetail::create([
+                $detail = AcademicPlacementOrderDetail::create([
                     'academic_placement_order_id' => $order->id,
                     'employee_id' => $employee->id,
                     'from_job_grade' => $placementResult['old_grade_id'],
@@ -89,6 +109,13 @@ class AcademicPlacementOrderService
                     'eligibility_date' => $placementResult['graduation_date'],
                     'academic_achievement_id' => $data['academic_achievement_id'],
                     'graduation_date' => $placementResult['graduation_date'],
+                    // ✅ حقول التسريع وفق قرار (103) - يحددها المستخدم
+                    'is_acceleration_eligible' => $isAccelerationEligible,
+                    'acceleration_type' => $accelerationType,
+                    'acceleration_eligibility_date' => $isAccelerationEligible ? $placementResult['graduation_date'] : null,
+                    'target_job_grade' => $targetGrade,
+                    'target_career_stage' => $targetStage,
+                    'acceleration_notes' => $accelerationNotes,
                 ]);
 
                 $successCount++;
@@ -455,6 +482,11 @@ class AcademicPlacementOrderService
             // تسجيل في سجل احتساب الشهادة
             $this->recordAcademicPlacementHistory($employee, $detail, $order, $graduationDate, $executionDate);
 
+            // ✅ إنشاء خطوات التسريع وفق قرار (103) إذا كان مشمولاً
+            if ($detail->is_acceleration_eligible) {
+                $this->createAccelerationStepsForDetail($detail, $graduationDate);
+            }
+
             return [
                 'success' => true,
                 'message' => 'تم تنفيذ احتساب الشهادة بنجاح'
@@ -557,5 +589,37 @@ class AcademicPlacementOrderService
         }
 
         return $this->placementService->getEligibleForAllDegrees($employeeIds, $search);
+    }
+
+    /**
+     * ✅ إنشاء خطوات التسريع وفق قرار (103)
+     */
+    private function createAccelerationStepsForDetail(
+        AcademicPlacementOrderDetail $detail,
+        Carbon $graduationDate
+    ): void {
+        try {
+            $accelerationService = new AccelerationService();
+
+            // تحديد تاريخ الاستحقاق (تاريخ التخرج أو تاريخ الأمر الإداري)
+            $eligibilityDate = $detail->acceleration_eligibility_date
+                ? Carbon::parse($detail->acceleration_eligibility_date)
+                : $graduationDate;
+
+            // إنشاء خطوات التسريع
+            $result = $accelerationService->createAccelerationSteps($detail, $eligibilityDate);
+
+            if (!$result['success']) {
+                Log::warning('فشل إنشاء خطوات التسريع', [
+                    'detail_id' => $detail->id,
+                    'error' => $result['message']
+                ]);
+            }
+        } catch (\Exception $e) {
+            Log::error('خطأ في إنشاء خطوات التسريع', [
+                'detail_id' => $detail->id,
+                'error' => $e->getMessage()
+            ]);
+        }
     }
 }
