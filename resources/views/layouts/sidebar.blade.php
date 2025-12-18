@@ -194,6 +194,25 @@
 <!-- Boxicons CSS -->
 <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
 
+<script>
+    // Apply submenu states immediately before render to prevent flash
+    (function() {
+        const savedMenus = localStorage.getItem('sidebarOpenMenus');
+        if (savedMenus) {
+            try {
+                const openMenus = JSON.parse(savedMenus);
+                if (openMenus.length > 0) {
+                    const style = document.createElement('style');
+                    style.id = 'submenu-preload';
+                    // Disable transitions temporarily
+                    style.textContent = '.sub-menu { transition: none !important; }';
+                    document.head.appendChild(style);
+                }
+            } catch (e) {}
+        }
+    })();
+</script>
+
 <div id="sidebarmenu" class="h-full">
     <!-- Logo Section -->
     <div class="sidebar-logo">
@@ -324,10 +343,14 @@
         saveMenuState();
     }
 
-    // Restore menu state when page loads
-    document.addEventListener('DOMContentLoaded', function() {
-        restoreMenuState();
-    });
+    // Restore menu state immediately (script is at end of sidebar, so elements exist)
+    restoreMenuState();
+
+    // Re-enable transitions after restoration
+    setTimeout(() => {
+        const preloadStyle = document.getElementById('submenu-preload');
+        if (preloadStyle) preloadStyle.remove();
+    }, 50);
 
     // Optional: Close submenu when clicking outside
     document.addEventListener('click', function(event) {

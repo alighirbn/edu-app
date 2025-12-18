@@ -48,11 +48,31 @@
 
 <body class="font-sans antialiased">
 
+    <script>
+        // Apply sidebar state immediately before render to prevent flash
+        (function() {
+            const isOpen = localStorage.getItem('sidebarOpen') === 'true';
+            const style = document.createElement('style');
+            style.id = 'sidebar-preload';
+            style.textContent = `
+                #sidebar { width: ${isOpen ? '18rem' : '0'} !important; }
+                #sidebar * { transition: none !important; }
+            `;
+            document.head.appendChild(style);
+
+            // Remove preload styles after Alpine initializes
+            setTimeout(() => {
+                const preloadStyle = document.getElementById('sidebar-preload');
+                if (preloadStyle) preloadStyle.remove();
+            }, 100);
+        })();
+    </script>
+
     <div class="flex" id="wrapper" x-data="{
         isOpen: localStorage.getItem('sidebarOpen') === 'true'
     }" x-init="$watch('isOpen', val => localStorage.setItem('sidebarOpen', val))">
-        <div id="sidebar" class="h-screen  overflow-y-auto bg-gray-800 transition-all  duration-200"
-            x-bind:class="isOpen ? 'w-72' : 'w-0'" x-cloak style="height:100dvh;position: sticky;top:0px;">
+        <div id="sidebar" class="h-screen overflow-y-auto bg-gray-800 transition-all duration-200"
+            x-bind:class="isOpen ? 'w-72' : 'w-0'" style="height:100dvh;position: sticky;top:0px;">
 
             @include('layouts.sidebar')
         </div>
