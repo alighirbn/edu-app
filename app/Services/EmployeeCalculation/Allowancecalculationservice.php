@@ -198,13 +198,73 @@ class AllowanceCalculationService
     }
 
     /**
-     * عد العلاوات في الدرجة الحالية
+     * ✅ عد العلاوات في الدرجة الحالية (محدّث - يحسب العلاوات الافتراضية من التسريع)
+     *
+     * العلاوات الفعلية = العلاوات من السجل + العلاوات الافتراضية
+     * العلاوات الافتراضية = المرحلة التي بدأ بها - 1
+     *
+     * مثال:
+     * - موظف انتهى التسريع في المرحلة 3
+     * - عدد العلاوات من السجل = 5
+     * - بدأ من المرحلة 3 (بسبب التسريع)
+     * - العلاوات الافتراضية = 3 - 1 = 2
+     * - المجموع = 5 + 2 = 7
      */
-    protected function countAllowancesInCurrentGrade(Employee $employee): int
+    public function countAllowancesInCurrentGrade(Employee $employee): int
     {
-        return AllowanceHistory::where('employee_id', $employee->id)
+        // عد العلاوات من السجل
+        $allowancesFromHistory = AllowanceHistory::where('employee_id', $employee->id)
             ->where('job_grade_id', $employee->job_grade_id)
             ->count();
+
+        // معرفة المرحلة التي بدأ بها في الدرجة الحالية
+        $startingStage = $this->getStartingStageInCurrentGrade($employee);
+
+        // العلاوات "الافتراضية" من القفز المباشر (تسريع أو تعيين)
+        $implicitAllowances = max(0, $startingStage - 1);
+
+        // المجموع الفعلي
+        return $allowancesFromHistory + $implicitAllowances;
+    }
+
+    /**
+     * ✅ الحصول على المرحلة التي بدأ بها الموظف في الدرجة الحالية (جديد)
+     *
+     * يأخذ بعين الاعتبار:
+     * 1. آخر ترفيع إلى الدرجة الحالية
+     * 2. التسريع (بداية من مرحلة متقدمة)
+     * 3. التعيين المباشر في مرحلة متقدمة
+     *
+     * @param Employee $employee
+     * @return int المرحلة التي بدأ بها (1-11)
+     */
+    public function getStartingStageInCurrentGrade(Employee $employee): int
+    {
+        // البحث عن آخر ترفيع للدرجة الحالية
+        $lastPromotion = \App\Models\HR\PromotionHistory::where('employee_id', $employee->id)
+            ->where('to_job_grade', $employee->job_grade_id)
+            ->orderBy('promotion_date', 'desc')
+            ->first();
+
+        if ($lastPromotion) {
+            // وجد ترفيع - استخدام المرحلة التي ترفع إليها
+            return $lastPromotion->to_career_stage;
+        }
+
+        // لا يوجد ترفيع - حساب المرحلة البدائية من العلاوات
+        $allowanceCount = AllowanceHistory::where('employee_id', $employee->id)
+            ->where('job_grade_id', $employee->job_grade_id)
+            ->count();
+
+        if ($allowanceCount > 0) {
+            // حصل على علاوات - يعني بدأ من مرحلة أدنى
+            return max(1, $employee->career_stage_id - $allowanceCount);
+        }
+
+        // لم يحصل على أي علاوة بعد في الدرجة الحالية
+        // إذا كان في مرحلة > 1، معناه قفز مباشرة (تسريع/تعيين مباشر)
+        // إذا كان في المرحلة 1، بدأ من 1 عادياً
+        return $employee->career_stage_id;
     }
 
     /**

@@ -20,11 +20,13 @@ class PromotionCalculationService
 {
     protected LeaveService $leaveService;
     protected AbsenceService $absenceService;
+    protected AllowanceCalculationService $allowanceService;
 
     public function __construct()
     {
         $this->leaveService = new LeaveService();
         $this->absenceService = new AbsenceService();
+        $this->allowanceService = new AllowanceCalculationService();
     }
 
     /**
@@ -391,9 +393,8 @@ class PromotionCalculationService
             ? now()->diffInMonths($adjustedNextPromotionDate)
             : 0;
 
-        $allowancesInGrade = AllowanceHistory::where('employee_id', $employee->id)
-            ->where('job_grade_id', $employee->job_grade_id)
-            ->count();
+        // ✅ استخدام الدالة المحدثة التي تحسب العلاوات الافتراضية من التسريع
+        $allowancesInGrade = $this->allowanceService->countAllowancesInCurrentGrade($employee);
 
         return [
             'has_missing_data' => false,

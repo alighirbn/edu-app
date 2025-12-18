@@ -141,11 +141,11 @@
                                             <th class="px-2 py-3 text-right text-sm font-medium text-gray-500 uppercase w-[4%]">الدرجة الحالية</th>
                                             <th class="px-2 py-3 text-right text-sm font-medium text-gray-500 uppercase w-[4%]">المرحلة الحالية</th>
                                             <th class="px-2 py-3 text-right text-sm font-medium text-gray-500 uppercase w-[8%]">العنوان الوظيفي السابق</th>
+                                            <th class="px-2 py-3 text-right text-sm font-medium text-gray-500 uppercase w-[10%]">الشهادة الجديدة</th>
+                                            <th class="px-2 py-3 text-right text-sm font-medium text-gray-500 uppercase w-[8%]">تاريخ التخرج</th>
                                             <th class="px-2 py-3 text-right text-sm font-medium text-gray-500 uppercase w-[9%]">الدرجة الجديدة</th>
                                             <th class="px-2 py-3 text-right text-sm font-medium text-gray-500 uppercase w-[9%]">المرحلة الجديدة</th>
                                             <th class="px-2 py-3 text-right text-sm font-medium text-gray-500 uppercase w-[10%]">العنوان الوظيفي الجديد</th>
-                                            <th class="px-2 py-3 text-right text-sm font-medium text-gray-500 uppercase w-[10%]">الشهادة الجديدة</th>
-                                            <th class="px-2 py-3 text-right text-sm font-medium text-gray-500 uppercase w-[8%]">تاريخ التخرج</th>
                                             @if ($placementType === 'all')
                                                 <th class="px-2 py-3 text-right text-sm font-medium text-gray-500 uppercase w-[10%] bg-blue-50">
                                                     <span class="flex items-center">
@@ -286,6 +286,10 @@
             if (index > -1) {
                 selectedEmployees.splice(index, 1);
             } else {
+                // الحصول على فئة العنوان الوظيفي
+                const jobTitle = jobTitles.find(jt => jt.id == jobTitleId);
+                const jobCategoryId = jobTitle ? jobTitle.job_category_id : null;
+
                 selectedEmployees.push({
                     id,
                     name,
@@ -296,6 +300,7 @@
                     academicName,
                     jobTitleId,
                     jobTitleName,
+                    jobCategoryId,  // ✅ إضافة الفئة الوظيفية
                     newJobTitleId: null,
                     newJobTitleName: '-',
                     newGradeId: null,
@@ -357,52 +362,13 @@
                         <td class="px-2 py-3 text-sm">${emp.jobTitleName || '-'}</td>
                         <td class="px-2 py-3">
                             <input type="hidden" name="employee_data[${index}][employee_id]" value="${emp.id}">
-                            <select name="employee_data[${index}][new_job_grade_id]" required
-                                data-employee-id="${emp.id}"
-                                class="new-job-grade-select block w-full rounded-md border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm py-2"
-                                onchange="checkAcceleration(${emp.id})">
-                                <option value="">اختر الدرجة...</option>
-                                ${jobGrades.map(jg => `
-                                    <option value="${jg.id}" ${jg.id == emp.newGradeId || jg.id == emp.gradeId ? 'selected' : ''}>
-                                        ${jg.job_grade}
-                                    </option>
-                                `).join('')}
-                            </select>
-                        </td>
-                        <td class="px-2 py-3">
-                            <select name="employee_data[${index}][new_career_stage_id]" required
-                                data-employee-id="${emp.id}"
-                                class="new-career-stage-select block w-full rounded-md border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm py-2"
-                                onchange="checkAcceleration(${emp.id})">
-                                <option value="">اختر المرحلة...</option>
-                                ${careerStages.map(cs => `
-                                    <option value="${cs.id}" ${cs.id == emp.newStageId || cs.id == emp.stageId ? 'selected' : ''}>
-                                        ${cs.career_stage}
-                                    </option>
-                                `).join('')}
-                            </select>
-                        </td>
-                        <td class="px-2 py-3">
-                            <select name="employee_data[${index}][new_job_title_id]" required
-                                data-employee-id="${emp.id}"
-                                class="new-job-title-select block w-full rounded-md border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm py-2"
-                                onchange="checkAcceleration(${emp.id})">
-                                <option value="">اختر العنوان الوظيفي...</option>
-                                ${jobTitles.map(jt => `
-                                    <option value="${jt.id}" ${jt.id == emp.newJobTitleId || jt.id == emp.jobTitleId ? 'selected' : ''}>
-                                        ${jt.job_title}
-                                    </option>
-                                `).join('')}
-                            </select>
-                        </td>
-                        <td class="px-2 py-3">
                             <select name="employee_data[${index}][academic_achievement_id]" required
                                 data-employee-id="${emp.id}"
                                 class="academic-achievement-select block w-full rounded-md border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm py-2"
-                                onchange="checkAcceleration(${emp.id})">
+                                onchange="onAcademicAchievementChange(${emp.id})">
                                 <option value="">اختر الشهادة...</option>
                                 ${getHigherAchievements(emp.academicId).map(ach => `
-                                    <option value="${ach.id}">
+                                    <option value="${ach.id}" data-min-grade="${ach.min_job_grade_id}" data-min-stage="${ach.min_career_stage_id}">
                                         ${ach.academic_achievement}
                                     </option>
                                 `).join('')}
@@ -413,6 +379,45 @@
                                 data-employee-id="${emp.id}"
                                 class="graduation-date-input block w-full rounded-md border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm py-2"
                                 onchange="checkAcceleration(${emp.id})">
+                        </td>
+                        <td class="px-2 py-3">
+                            <select name="employee_data[${index}][new_job_grade_id]" required
+                                data-employee-id="${emp.id}"
+                                class="new-job-grade-select block w-full rounded-md border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm py-2"
+                                onchange="onNewGradeChange(${emp.id})" disabled>
+                                <option value="">اختر الدرجة...</option>
+                                ${jobGrades.map(jg => `
+                                    <option value="${jg.id}" ${jg.id == emp.newGradeId ? 'selected' : ''}>
+                                        ${jg.job_grade}
+                                    </option>
+                                `).join('')}
+                            </select>
+                        </td>
+                        <td class="px-2 py-3">
+                            <select name="employee_data[${index}][new_career_stage_id]" required
+                                data-employee-id="${emp.id}"
+                                class="new-career-stage-select block w-full rounded-md border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm py-2"
+                                onchange="checkAcceleration(${emp.id})" disabled>
+                                <option value="">اختر المرحلة...</option>
+                                ${careerStages.map(cs => `
+                                    <option value="${cs.id}" ${cs.id == emp.newStageId ? 'selected' : ''}>
+                                        ${cs.career_stage}
+                                    </option>
+                                `).join('')}
+                            </select>
+                        </td>
+                        <td class="px-2 py-3">
+                            <select name="employee_data[${index}][new_job_title_id]" required
+                                data-employee-id="${emp.id}"
+                                class="new-job-title-select block w-full rounded-md border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm py-2"
+                                onchange="checkAcceleration(${emp.id})" disabled>
+                                <option value="">اختر العنوان الوظيفي...</option>
+                                ${jobTitles.map(jt => `
+                                    <option value="${jt.id}" ${jt.id == emp.newJobTitleId ? 'selected' : ''}>
+                                        ${jt.job_title}
+                                    </option>
+                                `).join('')}
+                            </select>
                         </td>
                         @if ($placementType === 'all')
                         <td class="px-2 py-3 bg-blue-50">
@@ -493,6 +498,110 @@
             if (emp) {
                 emp.isAccelerationEligible = isChecked;
             }
+        }
+
+        /**
+         * ✅ عند اختيار الشهادة الجديدة - تحديث الدرجة والمرحلة تلقائياً
+         */
+        function onAcademicAchievementChange(employeeId) {
+            const emp = selectedEmployees.find(e => e.id === employeeId);
+            if (!emp) return;
+
+            const tableRow = document.querySelector(`tr:has([data-employee-id="${employeeId}"])`);
+            if (!tableRow) return;
+
+            const academicSelect = tableRow.querySelector('.academic-achievement-select');
+            const selectedOption = academicSelect.options[academicSelect.selectedIndex];
+
+            if (!selectedOption || !selectedOption.value) {
+                // إذا لم يتم اختيار شهادة، قفل الحقول الأخرى
+                const gradeSelect = tableRow.querySelector('.new-job-grade-select');
+                const stageSelect = tableRow.querySelector('.new-career-stage-select');
+                const titleSelect = tableRow.querySelector('.new-job-title-select');
+
+                gradeSelect.disabled = true;
+                stageSelect.disabled = true;
+                titleSelect.disabled = true;
+                return;
+            }
+
+            // الحصول على الحد الأدنى للدرجة والمرحلة من الشهادة
+            const minGradeId = parseInt(selectedOption.dataset.minGrade);
+            const minStageId = parseInt(selectedOption.dataset.minStage);
+
+            // تحديث الدرجة والمرحلة في select
+            const gradeSelect = tableRow.querySelector('.new-job-grade-select');
+            const stageSelect = tableRow.querySelector('.new-career-stage-select');
+
+            gradeSelect.value = minGradeId;
+            stageSelect.value = minStageId;
+
+            // تفعيل الحقول
+            gradeSelect.disabled = false;
+            stageSelect.disabled = false;
+
+            // تحديث بيانات الموظف في المصفوفة
+            emp.newGradeId = minGradeId;
+            emp.newStageId = minStageId;
+
+            // تحديث العنوان الوظيفي بناءً على الدرجة الجديدة
+            onNewGradeChange(employeeId);
+        }
+
+        /**
+         * ✅ عند تغيير الدرجة الجديدة - تحديث العنوان الوظيفي تلقائياً
+         */
+        function onNewGradeChange(employeeId) {
+            const emp = selectedEmployees.find(e => e.id === employeeId);
+            if (!emp) return;
+
+            const tableRow = document.querySelector(`tr:has([data-employee-id="${employeeId}"])`);
+            if (!tableRow) return;
+
+            const gradeSelect = tableRow.querySelector('.new-job-grade-select');
+            const titleSelect = tableRow.querySelector('.new-job-title-select');
+            const newGradeId = parseInt(gradeSelect.value);
+
+            if (!newGradeId) {
+                titleSelect.disabled = true;
+                return;
+            }
+
+            // تحديث بيانات الموظف
+            emp.newGradeId = newGradeId;
+
+            // ✅ فلترة العناوين الوظيفية: عرض جميع العناوين للدرجة المحددة من جميع الفئات
+            const titlesToShow = jobTitles.filter(jt => jt.job_grade_id === newGradeId);
+
+            // تحديث خيارات select
+            titleSelect.innerHTML = '<option value="">اختر العنوان الوظيفي...</option>';
+            titlesToShow.forEach(jt => {
+                const option = document.createElement('option');
+                option.value = jt.id;
+                option.textContent = jt.job_title;
+                titleSelect.appendChild(option);
+            });
+
+            // اختيار ذكي للعنوان الوظيفي
+            const oldJobCategory = emp.jobCategoryId; // الفئة القديمة
+
+            if (titlesToShow.length === 1) {
+                // إذا كان هناك عنوان واحد فقط، اختره تلقائياً
+                titleSelect.value = titlesToShow[0].id;
+                emp.newJobTitleId = titlesToShow[0].id;
+            } else if (titlesToShow.length > 0 && oldJobCategory) {
+                // محاولة اختيار عنوان ذكي من نفس الفئة إن وُجد (لكن عرض الكل)
+                const smartMatch = titlesToShow.find(jt => jt.job_category_id === oldJobCategory);
+                if (smartMatch) {
+                    titleSelect.value = smartMatch.id;
+                    emp.newJobTitleId = smartMatch.id;
+                }
+            }
+
+            titleSelect.disabled = false;
+
+            // استدعاء فحص التسريع
+            checkAcceleration(employeeId);
         }
 
         // ✅ التحقق من أهلية التسريع (استدعاء API)

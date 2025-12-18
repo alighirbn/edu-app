@@ -42,7 +42,9 @@
       "Bash(php check_courses.php:*)",
       "Bash(dir:*)",
       "Bash(icacls:*)",
-      "Bash(npm run build:*)"
+      "Bash(npm run build:*)",
+      "Bash(chmod:*)",
+      "Bash(php test-employee-allowances.php:*)"
     ],
     "deny": [],
     "ask": []

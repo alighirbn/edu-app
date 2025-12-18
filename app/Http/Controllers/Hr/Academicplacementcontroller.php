@@ -63,7 +63,7 @@ class AcademicPlacementController extends Controller
             ->orderBy('amount')
             ->get();
 
-        $jobTitles = \App\Models\Basic\Employee\Job_Title::select('id', 'job_title')
+        $jobTitles = \App\Models\Basic\Employee\Job_Title::select('id', 'job_title', 'job_category_id', 'job_grade_id')
             ->orderBy('job_title')
             ->get();
 

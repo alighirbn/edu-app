@@ -43,6 +43,7 @@ class AccelerationService
         int $newJobTitleId
     ): array {
         try {
+            // ✅ استخدام الدرجة والمرحلة الحالية (قبل الاحتساب) وليس الجديدة
             $oldGradeId = $employee->job_grade_id;
             $oldStageId = $employee->career_stage_id;
             $oldJobTitleId = $employee->job_title_id;
@@ -65,27 +66,49 @@ class AccelerationService
             $oldJobCategory = $this->getJobCategory($oldJobTitleId);
             $newJobCategory = $this->getJobCategory($newJobTitleId);
 
-            // حالة 1: نفس الفئة الوظيفية → لا يستحق التسريع
-            // الموظف يبقى في درجته الحالية (إذا كانت أعلى من الحد الأدنى للشهادة)
-            if ($oldJobCategory === $newJobCategory) {
+            // حالة 1: نفس الفئة الوظيفية → قد يستحق التسريع إذا كان هناك فرق في الدرجة
+            // ✅ التحديث: نفس الفئة الوظيفية ولكن الدرجة الجديدة أدنى من القديمة
+            if ($oldJobCategory === $newJobCategory && $newGradeId > $oldGradeId) {
+                return [
+                    'eligible' => true,
+                    'type' => 'same_category',
+                    'reason' => 'نفس الفئة الوظيفية - يمكن التسريع للعودة إلى الدرجة السابقة',
+                    'target_grade' => $oldGradeId,  // ✅ الهدف هو الدرجة الحالية (قبل الاحتساب)
+                    'target_stage' => $oldStageId,  // ✅ الهدف هو المرحلة الحالية (قبل الاحتساب)
+                ];
+            }
+
+            // حالة 2: نفس الفئة الوظيفية ونفس الدرجة أو أعلى → لا يحتاج تسريع
+            if ($oldJobCategory === $newJobCategory && $newGradeId <= $oldGradeId) {
                 return [
                     'eligible' => false,
                     'type' => 'no_acceleration',
-                    'reason' => 'نفس الفئة الوظيفية - لا يحتاج تسريع',
+                    'reason' => 'نفس الفئة الوظيفية والدرجة مساوية أو أعلى - لا يحتاج تسريع',
                     'target_grade' => null,
                     'target_stage' => null,
                 ];
             }
 
-            // حالة 2: فئة وظيفية مختلفة + الدرجة الجديدة أدنى من القديمة
+            // حالة 3: فئة وظيفية مختلفة + الدرجة الجديدة أدنى من القديمة
             // يُقترح التسريع (المستخدم يقرر نهائياً)
             // الموظف يبدأ من الحد الأدنى للشهادة ويمكن أن يُسرّع للعودة إلى درجته السابقة
+            if ($oldJobCategory !== $newJobCategory && $newGradeId > $oldGradeId) {
+                return [
+                    'eligible' => true,
+                    'type' => 'different_category',
+                    'reason' => 'فئة وظيفية مختلفة - يمكن التسريع للعودة إلى الدرجة السابقة',
+                    'target_grade' => $oldGradeId,  // ✅ الهدف هو الدرجة الحالية (قبل الاحتساب)
+                    'target_stage' => $oldStageId,  // ✅ الهدف هو المرحلة الحالية (قبل الاحتساب)
+                ];
+            }
+
+            // حالة 4: فئة وظيفية مختلفة ولكن الدرجة الجديدة أعلى أو مساوية
             return [
-                'eligible' => true,
-                'type' => 'different_category',
-                'reason' => 'فئة وظيفية مختلفة - يمكن التسريع للعودة إلى الدرجة السابقة',
-                'target_grade' => $oldGradeId,
-                'target_stage' => $oldStageId,
+                'eligible' => false,
+                'type' => 'no_acceleration',
+                'reason' => 'لا يحتاج تسريع',
+                'target_grade' => null,
+                'target_stage' => null,
             ];
         } catch (\Exception $e) {
             Log::error('خطأ في تحديد أهلية التسريع', [

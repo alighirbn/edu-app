@@ -28,90 +28,90 @@ class JobGradeRuleSeeder extends Seeder
             [
                 'job_grade' => 2,
                 'required_service_years' => 5,
-                'max_allowances' => 5,
+                'max_allowances' => 4,
                 'allowance_amount' => 17,
                 'can_promote' => true,
-                'notes' => '5 علاوات خلال 6 سنوات',
+                'notes' => '4 علاوات خلال 5 سنوات',
             ],
 
             // الدرجة الثالثة
             [
                 'job_grade' => 3,
                 'required_service_years' => 5,
-                'max_allowances' => 5,
+                'max_allowances' => 4,
                 'allowance_amount' => 10,
                 'can_promote' => true,
-                'notes' => '5 علاوات خلال 6 سنوات',
+                'notes' => '4 علاوات خلال 5 سنوات',
             ],
 
             // الدرجة الرابعة
             [
                 'job_grade' => 4,
                 'required_service_years' => 5,
-                'max_allowances' => 5,
+                'max_allowances' => 4,
                 'allowance_amount' => 8,
                 'can_promote' => true,
-                'notes' => '5 علاوات خلال 6 سنوات',
+                'notes' => '4 علاوات خلال 5 سنوات',
             ],
 
             // الدرجة الخامسة
             [
                 'job_grade' => 5,
                 'required_service_years' => 5,
-                'max_allowances' => 5,
+                'max_allowances' => 4,
                 'allowance_amount' => 6,
                 'can_promote' => true,
-                'notes' => '5 علاوات خلال 6 سنوات',
+                'notes' => '4 علاوات خلال 5 سنوات',
             ],
 
             // الدرجة السادسة
             [
                 'job_grade' => 6,
                 'required_service_years' => 4,
-                'max_allowances' => 4,
+                'max_allowances' => 3,
                 'allowance_amount' => 6,
                 'can_promote' => true,
-                'notes' => '4 علاوات خلال 5 سنوات',
+                'notes' => '3 علاوات خلال 4 سنوات',
             ],
 
             // الدرجة السابعة
             [
                 'job_grade' => 7,
                 'required_service_years' => 4,
-                'max_allowances' => 4,
+                'max_allowances' => 3,
                 'allowance_amount' => 6,
                 'can_promote' => true,
-                'notes' => '4 علاوات خلال 5 سنوات',
+                'notes' => '3 علاوات خلال 4 سنوات',
             ],
 
             // الدرجة الثامنة
             [
                 'job_grade' => 8,
                 'required_service_years' => 4,
-                'max_allowances' => 4,
+                'max_allowances' => 3,
                 'allowance_amount' => 3,
                 'can_promote' => true,
-                'notes' => '4 علاوات خلال 5 سنوات',
+                'notes' => '3 علاوات خلال 4 سنوات',
             ],
 
             // الدرجة التاسعة
             [
                 'job_grade' => 9,
                 'required_service_years' => 4,
-                'max_allowances' => 4,
+                'max_allowances' => 3,
                 'allowance_amount' => 3,
                 'can_promote' => true,
-                'notes' => '4 علاوات خلال 5 سنوات',
+                'notes' => '3 علاوات خلال 4 سنوات',
             ],
 
             // الدرجة العاشرة
             [
                 'job_grade' => 10,
                 'required_service_years' => 4,
-                'max_allowances' => 4,
+                'max_allowances' => 3,
                 'allowance_amount' => 3,
                 'can_promote' => true,
-                'notes' => '4 علاوات خلال 5 سنوات',
+                'notes' => '3 علاوات خلال 4 سنوات',
             ],
         ];
 
