@@ -57,7 +57,7 @@
                     @if ($placementType === 'all')
                         <li class="text-blue-700 font-medium">
                             <i class="fas fa-rocket ml-1"></i>
-                            سيقترح النظام تلقائياً آلية التسريع وفق قرار (103) - يمكنك تعديل أو رفض الاقتراح
+                            عند تفعيل خيار "التسريع" سيقترح النظام الدرجة والمرحلة المستهدفة وفق قرار (103) - يمكنك تعديل الاقتراح
                         </li>
                     @endif
                     <li>اضغط على "إنشاء القائمة" لحفظ المسودة</li>
@@ -377,8 +377,7 @@
                         <td class="px-2 py-3">
                             <input type="date" name="employee_data[${index}][graduation_date]" required
                                 data-employee-id="${emp.id}"
-                                class="graduation-date-input block w-full rounded-md border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm py-2"
-                                onchange="checkAcceleration(${emp.id})">
+                                class="graduation-date-input block w-full rounded-md border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm py-2">
                         </td>
                         <td class="px-2 py-3">
                             <select name="employee_data[${index}][new_job_grade_id]" required
@@ -396,8 +395,7 @@
                         <td class="px-2 py-3">
                             <select name="employee_data[${index}][new_career_stage_id]" required
                                 data-employee-id="${emp.id}"
-                                class="new-career-stage-select block w-full rounded-md border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm py-2"
-                                onchange="checkAcceleration(${emp.id})" disabled>
+                                class="new-career-stage-select block w-full rounded-md border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm py-2" disabled>
                                 <option value="">اختر المرحلة...</option>
                                 ${careerStages.map(cs => `
                                     <option value="${cs.id}" ${cs.id == emp.newStageId ? 'selected' : ''}>
@@ -409,8 +407,7 @@
                         <td class="px-2 py-3">
                             <select name="employee_data[${index}][new_job_title_id]" required
                                 data-employee-id="${emp.id}"
-                                class="new-job-title-select block w-full rounded-md border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm py-2"
-                                onchange="checkAcceleration(${emp.id})" disabled>
+                                class="new-job-title-select block w-full rounded-md border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm py-2" disabled>
                                 <option value="">اختر العنوان الوظيفي...</option>
                                 ${jobTitles.map(jt => `
                                     <option value="${jt.id}" ${jt.id == emp.newJobTitleId ? 'selected' : ''}>
@@ -488,6 +485,8 @@
             if (fieldsDiv) {
                 if (isChecked) {
                     fieldsDiv.classList.remove('hidden');
+                    // استدعاء API للحصول على الاقتراح عند تفعيل التسريع
+                    checkAcceleration(employeeId);
                 } else {
                     fieldsDiv.classList.add('hidden');
                 }
@@ -599,9 +598,6 @@
             }
 
             titleSelect.disabled = false;
-
-            // استدعاء فحص التسريع
-            checkAcceleration(employeeId);
         }
 
         // ✅ التحقق من أهلية التسريع (استدعاء API)
@@ -649,21 +645,16 @@
                 if (data.success && data.acceleration_suggestion) {
                     const suggestion = data.acceleration_suggestion;
 
-                    // عرض الاقتراح
-                    const suggestionDiv = document.getElementById(`acceleration-suggestion-${employeeId}`);
-                    if (suggestionDiv && suggestion.eligible) {
-                        const suggestionText = suggestionDiv.querySelector('.suggestion-text');
-                        suggestionText.textContent = `💡 ${suggestion.reason}`;
-                        suggestionDiv.classList.remove('hidden');
-
-                        // ملء الحقول بالاقتراح (المستخدم يمكنه تعديلها)
-                        const checkbox = tableRow.querySelector('.acceleration-eligible-checkbox');
-                        if (checkbox && !checkbox.checked) {
-                            checkbox.checked = true;
-                            toggleAccelerationFields(employeeId, true);
+                    if (suggestion.eligible) {
+                        // عرض رسالة الاقتراح
+                        const suggestionDiv = document.getElementById(`acceleration-suggestion-${employeeId}`);
+                        if (suggestionDiv) {
+                            const suggestionText = suggestionDiv.querySelector('.suggestion-text');
+                            suggestionText.textContent = `💡 ${suggestion.reason}`;
+                            suggestionDiv.classList.remove('hidden');
                         }
 
-                        // ملء القيم المقترحة
+                        // ملء القيم المقترحة في الحقول
                         const typeSelect = tableRow.querySelector('.acceleration-type-select');
                         const targetGradeSelect = tableRow.querySelector('.target-grade-select');
                         const targetStageSelect = tableRow.querySelector('.target-stage-select');
@@ -673,11 +664,20 @@
                         if (targetStageSelect) targetStageSelect.value = suggestion.target_stage || '';
 
                         // تحديث بيانات الموظف
-                        emp.isAccelerationEligible = true;
                         emp.accelerationType = suggestion.type || 'same_category';
                         emp.targetGrade = suggestion.target_grade;
                         emp.targetStage = suggestion.target_stage;
                         emp.accelerationSuggestion = suggestion;
+                    } else {
+                        // إذا لم يكن مؤهلاً للتسريع
+                        const suggestionDiv = document.getElementById(`acceleration-suggestion-${employeeId}`);
+                        if (suggestionDiv) {
+                            const suggestionText = suggestionDiv.querySelector('.suggestion-text');
+                            suggestionText.textContent = 'هذا الموظف غير مؤهل للتسريع حالياً';
+                            suggestionDiv.classList.remove('hidden');
+                            suggestionDiv.classList.remove('bg-blue-100', 'text-blue-800');
+                            suggestionDiv.classList.add('bg-gray-100', 'text-gray-600');
+                        }
                     }
                 }
             })

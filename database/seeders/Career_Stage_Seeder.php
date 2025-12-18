@@ -14,17 +14,17 @@ class Career_Stage_Seeder extends Seeder
     public function run(): void
     {
         $career_stages = [
-            'الاولى',
-            'الثانية',
-            'الثالثة',
-            'الرابعة',
-            'الخامسة',
-            'السادسة',
-            'السابعة',
-            'الثامنة',
-            'التاسعة',
-            'العاشرة',
-            'الحادي عشرة',
+            '1',
+            '2',
+            '3',
+            '4',
+            '5',
+            '6',
+            '7',
+            '8',
+            '9',
+            '10',
+            '11',
         ];
 
         foreach ($career_stages as $career_stage) {
@@ -42,7 +42,7 @@ class Career_Stage_Seeder extends Seeder
 
         for ($i = 12; $i <= $maxAdditionalStages; $i++) {
             Career_Stage::create([
-                'career_stage' => "المرحلة {$i} (إضافية)"
+                'career_stage' => "{$i} (إضافية)"
             ]);
         }
     }
