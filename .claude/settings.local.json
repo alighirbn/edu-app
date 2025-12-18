@@ -39,7 +39,10 @@
       "Bash(php test_api.php:*)",
       "Bash(dir \"c:\\xampp\\htdocs\\edu-app\\resources\\views\\hr\\acceleration\" /b)",
       "Bash(php -r:*)",
-      "Bash(php check_courses.php:*)"
+      "Bash(php check_courses.php:*)",
+      "Bash(dir:*)",
+      "Bash(icacls:*)",
+      "Bash(npm run build:*)"
     ],
     "deny": [],
     "ask": []

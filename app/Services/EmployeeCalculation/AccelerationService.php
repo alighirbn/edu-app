@@ -161,10 +161,8 @@ class AccelerationService
                 $fromSalary = $this->placementService->calculateNewSalary($currentGrade, 1);
                 $toSalary = $this->placementService->calculateNewSalary($nextGrade, $toStageId);
 
-                // تاريخ الاستحقاق: كل سنتين
-                if ($step > 1) {
-                    $currentEligibilityDate->addYears(2);
-                }
+                 // تاريخ الاستحقاق: كل سنتين من تاريخ التخرج (بما في ذلك الخطوة الأولى)
+                $currentEligibilityDate->addYears(2);
 
                 $acceleration = AcademicPlacementAcceleration::create([
                     'employee_id' => $employee->id,
@@ -250,12 +248,18 @@ class AccelerationService
             $executionDate = $executionDate ?? now();
 
             // تحديث بيانات الموظف
+            // تاريخ المرحلة = تاريخ استحقاق التسريع
+            // تاريخ الدرجة = تاريخ استحقاق التسريع - (رقم المرحلة * سنة)
+            $eligibilityDate = Carbon::parse($acceleration->eligibility_date);
+            $careerStageDate = $eligibilityDate;
+            $jobGradeDate = $eligibilityDate->copy()->subYears($acceleration->to_career_stage);
+
             $employee->update([
                 'job_grade_id' => $acceleration->to_job_grade,
                 'career_stage_id' => $acceleration->to_career_stage,
                 'nominal_salary' => $acceleration->to_salary,
-                'job_grade_date' => $executionDate,
-                'career_stage_date' => $executionDate,
+                'job_grade_date' => $jobGradeDate,
+                'career_stage_date' => $careerStageDate,
             ]);
 
             // تحديث حالة الترقية
