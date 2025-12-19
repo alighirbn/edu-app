@@ -33,9 +33,6 @@ class AdministrativeOrderService
 
     /**
      * ✅ تنفيذ علاوة - مع تسجيل استخدام كتب الشكر (محدّث مع حساب مباشر)
-     *
-     * ⚠️ مهم جداً: تاريخ المرحلة الجديدة يجب أن يكون تاريخ الاستحقاق الأصلي
-     * وليس تاريخ التنفيذ، لضمان استمرارية حساب العلاوة التالية
      */
     private function executeAllowanceDetail(
         Employee $employee,
@@ -43,12 +40,13 @@ class AdministrativeOrderService
         AdministrativeOrder $order,
         Carbon $executionDate
     ): array {
-        // ✅ تحديد تاريخ المرحلة الجديدة (تاريخ الاستحقاق الأصلي)
-        $newCareerStageDate = $detail->eligibility_date
-            ? Carbon::parse($detail->eligibility_date)
-            : ($employee->next_allowance_date
-                ? Carbon::parse($employee->next_allowance_date)
-                : $executionDate);
+        // ✅ تحديد تاريخ المرحلة الجديدة حسب الإعدادات
+        $newCareerStageDate = $this->determineAllowanceDate(
+            $detail,
+            $employee,
+            $order,
+            $executionDate
+        );
 
         // ✅ حساب تاريخ العلاوة القادمة مباشرة
         $nextAllowanceDate = $this->calculateNextAllowanceDateInline(
@@ -103,12 +101,13 @@ class AdministrativeOrderService
         $oldJobGradeId = $employee->job_grade_id;
         $oldJobTitleId = $employee->job_title_id;
 
-        // ✅ تحديد تاريخ الدرجة الجديدة (تاريخ الاستحقاق الأصلي)
-        $newJobGradeDate = $detail->eligibility_date
-            ? Carbon::parse($detail->eligibility_date)
-            : ($employee->next_promotion_date
-                ? Carbon::parse($employee->next_promotion_date)
-                : $executionDate);
+        // ✅ تحديد تاريخ الدرجة الجديدة حسب الإعدادات
+        $newJobGradeDate = $this->determinePromotionDate(
+            $detail,
+            $employee,
+            $order,
+            $executionDate
+        );
 
         // ✅ تحديث العنوان الوظيفي
         $newJobTitleId = $this->promotionService->updateJobTitleOnPromotion(
@@ -959,11 +958,13 @@ class AdministrativeOrderService
         Carbon $executionDate,
         bool $shouldRecalculate = false
     ): array {
-        $newCareerStageDate = $detail->eligibility_date
-            ? Carbon::parse($detail->eligibility_date)
-            : ($employee->next_allowance_date
-                ? Carbon::parse($employee->next_allowance_date)
-                : $executionDate);
+        // ✅ تحديد تاريخ المرحلة الجديدة حسب الإعدادات
+        $newCareerStageDate = $this->determineAllowanceDate(
+            $detail,
+            $employee,
+            $order,
+            $executionDate
+        );
 
         // ✅ حساب تاريخ العلاوة القادمة مباشرة (بدون خدمة منفصلة)
         $nextAllowanceDate = $this->calculateNextAllowanceDateInline(
@@ -1018,11 +1019,13 @@ class AdministrativeOrderService
         $oldJobGradeId = $employee->job_grade_id;
         $oldJobTitleId = $employee->job_title_id;
 
-        $newJobGradeDate = $detail->eligibility_date
-            ? Carbon::parse($detail->eligibility_date)
-            : ($employee->next_promotion_date
-                ? Carbon::parse($employee->next_promotion_date)
-                : $executionDate);
+        // ✅ تحديد تاريخ الدرجة الجديدة حسب الإعدادات
+        $newJobGradeDate = $this->determinePromotionDate(
+            $detail,
+            $employee,
+            $order,
+            $executionDate
+        );
 
         $newJobTitleId = $this->promotionService->updateJobTitleOnPromotion(
             $employee,
@@ -1267,6 +1270,117 @@ class AdministrativeOrderService
         $nextDate = $leaveService->adjustDateForLeaves($nextDate, $employee, 'promotion');
 
         return $nextDate;
+    }
+
+    /**
+     * ✅ تحديد تاريخ الترفيع حسب الإعدادات
+     *
+     * @param AdministrativeOrderDetail $detail
+     * @param Employee $employee
+     * @param AdministrativeOrder $order
+     * @param Carbon $executionDate
+     * @return Carbon
+     */
+    private function determinePromotionDate(
+        AdministrativeOrderDetail $detail,
+        Employee $employee,
+        AdministrativeOrder $order,
+        Carbon $executionDate
+    ): Carbon {
+        $method = config('hr.administrative_orders.promotion_date_calculation_method', 'eligibility_date');
+
+        switch ($method) {
+            case 'order_date':
+                // استخدام تاريخ إصدار الأمر الإداري
+                if ($order->order_date) {
+                    return Carbon::parse($order->order_date);
+                }
+                // إذا لم يكن هناك order_date، نستخدم تاريخ الإصدار للترفيعات
+                if ($order->administrative_order_date) {
+                    return Carbon::parse($order->administrative_order_date);
+                }
+                // Fallback لتاريخ الاستحقاق
+                return $this->getEligibilityDateFallback($detail, $employee, $executionDate, 'promotion');
+
+            case 'execution_date':
+                // استخدام تاريخ التنفيذ
+                return $executionDate;
+
+            case 'eligibility_date':
+            default:
+                // استخدام تاريخ الاستحقاق (الطريقة الموصى بها)
+                return $this->getEligibilityDateFallback($detail, $employee, $executionDate, 'promotion');
+        }
+    }
+
+    /**
+     * ✅ تحديد تاريخ العلاوة حسب الإعدادات
+     *
+     * @param AdministrativeOrderDetail $detail
+     * @param Employee $employee
+     * @param AdministrativeOrder $order
+     * @param Carbon $executionDate
+     * @return Carbon
+     */
+    private function determineAllowanceDate(
+        AdministrativeOrderDetail $detail,
+        Employee $employee,
+        AdministrativeOrder $order,
+        Carbon $executionDate
+    ): Carbon {
+        $method = config('hr.administrative_orders.allowance_date_calculation_method', 'eligibility_date');
+
+        switch ($method) {
+            case 'order_date':
+                // استخدام تاريخ إصدار الأمر الإداري
+                if ($order->order_date) {
+                    return Carbon::parse($order->order_date);
+                }
+                // Fallback لتاريخ الاستحقاق
+                return $this->getEligibilityDateFallback($detail, $employee, $executionDate, 'allowance');
+
+            case 'execution_date':
+                // استخدام تاريخ التنفيذ
+                return $executionDate;
+
+            case 'eligibility_date':
+            default:
+                // استخدام تاريخ الاستحقاق (الطريقة الموصى بها)
+                return $this->getEligibilityDateFallback($detail, $employee, $executionDate, 'allowance');
+        }
+    }
+
+    /**
+     * ✅ الحصول على تاريخ الاستحقاق مع Fallback
+     *
+     * @param AdministrativeOrderDetail $detail
+     * @param Employee $employee
+     * @param Carbon $executionDate
+     * @param string $type 'promotion' أو 'allowance'
+     * @return Carbon
+     */
+    private function getEligibilityDateFallback(
+        AdministrativeOrderDetail $detail,
+        Employee $employee,
+        Carbon $executionDate,
+        string $type
+    ): Carbon {
+        // الأولوية الأولى: eligibility_date من التفاصيل
+        if ($detail->eligibility_date) {
+            return Carbon::parse($detail->eligibility_date);
+        }
+
+        // الأولوية الثانية: next_promotion_date أو next_allowance_date
+        if ($type === 'promotion' && $employee->next_promotion_date) {
+            return Carbon::parse($employee->next_promotion_date);
+        }
+
+        if ($type === 'allowance' && $employee->next_allowance_date) {
+            return Carbon::parse($employee->next_allowance_date);
+        }
+
+        // الأولوية الأخيرة: تاريخ التنفيذ
+        return $executionDate;
     }
 
     /**

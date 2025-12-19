@@ -373,6 +373,49 @@
             </div>
         @endif
 
+        <!-- سجل التسريعات -->
+        @if (isset($accelerationSteps) && $accelerationSteps['has_acceleration'] && count($accelerationSteps['accelerations']) > 0)
+            <div class="section">
+                <div class="section-title">سجل التسريعات (القرار 103)</div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>رقم الخطوة</th>
+                            <th>تاريخ الاستحقاق</th>
+                            <th>من درجة</th>
+                            <th>إلى درجة</th>
+                            <th>الدورة التدريبية</th>
+                            <th>الحالة</th>
+                            <th>تاريخ التنفيذ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($accelerationSteps['accelerations'] as $record)
+                            @php
+                                $statusText = match($record->status) {
+                                    'executed' => 'تم التنفيذ',
+                                    'eligible' => 'مستحق',
+                                    'pending' => 'قيد الانتظار',
+                                    'cancelled' => 'ملغي',
+                                    default => 'غير معروف'
+                                };
+                                $trainingText = $record->training_course_completed ? '✓ مكتملة' : '✗ غير مكتملة';
+                            @endphp
+                            <tr>
+                                <td>الخطوة {{ $record->acceleration_step }}</td>
+                                <td>{{ \Carbon\Carbon::parse($record->eligibility_date)->format('Y-m-d') }}</td>
+                                <td>{{ $record->from_job_grade }}</td>
+                                <td>{{ $record->to_job_grade }}</td>
+                                <td>{{ $trainingText }}</td>
+                                <td>{{ $statusText }}</td>
+                                <td>{{ $record->execution_date ? \Carbon\Carbon::parse($record->execution_date)->format('Y-m-d') : '-' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+
         <!-- كتب الشكر -->
         @if (count($appreciationLetters) > 0)
             <div class="section">

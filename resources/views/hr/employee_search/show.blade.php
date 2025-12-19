@@ -477,11 +477,20 @@
                             // جمع جميع الأحداث التاريخية (المكتملة فقط)
                             $allHistoricalEvents = collect();
 
+                            // تحديد أولويات الأحداث (للترتيب عند التساوي في التاريخ)
+                            $eventPriority = [
+                                'acceleration' => 1, // التسريع أولاً
+                                'promotion' => 2,    // ثم الترفيع
+                                'allowance' => 3,    // ثم العلاوة
+                            ];
+
                             // إضافة العلاوات
                             foreach ($allowanceHistory as $allowance) {
                                 $allHistoricalEvents->push([
                                     'type' => 'allowance',
                                     'date' => $allowance->allowance_date,
+                                    'priority' => $eventPriority['allowance'],
+                                    'sub_priority' => 0, // لا يوجد ترتيب فرعي
                                     'data' => $allowance,
                                 ]);
                             }
@@ -491,28 +500,66 @@
                                 $allHistoricalEvents->push([
                                     'type' => 'promotion',
                                     'date' => $promotion->promotion_date,
+                                    'priority' => $eventPriority['promotion'],
+                                    'sub_priority' => 0, // لا يوجد ترتيب فرعي
                                     'data' => $promotion,
                                 ]);
                             }
 
-                            // إضافة التسريعات المنفذة فقط
+                            // إضافة التسريعات (المنفذة والقادمة)
                             if (isset($accelerationSteps) && $accelerationSteps['has_acceleration']) {
                                 foreach ($accelerationSteps['accelerations'] as $acceleration) {
-                                    if ($acceleration->status === 'executed') {
-                                        $allHistoricalEvents->push([
-                                            'type' => 'acceleration',
-                                            'date' => $acceleration->execution_date ?? $acceleration->eligibility_date,
-                                            'data' => $acceleration,
-                                        ]);
-                                    }
+                                    $allHistoricalEvents->push([
+                                        'type' => 'acceleration',
+                                        'date' => $acceleration->eligibility_date,
+                                        'priority' => $eventPriority['acceleration'],
+                                        'sub_priority' => $acceleration->acceleration_step,
+                                        'status' => $acceleration->status, // لتمييز المنفذة من القادمة
+                                        'data' => $acceleration,
+                                    ]);
                                 }
                             }
 
+                            // إضافة العلاوة القادمة
+                            if (!$hasActiveAcceleration && !$hasAllowanceMissingData &&
+                                isset($allowanceDetails['next_allowance_date']) &&
+                                $allowanceDetails['next_allowance_date'] !== null &&
+                                !isset($allowanceDetails['requires_promotion'])) {
+                                $allHistoricalEvents->push([
+                                    'type' => 'allowance_upcoming',
+                                    'date' => $allowanceDetails['next_allowance_date'],
+                                    'priority' => $eventPriority['allowance'],
+                                    'sub_priority' => 0,
+                                    'status' => $allowanceEligibility ? 'eligible' : 'pending',
+                                    'data' => $allowanceDetails,
+                                ]);
+                            }
+
+                            // إضافة الترفيع القادم
+                            if (!$hasActiveAcceleration && $employee->job_grade_id > 1 &&
+                                !$hasPromotionMissingData &&
+                                isset($promotionDetails['next_promotion_date'])) {
+                                $allHistoricalEvents->push([
+                                    'type' => 'promotion_upcoming',
+                                    'date' => $promotionDetails['next_promotion_date'],
+                                    'priority' => $eventPriority['promotion'],
+                                    'sub_priority' => 0,
+                                    'status' => $promotionEligibility ? 'eligible' : 'pending',
+                                    'data' => $promotionDetails,
+                                ]);
+                            }
+
                             // ترتيب جميع الأحداث حسب التاريخ من الأحدث إلى الأقدم
-                            $sortedEvents = $allHistoricalEvents->sortByDesc('date');
+                            // ثم حسب الأولوية عند التساوي في التاريخ
+                            // ثم حسب الترتيب الفرعي (مثل رقم خطوة التسريع)
+                            $sortedEvents = $allHistoricalEvents->sortBy([
+                                ['date', 'desc'],         // ترتيب حسب التاريخ تنازلياً
+                                ['priority', 'asc'],      // ثم حسب الأولوية تصاعدياً (1,2,3)
+                                ['sub_priority', 'asc'],  // ثم حسب الترتيب الفرعي (رقم الخطوة)
+                            ])->values();
                         @endphp
 
-                        {{-- عرض جميع الأحداث التاريخية المرتبة --}}
+                        {{-- عرض جميع الأحداث المرتبة (التاريخية والقادمة) --}}
                         @foreach($sortedEvents as $event)
                             @if($event['type'] === 'allowance')
                                 {{-- علاوة --}}
@@ -553,19 +600,37 @@
                                     </div>
                                 </div>
                             @elseif($event['type'] === 'acceleration')
-                                {{-- تسريع منفذ --}}
+                                {{-- تسريع (منفذ أو قادم) --}}
+                                @php
+                                    $statusColor = match($event['status']) {
+                                        'executed' => 'purple',
+                                        'eligible' => 'green',
+                                        'pending' => 'orange',
+                                        'cancelled' => 'gray',
+                                        default => 'gray'
+                                    };
+                                    $statusText = match($event['status']) {
+                                        'executed' => 'تم التنفيذ',
+                                        'eligible' => 'مستحق',
+                                        'pending' => 'قيد الانتظار',
+                                        'cancelled' => 'ملغي',
+                                        default => 'غير معروف'
+                                    };
+                                    $isExecuted = $event['status'] === 'executed';
+                                @endphp
                                 <div class="relative pr-12">
-                                    <div class="absolute right-2.5 w-3 h-3 bg-purple-500 rounded-full border-2 border-white shadow"></div>
-                                    <div class="bg-purple-50 rounded-lg p-4 border-r-4 border-purple-500">
+                                    <div class="absolute right-2.5 w-3 h-3 bg-{{ $statusColor }}-{{ $isExecuted ? '500' : '400' }} rounded-full border-2 border-white shadow
+                                        {{ $event['status'] === 'eligible' ? 'animate-pulse' : '' }}"></div>
+                                    <div class="bg-{{ $statusColor }}-50 rounded-lg p-4 border-r-4 border-{{ $statusColor }}-{{ $isExecuted ? '500' : '400' }}">
                                         <div class="flex justify-between items-start mb-1">
-                                            <h4 class="font-bold text-purple-700">
+                                            <h4 class="font-bold text-{{ $statusColor }}-700">
                                                 ⚡ تسريع - الخطوة {{ $event['data']->acceleration_step }}
-                                                <span class="text-xs bg-green-600 text-white px-2 py-0.5 rounded-full mr-2">
-                                                    تم التنفيذ
+                                                <span class="text-xs bg-{{ $statusColor }}-600 text-white px-2 py-0.5 rounded-full mr-2">
+                                                    {{ $statusText }}
                                                 </span>
                                             </h4>
                                             <span class="text-xs text-gray-500">
-                                                {{ \Carbon\Carbon::parse($event['data']->execution_date ?? $event['data']->eligibility_date)->format('Y-m-d') }}
+                                                {{ \Carbon\Carbon::parse($event['data']->eligibility_date)->format('Y-m-d') }}
                                             </span>
                                         </div>
                                         <p class="text-sm text-gray-700">
@@ -577,162 +642,73 @@
                                                 {{ $event['data']->training_course_completed ? '✓ مكتملة' : '✗ غير مكتملة' }}
                                             </span>
                                         </p>
-                                        @if($event['data']->execution_date)
+                                        @if($isExecuted && $event['data']->execution_date)
                                             <p class="text-xs text-gray-500 mt-1">
                                                 تاريخ التنفيذ: {{ \Carbon\Carbon::parse($event['data']->execution_date)->format('Y-m-d') }}
                                             </p>
                                         @endif
                                     </div>
                                 </div>
+                            @elseif($event['type'] === 'allowance_upcoming')
+                                {{-- علاوة قادمة --}}
+                                @php
+                                    $isEligible = $event['status'] === 'eligible';
+                                @endphp
+                                <div class="relative pr-12">
+                                    <div class="absolute right-2.5 w-3 h-3 bg-{{ $isEligible ? 'green' : 'gray' }}-400 rounded-full border-2 border-white shadow
+                                        {{ $isEligible ? 'animate-pulse' : '' }}"></div>
+                                    <div class="bg-gradient-to-l from-{{ $isEligible ? 'green' : 'gray' }}-50 to-transparent rounded-lg p-4 border-r-4 border-{{ $isEligible ? 'green' : 'gray' }}-400">
+                                        <div class="flex justify-between items-start mb-1">
+                                            <h4 class="font-bold text-{{ $isEligible ? 'green' : 'gray' }}-700">
+                                                العلاوة القادمة
+                                                @if($isEligible)
+                                                    <span class="text-xs bg-green-600 text-white px-2 py-0.5 rounded-full mr-2">مستحق الآن</span>
+                                                @endif
+                                            </h4>
+                                            <span class="text-xs text-gray-500">
+                                                {{ $event['data']['next_allowance_date'] }}
+                                            </span>
+                                        </div>
+                                        <p class="text-sm text-{{ $isEligible ? 'green' : 'gray' }}-700">
+                                            @if($isEligible)
+                                                الموظف مستحق للعلاوة الآن
+                                            @else
+                                                متبقي {{ $event['data']['months_remaining'] }} شهر
+                                            @endif
+                                        </p>
+                                    </div>
+                                </div>
+                            @elseif($event['type'] === 'promotion_upcoming')
+                                {{-- ترفيع قادم --}}
+                                @php
+                                    $isEligible = $event['status'] === 'eligible';
+                                @endphp
+                                <div class="relative pr-12">
+                                    <div class="absolute right-2.5 w-3 h-3 bg-{{ $isEligible ? 'purple' : 'gray' }}-400 rounded-full border-2 border-white shadow
+                                        {{ $isEligible ? 'animate-pulse' : '' }}"></div>
+                                    <div class="bg-gradient-to-l from-{{ $isEligible ? 'purple' : 'gray' }}-50 to-transparent rounded-lg p-4 border-r-4 border-{{ $isEligible ? 'purple' : 'gray' }}-400">
+                                        <div class="flex justify-between items-start mb-1">
+                                            <h4 class="font-bold text-{{ $isEligible ? 'purple' : 'gray' }}-700">
+                                                الترفيع القادم
+                                                @if($isEligible)
+                                                    <span class="text-xs bg-purple-600 text-white px-2 py-0.5 rounded-full mr-2">مستحق الآن</span>
+                                                @endif
+                                            </h4>
+                                            <span class="text-xs text-gray-500">
+                                                {{ $event['data']['next_promotion_date'] }}
+                                            </span>
+                                        </div>
+                                        <p class="text-sm text-{{ $isEligible ? 'purple' : 'gray' }}-700">
+                                            @if($isEligible)
+                                                الموظف مستحق للترفيع الآن
+                                            @else
+                                                متبقي {{ $event['data']['months_remaining'] }} شهر
+                                            @endif
+                                        </p>
+                                    </div>
+                                </div>
                             @endif
                         @endforeach
-
-                        {{-- عرض التسريعات المستقبلية (eligible, pending) --}}
-                        @if(isset($accelerationSteps) && $accelerationSteps['has_acceleration'])
-                            @foreach($accelerationSteps['accelerations'] as $acceleration)
-                                @if($acceleration->status !== 'executed')
-                                    @php
-                                        $statusColor = match($acceleration->status) {
-                                            'eligible' => 'green',
-                                            'pending' => 'orange',
-                                            'cancelled' => 'gray',
-                                            default => 'gray'
-                                        };
-
-                                        $statusText = match($acceleration->status) {
-                                            'eligible' => 'مستحق',
-                                            'pending' => 'قيد الانتظار',
-                                            'cancelled' => 'ملغي',
-                                            default => 'غير معروف'
-                                        };
-                                    @endphp
-                                    <div class="relative pr-12">
-                                        <div class="absolute right-2.5 w-3 h-3 bg-{{ $statusColor }}-400 rounded-full border-2 border-white shadow
-                                            {{ $acceleration->status === 'eligible' ? 'animate-pulse' : '' }}"></div>
-                                        <div class="bg-gradient-to-l from-{{ $statusColor }}-50 to-transparent rounded-lg p-4 border-r-4 border-{{ $statusColor }}-400">
-                                            <div class="flex justify-between items-start mb-1">
-                                                <h4 class="font-bold text-{{ $statusColor }}-700">
-                                                    ⚡ تسريع - الخطوة {{ $acceleration->acceleration_step }}
-                                                    <span class="text-xs bg-{{ $statusColor }}-600 text-white px-2 py-0.5 rounded-full mr-2">
-                                                        {{ $statusText }}
-                                                    </span>
-                                                </h4>
-                                                <span class="text-xs text-gray-500">
-                                                    {{ \Carbon\Carbon::parse($acceleration->eligibility_date)->format('Y-m-d') }}
-                                                </span>
-                                            </div>
-                                            <p class="text-sm text-gray-700">
-                                                من الدرجة {{ $acceleration->from_job_grade }} إلى الدرجة {{ $acceleration->to_job_grade }}
-                                            </p>
-                                            <p class="text-xs text-gray-600 mt-1">
-                                                الدورة التدريبية:
-                                                <span class="{{ $acceleration->training_course_completed ? 'text-green-600' : 'text-red-600' }}">
-                                                    {{ $acceleration->training_course_completed ? '✓ مكتملة' : '✗ غير مكتملة' }}
-                                                </span>
-                                            </p>
-                                        </div>
-                                    </div>
-                                @endif
-                            @endforeach
-                        @endif
-
-                        {{-- العلاوة القادمة --}}
-                        @if(!$hasActiveAcceleration && !$hasAllowanceMissingData && isset($allowanceDetails['next_allowance_date']) && $allowanceDetails['next_allowance_date'] !== null && !isset($allowanceDetails['requires_promotion']))
-                            <div class="relative pr-12">
-                                <div class="absolute right-2.5 w-3 h-3
-                                    @if($allowanceEligibility)
-                                        bg-green-400 animate-pulse
-                                    @else
-                                        bg-gray-400
-                                    @endif
-                                    rounded-full border-2 border-white shadow"></div>
-                                <div class="bg-gradient-to-l
-                                    @if($allowanceEligibility)
-                                        from-green-50 to-transparent border-r-4 border-green-400
-                                    @else
-                                        from-gray-50 to-transparent border-r-4 border-gray-400
-                                    @endif
-                                    rounded-lg p-4">
-                                    <div class="flex justify-between items-start mb-1">
-                                        <h4 class="font-bold
-                                            @if($allowanceEligibility)
-                                                text-green-700
-                                            @else
-                                                text-gray-700
-                                            @endif">
-                                            العلاوة القادمة
-                                            @if($allowanceEligibility)
-                                                <span class="text-xs bg-green-600 text-white px-2 py-0.5 rounded-full mr-2">مستحق الآن</span>
-                                            @endif
-                                        </h4>
-                                        <span class="text-xs text-gray-500">
-                                            {{ $allowanceDetails['next_allowance_date'] }}
-                                        </span>
-                                    </div>
-                                    <p class="text-sm
-                                        @if($allowanceEligibility)
-                                            text-green-700
-                                        @else
-                                            text-gray-600
-                                        @endif">
-                                        @if($allowanceEligibility)
-                                            الموظف مستحق للعلاوة الآن
-                                        @else
-                                            متبقي {{ $allowanceDetails['months_remaining'] }} شهر
-                                        @endif
-                                    </p>
-                                </div>
-                            </div>
-                        @endif
-
-                        {{-- الترفيع القادم --}}
-                        @if(!$hasActiveAcceleration && $employee->job_grade_id > 1 && !$hasPromotionMissingData && isset($promotionDetails['next_promotion_date']))
-                            <div class="relative pr-12">
-                                <div class="absolute right-2.5 w-3 h-3
-                                    @if($promotionEligibility)
-                                        bg-purple-400 animate-pulse
-                                    @else
-                                        bg-gray-400
-                                    @endif
-                                    rounded-full border-2 border-white shadow"></div>
-                                <div class="bg-gradient-to-l
-                                    @if($promotionEligibility)
-                                        from-purple-50 to-transparent border-r-4 border-purple-400
-                                    @else
-                                        from-gray-50 to-transparent border-r-4 border-gray-400
-                                    @endif
-                                    rounded-lg p-4">
-                                    <div class="flex justify-between items-start mb-1">
-                                        <h4 class="font-bold
-                                            @if($promotionEligibility)
-                                                text-purple-700
-                                            @else
-                                                text-gray-700
-                                            @endif">
-                                            الترفيع القادم
-                                            @if($promotionEligibility)
-                                                <span class="text-xs bg-purple-600 text-white px-2 py-0.5 rounded-full mr-2">مستحق الآن</span>
-                                            @endif
-                                        </h4>
-                                        <span class="text-xs text-gray-500">
-                                            {{ $promotionDetails['next_promotion_date'] }}
-                                        </span>
-                                    </div>
-                                    <p class="text-sm
-                                        @if($promotionEligibility)
-                                            text-purple-700
-                                        @else
-                                            text-gray-600
-                                        @endif">
-                                        @if($promotionEligibility)
-                                            الموظف مستحق للترفيع الآن
-                                        @else
-                                            متبقي {{ $promotionDetails['months_remaining'] }} شهر
-                                        @endif
-                                    </p>
-                                </div>
-                            </div>
-                        @endif
 
                         {{-- رسالة إذا لم يكن هناك أحداث --}}
                         @if($sortedEvents->isEmpty() && (!isset($accelerationSteps) || !$accelerationSteps['has_acceleration']))
@@ -744,37 +720,6 @@
                 </div>
             </div>
 
-            {{-- معلومات أساسية --}}
-            <div class="bg-white shadow rounded-lg p-6">
-                <h3 class="text-lg font-semibold mb-4 border-b pb-2">المعلومات الأساسية</h3>
-
-                <div class="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
-                    <div>
-                        <span class="text-gray-600">الرقم الوظيفي:</span>
-                        <p class="font-semibold">{{ $employee->job_number }}</p>
-                    </div>
-
-                    <div>
-                        <span class="text-gray-600">الدائرة:</span>
-                        <p class="font-semibold">{{ $employee->get_facility?->facility_name }}</p>
-                    </div>
-
-                    <div>
-                        <span class="text-gray-600">الدرجة الحالية:</span>
-                        <p class="font-semibold">{{ $employee->get_job_grade?->job_grade }}</p>
-                    </div>
-
-                    <div>
-                        <span class="text-gray-600">المرحلة الحالية:</span>
-                        <p class="font-semibold">{{ $employee->get_career_stage?->career_stage }}</p>
-                    </div>
-
-                    <div>
-                        <span class="text-gray-600">الشهادة الأكاديمية:</span>
-                        <p class="font-semibold">{{ $employee->get_academic_achievement?->academic_achievement ?? 'غير محدد' }}</p>
-                    </div>
-                </div>
-            </div>
 
             {{-- الاستحقاق --}}
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -1089,8 +1034,8 @@
                 @endif
             </div>
 
-            {{-- السجل التاريخي للعلاوات والترفيعات --}}
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {{-- السجل التاريخي للعلاوات والترفيعات والتسريعات --}}
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
 
                 {{-- سجل العلاوات --}}
                 <div class="bg-white shadow rounded-lg p-6">
@@ -1149,6 +1094,63 @@
                         </div>
                     @else
                         <p class="text-gray-500 text-center py-8">لا يوجد سجل ترفيعات</p>
+                    @endif
+                </div>
+
+                {{-- سجل التسريعات --}}
+                <div class="bg-white shadow rounded-lg p-6">
+                    <h3 class="text-lg font-semibold mb-4 border-b pb-2">سجل التسريعات</h3>
+
+                    @if (isset($accelerationSteps) && $accelerationSteps['has_acceleration'] && count($accelerationSteps['accelerations']) > 0)
+                        <div class="space-y-2 max-h-96 overflow-y-auto">
+                            @foreach ($accelerationSteps['accelerations'] as $acceleration)
+                                @php
+                                    $statusColor = match($acceleration->status) {
+                                        'executed' => 'purple',
+                                        'eligible' => 'green',
+                                        'pending' => 'orange',
+                                        'cancelled' => 'gray',
+                                        default => 'gray'
+                                    };
+                                    $statusText = match($acceleration->status) {
+                                        'executed' => 'تم التنفيذ',
+                                        'eligible' => 'مستحق',
+                                        'pending' => 'قيد الانتظار',
+                                        'cancelled' => 'ملغي',
+                                        default => 'غير معروف'
+                                    };
+                                @endphp
+                                <div class="p-3 bg-{{ $statusColor }}-50 rounded text-sm border-r-2 border-{{ $statusColor }}-400">
+                                    <div class="flex justify-between items-start mb-1">
+                                        <span class="font-semibold text-{{ $statusColor }}-700">
+                                            ⚡ الخطوة {{ $acceleration->acceleration_step }}
+                                        </span>
+                                        <span class="text-xs px-2 py-0.5 rounded-full bg-{{ $statusColor }}-600 text-white">
+                                            {{ $statusText }}
+                                        </span>
+                                    </div>
+                                    <div class="text-gray-600 text-xs mb-1">
+                                        من الدرجة {{ $acceleration->from_job_grade }} → {{ $acceleration->to_job_grade }}
+                                    </div>
+                                    <div class="text-gray-500 text-xs">
+                                        تاريخ الاستحقاق: {{ \Carbon\Carbon::parse($acceleration->eligibility_date)->format('Y-m-d') }}
+                                    </div>
+                                    @if($acceleration->status === 'executed' && $acceleration->execution_date)
+                                        <div class="text-{{ $statusColor }}-600 text-xs mt-1">
+                                            تاريخ التنفيذ: {{ \Carbon\Carbon::parse($acceleration->execution_date)->format('Y-m-d') }}
+                                        </div>
+                                    @endif
+                                    <div class="text-xs mt-1">
+                                        الدورة التدريبية:
+                                        <span class="{{ $acceleration->training_course_completed ? 'text-green-600' : 'text-red-600' }}">
+                                            {{ $acceleration->training_course_completed ? '✓ مكتملة' : '✗ غير مكتملة' }}
+                                        </span>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    @else
+                        <p class="text-gray-500 text-center py-8">لا يوجد سجل تسريعات</p>
                     @endif
                 </div>
 
