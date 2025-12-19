@@ -138,6 +138,56 @@ class AccelerationService
     }
 
     /**
+     * البحث عن العنوان الوظيفي المناسب حسب الفئة والدرجة
+     * يستخدم JobTitleRule أولاً للحصول على العنوان الصحيح حسب القواعد المعتمدة
+     *
+     * @param int $currentJobTitleId العنوان الوظيفي الحالي
+     * @param int $jobCategoryId الفئة الوظيفية
+     * @param int $targetGradeId الدرجة الوظيفية المستهدفة
+     * @return int|null معرف العنوان الوظيفي أو null إذا لم يتم العثور عليه
+     */
+    protected function findJobTitleByGradeAndCategory(int $currentJobTitleId, int $jobCategoryId, int $targetGradeId): ?int
+    {
+        // الطريقة 1: استخدام JobTitleRule للحصول على العنوان من القواعد المعتمدة
+        $rule = \App\Models\HR\JobTitleRule::where('job_category_id', $jobCategoryId)
+            ->where('job_grade_id', $targetGradeId)
+            ->where('is_active', true)
+            ->first();
+
+        if ($rule && $rule->job_title_id) {
+            Log::info('تم العثور على العنوان الوظيفي من JobTitleRule', [
+                'rule_id' => $rule->id,
+                'job_title_id' => $rule->job_title_id,
+                'job_category_id' => $jobCategoryId,
+                'job_grade_id' => $targetGradeId,
+            ]);
+            return $rule->job_title_id;
+        }
+
+        // الطريقة 2: البحث المباشر في job_title كحل احتياطي
+        $jobTitle = \App\Models\Basic\Employee\Job_Title::where('job_category_id', $jobCategoryId)
+            ->where('job_grade_id', $targetGradeId)
+            ->first();
+
+        if ($jobTitle) {
+            Log::info('تم العثور على العنوان الوظيفي من job_title مباشرة', [
+                'job_title_id' => $jobTitle->id,
+                'job_category_id' => $jobCategoryId,
+                'job_grade_id' => $targetGradeId,
+            ]);
+            return $jobTitle->id;
+        }
+
+        Log::warning('لم يتم العثور على العنوان الوظيفي المناسب', [
+            'current_job_title_id' => $currentJobTitleId,
+            'job_category_id' => $jobCategoryId,
+            'target_grade_id' => $targetGradeId,
+        ]);
+
+        return null;
+    }
+
+    /**
      * حساب خطوات التسريع وإنشاء السجلات
      *
      * @param AcademicPlacementOrderDetail $detail
@@ -270,6 +320,19 @@ class AccelerationService
             $employee = $acceleration->employee;
             $executionDate = $executionDate ?? now();
 
+            // الحصول على الفئة الوظيفية الحالية للموظف
+            $currentJobCategory = $this->getJobCategory($employee->job_title_id);
+
+            // البحث عن العنوان الوظيفي المناسب من نفس الفئة الوظيفية للدرجة الجديدة
+            $newJobTitleId = null;
+            if ($currentJobCategory) {
+                $newJobTitleId = $this->findJobTitleByGradeAndCategory(
+                    $employee->job_title_id,
+                    $currentJobCategory,
+                    $acceleration->to_job_grade
+                );
+            }
+
             // تحديث بيانات الموظف
             // تاريخ المرحلة = تاريخ استحقاق التسريع
             // تاريخ الدرجة = تاريخ استحقاق التسريع - (رقم المرحلة * سنة)
@@ -277,13 +340,34 @@ class AccelerationService
             $careerStageDate = $eligibilityDate;
             $jobGradeDate = $eligibilityDate->copy()->subYears($acceleration->to_career_stage);
 
-            $employee->update([
+            $updateData = [
                 'job_grade_id' => $acceleration->to_job_grade,
                 'career_stage_id' => $acceleration->to_career_stage,
                 'nominal_salary' => $acceleration->to_salary,
                 'job_grade_date' => $jobGradeDate,
                 'career_stage_date' => $careerStageDate,
-            ]);
+            ];
+
+            // تحديث العنوان الوظيفي إذا تم العثور على عنوان مناسب
+            if ($newJobTitleId) {
+                $updateData['job_title_id'] = $newJobTitleId;
+
+                Log::info('تحديث العنوان الوظيفي عند تنفيذ التسريع', [
+                    'employee_id' => $employee->id,
+                    'old_job_title_id' => $employee->job_title_id,
+                    'new_job_title_id' => $newJobTitleId,
+                    'job_category_id' => $currentJobCategory,
+                    'new_job_grade_id' => $acceleration->to_job_grade,
+                ]);
+            } else {
+                Log::warning('لم يتم العثور على عنوان وظيفي مناسب عند تنفيذ التسريع', [
+                    'employee_id' => $employee->id,
+                    'job_category_id' => $currentJobCategory,
+                    'new_job_grade_id' => $acceleration->to_job_grade,
+                ]);
+            }
+
+            $employee->update($updateData);
 
             // تحديث حالة الترقية
             $acceleration->update([
@@ -297,9 +381,15 @@ class AccelerationService
 
             DB::commit();
 
+            $message = 'تم تنفيذ الترقية بالتسريع بنجاح';
+            if ($newJobTitleId) {
+                $message .= ' (تم تحديث العنوان الوظيفي تلقائياً)';
+            }
+
             return [
                 'success' => true,
-                'message' => 'تم تنفيذ الترقية بالتسريع بنجاح'
+                'message' => $message,
+                'job_title_updated' => $newJobTitleId !== null,
             ];
         } catch (\Exception $e) {
             DB::rollBack();
@@ -497,5 +587,56 @@ class AccelerationService
                 'message' => 'حدث خطأ: ' . $e->getMessage()
             ];
         }
+    }
+
+    /**
+     * ✅ التحقق من وجود تسريع نشط للموظف
+     *
+     * @param Employee|int $employee الموظف أو معرفه
+     * @return bool
+     */
+    public function hasActiveAcceleration($employee): bool
+    {
+        $employeeId = $employee instanceof Employee ? $employee->id : $employee;
+
+        return AcademicPlacementAcceleration::where('employee_id', $employeeId)
+            ->whereIn('status', ['pending', 'eligible'])
+            ->exists();
+    }
+
+    /**
+     * ✅ الحصول على تفاصيل التسريع النشط
+     *
+     * @param Employee|int $employee الموظف أو معرفه
+     * @return array|null
+     */
+    public function getActiveAccelerationDetails($employee): ?array
+    {
+        $employeeId = $employee instanceof Employee ? $employee->id : $employee;
+
+        $activeAcceleration = AcademicPlacementAcceleration::with([
+            'fromJobGrade',
+            'toJobGrade',
+            'fromCareerStage',
+            'toCareerStage'
+        ])
+            ->where('employee_id', $employeeId)
+            ->whereIn('status', ['pending', 'eligible'])
+            ->orderBy('acceleration_step')
+            ->first();
+
+        if (!$activeAcceleration) {
+            return null;
+        }
+
+        return [
+            'has_active_acceleration' => true,
+            'next_step' => $activeAcceleration->acceleration_step,
+            'eligibility_date' => $activeAcceleration->eligibility_date,
+            'from_grade' => $activeAcceleration->from_job_grade,
+            'to_grade' => $activeAcceleration->to_job_grade,
+            'status' => $activeAcceleration->status,
+            'training_completed' => $activeAcceleration->training_course_completed,
+        ];
     }
 }

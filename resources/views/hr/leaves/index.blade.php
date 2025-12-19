@@ -82,12 +82,11 @@
                             <select name="employee_id" id="employee_id"
                                 class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
                                 <option value="">الكل</option>
-                                @foreach ($employees as $emp)
-                                    <option value="{{ $emp->id }}"
-                                        {{ request('employee_id') == $emp->id ? 'selected' : '' }}>
-                                        {{ $emp->full_name }}
+                                @if ($selectedEmployee)
+                                    <option value="{{ $selectedEmployee->id }}" selected>
+                                        {{ $selectedEmployee->full_name }} ({{ $selectedEmployee->job_number }})
                                     </option>
-                                @endforeach
+                                @endif
                             </select>
                         </div>
 
@@ -397,4 +396,74 @@
 
         </div>
     </div>
+
+        <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+        <style>
+            .select2-container--default .select2-selection--single {
+                height: 38px;
+                border: 1px solid #d1d5db;
+                border-radius: 0.375rem;
+            }
+
+            .select2-container--default .select2-selection--single .select2-selection__rendered {
+                line-height: 36px;
+                padding-right: 12px;
+            }
+
+            .select2-container--default .select2-selection--single .select2-selection__arrow {
+                height: 36px;
+            }
+
+            .select2-container {
+                width: 100% !important;
+            }
+        </style>
+
+        <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+        <script>
+            $(document).ready(function() {
+                $('#employee_id').select2({
+                    placeholder: 'ابحث عن موظف...',
+                    allowClear: true,
+                    dir: 'rtl',
+                    language: {
+                        inputTooShort: function() {
+                            return 'الرجاء إدخال حرفين على الأقل للبحث';
+                        },
+                        searching: function() {
+                            return 'جاري البحث...';
+                        },
+                        noResults: function() {
+                            return 'لا توجد نتائج';
+                        },
+                        errorLoading: function() {
+                            return 'خطأ في تحميل النتائج';
+                        }
+                    },
+                    ajax: {
+                        url: '{{ route('hr.employees.search') }}',
+                        dataType: 'json',
+                        delay: 250,
+                        data: function(params) {
+                            return {
+                                q: params.term
+                            };
+                        },
+                        processResults: function(data) {
+                            return {
+                                results: data.map(function(employee) {
+                                    return {
+                                        id: employee.id,
+                                        text: employee.full_name + ' (' + employee.job_number + ')'
+                                    };
+                                })
+                            };
+                        },
+                        cache: true
+                    },
+                    minimumInputLength: 2
+                });
+            });
+        </script>
+
 </x-app-layout>

@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Log;
 
 use App\Services\EmployeeCalculation\LeaveService; // ✅ إضافة
 use App\Services\EmployeeCalculation\AbsenceService; // ✅ إضافة الغيابات
+use App\Services\EmployeeCalculation\AccelerationService; // ✅ إضافة خدمة التسريع
 
 class AllowanceCalculationService
 {
@@ -26,20 +27,26 @@ class AllowanceCalculationService
      */
     protected AbsenceService $absenceService;
 
+    /**
+     * ✅ خدمة التسريع
+     */
+    protected AccelerationService $accelerationService;
+
     public function __construct()
     {
         $this->leaveService = new LeaveService();
         $this->absenceService = new AbsenceService();
+        $this->accelerationService = new AccelerationService();
     }
 
     /**
      * حساب تاريخ استحقاق العلاوة القادمة
      * باستخدام النظام الصحيح
-     * 
+     *
      * يدعم حالتين:
      * 1. وجود سجل تاريخي للعلاوات → الحساب من آخر علاوة
      * 2. عدم وجود سجل تاريخي → الحساب من career_stage_date
-     * 
+     *
      * مثال:
      * - آخر علاوة: 1-10-2024
      * - كتب شكر: 3 (تعني -3 أشهر)
@@ -47,6 +54,11 @@ class AllowanceCalculationService
      */
     public function calculateNextAllowanceDate(Employee $employee): ?Carbon
     {
+        // ✅ التحقق من وجود تسريع نشط - لا علاوة خلال فترة التسريع
+        if ($this->accelerationService->hasActiveAcceleration($employee)) {
+            return null; // الموظف في فترة تسريع، لا يستحق علاوة حتى ينتهي التسريع
+        }
+
         // ✅ التحقق من الوصول للحد الأقصى (عند استخدام higher_grade)
         if ($this->hasReachedMaxSalaryForGrade($employee)) {
             return null; // وصل للحد الأقصى، لا علاوات جديدة
@@ -67,25 +79,24 @@ class AllowanceCalculationService
         $allowAfterMaxGrade = config('hr.allowances.allow_after_max_grade', true);
         $absoluteMaxStage = config('hr.allowances.absolute_max_career_stage', null);
 
-        // التحقق من عدد العلاوات المتبقية
-        if ($allowancesInGrade > 0) {
-            // يوجد سجل تاريخي - التحقق من الحد الأقصى
-            if ($allowancesInGrade >= $gradeRule->max_allowances) {
-                // ✅ التحقق: هل يمكن الترفيع؟
-                $canPromote = $this->canEmployeeBePromoted($employee);
+        // ✅ التحقق من عدد العلاوات (سواء من السجل أو ضمنية)
+        if ($allowancesInGrade >= $gradeRule->max_allowances) {
+            // ✅ التحقق: هل يمكن الترفيع؟
+            $canPromote = $this->canEmployeeBePromoted($employee);
 
-                if ($canPromote) {
-                    // يمكن ترفيعه → لا علاوة
-                    return null;
-                } elseif ($allowAfterMaxGrade) {
-                    // ✅ لا يمكن ترفيعه (آخر درجة) لكن يسمح بالعلاوة
-                    // نستمر في حساب العلاوة
-                } else {
-                    // لا يمكن ترفيعه ولا يسمح بالعلاوة
-                    return null;
-                }
+            if ($canPromote) {
+                // يمكن ترفيعه → لا علاوة، يحتاج ترفيع
+                return null;
+            } elseif ($allowAfterMaxGrade) {
+                // ✅ لا يمكن ترفيعه (آخر درجة) لكن يسمح بالعلاوة
+                // نستمر في حساب العلاوة
+            } else {
+                // لا يمكن ترفيعه ولا يسمح بالعلاوة
+                return null;
             }
-        } else {
+        }
+
+        if ($allowancesInGrade == 0) {
             // لا يوجد سجل تاريخي - التحقق بناءً على المرحلة الحالية
 
             // ✅ التحقق من الحد الأقصى المطلق
@@ -93,8 +104,11 @@ class AllowanceCalculationService
                 return null;
             }
 
-            // ✅ إذا كان في المرحلة القصوى، نتحقق من إمكانية الترفيع
-            if ($employee->career_stage_id >= $maxCareerStage) {
+            // ✅ التحقق من وصوله للحد الأقصى للعلاوات في الدرجة
+            // المرحلة الحالية = 1 + عدد العلاوات (مثال: مرحلة 5 = 1 + 4 علاوات)
+            $implicitAllowances = max(0, $employee->career_stage_id - 1);
+
+            if ($implicitAllowances >= $gradeRule->max_allowances) {
                 $canPromote = $this->canEmployeeBePromoted($employee);
 
                 if ($canPromote) {
@@ -104,12 +118,18 @@ class AllowanceCalculationService
                     // لا يمكن ترفيعه ولا يسمح بالعلاوة بعد آخر درجة
                     return null;
                 }
-                // ✅ else: يستمر في الحصول على علاوة
+                // ✅ else: يستمر في الحصول على علاوة (آخر درجة)
             }
 
-            // إذا كانت المرحلة الحالية تزيد عن الحد الأقصى للعلاوات (قبل الوصول للمرحلة القصوى)
-            if ($employee->career_stage_id > $gradeRule->max_allowances && $employee->career_stage_id < $maxCareerStage) {
-                return null;
+            // ✅ التحقق الإضافي: إذا كان في المرحلة القصوى العامة
+            if ($employee->career_stage_id >= $maxCareerStage) {
+                $canPromote = $this->canEmployeeBePromoted($employee);
+
+                if ($canPromote) {
+                    return null;
+                } elseif (!$allowAfterMaxGrade) {
+                    return null;
+                }
             }
         }
 

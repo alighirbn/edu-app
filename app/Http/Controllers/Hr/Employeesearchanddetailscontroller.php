@@ -13,6 +13,7 @@ use App\Services\EmployeeCalculation\AllowanceCalculationService;
 use App\Services\EmployeeCalculation\PromotionCalculationService;
 use App\Services\EmployeeCalculation\AppreciationService;
 use App\Services\EmployeeCalculation\PenaltyService;
+use App\Services\EmployeeCalculation\AccelerationService;
 use Illuminate\Http\Request;
 
 class EmployeeSearchAndDetailsController extends Controller
@@ -21,6 +22,7 @@ class EmployeeSearchAndDetailsController extends Controller
     protected $promotionService;
     protected $appreciationService;
     protected $penaltyService;
+    protected $accelerationService;
 
     public function __construct()
     {
@@ -28,6 +30,7 @@ class EmployeeSearchAndDetailsController extends Controller
         $this->promotionService = new PromotionCalculationService();
         $this->appreciationService = new AppreciationService();
         $this->penaltyService = new PenaltyService();
+        $this->accelerationService = new AccelerationService();
     }
 
     /**
@@ -170,6 +173,13 @@ class EmployeeSearchAndDetailsController extends Controller
                 ->count(),
         ];
 
+        // ✅ معلومات التسريع النشط
+        $accelerationInfo = $this->accelerationService->getActiveAccelerationDetails($employee);
+        $hasActiveAcceleration = $this->accelerationService->hasActiveAcceleration($employee);
+
+        // ✅ جلب جميع مراحل التسريع للموظف
+        $accelerationSteps = $this->accelerationService->getEmployeeAccelerationStatus($employee->id);
+
         return view('hr.employee_search.show', compact(
             'employee',
             'allowanceEligibility',
@@ -184,7 +194,10 @@ class EmployeeSearchAndDetailsController extends Controller
             'penaltyStats',
             'leaves',
             'leaveStats',
-            'recentActivities'
+            'recentActivities',
+            'accelerationInfo',
+            'hasActiveAcceleration',
+            'accelerationSteps'
         ));
     }
 
@@ -330,6 +343,47 @@ class EmployeeSearchAndDetailsController extends Controller
                 ];
             });
 
+        // ✅ مراحل التسريع
+        $accelerations = \App\Models\HR\AcademicPlacementAcceleration::with([
+                'fromJobGrade',
+                'toJobGrade',
+                'fromCareerStage',
+                'toCareerStage'
+            ])
+            ->where('employee_id', $employee->id)
+            ->get()
+            ->map(function ($acceleration) {
+                $statusText = match ($acceleration->status) {
+                    'executed' => 'تم التنفيذ',
+                    'eligible' => 'مستحق',
+                    'pending' => 'قيد الانتظار',
+                    'cancelled' => 'ملغي',
+                    default => 'غير معروف'
+                };
+
+                $statusColor = match ($acceleration->status) {
+                    'executed' => 'green',
+                    'eligible' => 'blue',
+                    'pending' => 'orange',
+                    'cancelled' => 'gray',
+                    default => 'gray'
+                };
+
+                return [
+                    'type' => 'acceleration',
+                    'icon' => 'zap',
+                    'color' => $statusColor,
+                    'title' => 'تسريع - الخطوة ' . $acceleration->acceleration_step,
+                    'description' => "من الدرجة {$acceleration->from_job_grade} إلى الدرجة {$acceleration->to_job_grade}",
+                    'date' => $acceleration->eligibility_date,
+                    'details' => [
+                        'الحالة' => $statusText,
+                        'الدورة التدريبية' => $acceleration->training_course_completed ? '✓ مكتملة' : '✗ غير مكتملة',
+                        'الراتب' => number_format($acceleration->to_salary ?? 0),
+                    ],
+                ];
+            });
+
         // دمج وترتيب حسب التاريخ
         return $activities
             ->merge($allowances)
@@ -337,6 +391,7 @@ class EmployeeSearchAndDetailsController extends Controller
             ->merge($appreciationLetters)
             ->merge($penalties)
             ->merge($leaves)
+            ->merge($accelerations)
             ->sortByDesc('date')
             ->take(20);
     }

@@ -142,7 +142,14 @@ class LeaveController extends Controller
         }
 
         $leaves = $query->orderBy('start_date', 'desc')->paginate(20);
-        $employees = Employee::select('id', 'full_name', 'job_number')->get();
+
+        // ✅ تحميل الموظف المحدد فقط إذا كان موجوداً في الطلب
+        $selectedEmployee = null;
+        if ($request->filled('employee_id')) {
+            $selectedEmployee = Employee::select('id', 'full_name', 'job_number')
+                ->find($request->employee_id);
+        }
+
         $leaveTypes = LeaveType::active()->orderBy('name')->get();
 
         // ✅ العدادات للأزرار السريعة
@@ -157,7 +164,7 @@ class LeaveController extends Controller
 
         return view('hr.leaves.index', compact(
             'leaves',
-            'employees',
+            'selectedEmployee',
             'leaveTypes',
             'pendingReleaseCount',        // ✅ جديد
             'releasedNotReturnedCount'    // ✅ جديد
@@ -172,10 +179,9 @@ class LeaveController extends Controller
         $employeeId = $request->get('employee_id');
         $employee   = $employeeId ? Employee::find($employeeId) : null;
 
-        $employees  = Employee::select('id', 'full_name', 'job_number')->get();
         $leaveTypes = LeaveType::active()->orderBy('name')->get();
 
-        return view('hr.leaves.create', compact('employees', 'leaveTypes', 'employee'));
+        return view('hr.leaves.create', compact('leaveTypes', 'employee'));
     }
 
     /**

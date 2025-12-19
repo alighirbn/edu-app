@@ -15,18 +15,21 @@ use Illuminate\Support\Facades\Log;
 
 use App\Services\EmployeeCalculation\LeaveService;
 use App\Services\EmployeeCalculation\AbsenceService;
+use App\Services\EmployeeCalculation\AccelerationService;
 
 class PromotionCalculationService
 {
     protected LeaveService $leaveService;
     protected AbsenceService $absenceService;
     protected AllowanceCalculationService $allowanceService;
+    protected AccelerationService $accelerationService;
 
     public function __construct()
     {
         $this->leaveService = new LeaveService();
         $this->absenceService = new AbsenceService();
         $this->allowanceService = new AllowanceCalculationService();
+        $this->accelerationService = new AccelerationService();
     }
 
     /**
@@ -34,6 +37,11 @@ class PromotionCalculationService
      */
     public function calculateNextPromotionDate(Employee $employee): ?Carbon
     {
+        // ✅ التحقق من وجود تسريع نشط - لا ترفيع خلال فترة التسريع
+        if ($this->accelerationService->hasActiveAcceleration($employee)) {
+            return null; // الموظف في فترة تسريع، لا يستحق ترفيع حتى ينتهي التسريع
+        }
+
         if ($employee->job_grade_id <= 1) {
             return null;
         }
