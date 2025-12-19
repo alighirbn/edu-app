@@ -335,10 +335,10 @@ class AccelerationService
 
             // تحديث بيانات الموظف
             // تاريخ المرحلة = تاريخ استحقاق التسريع
-            // تاريخ الدرجة = تاريخ استحقاق التسريع - (رقم المرحلة * سنة)
+            // تاريخ الدرجة = تاريخ استحقاق التسريع - (رقم المرحلة * سنة) + سنة (تأخير)
             $eligibilityDate = Carbon::parse($acceleration->eligibility_date);
             $careerStageDate = $eligibilityDate;
-            $jobGradeDate = $eligibilityDate->copy()->subYears($acceleration->to_career_stage);
+            $jobGradeDate = $eligibilityDate->copy()->subYears($acceleration->to_career_stage - 1);
 
             $updateData = [
                 'job_grade_id' => $acceleration->to_job_grade,

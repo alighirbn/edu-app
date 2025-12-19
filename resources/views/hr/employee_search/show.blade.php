@@ -191,13 +191,26 @@
                             <div class="text-sm text-gray-700">
                                 العلاوات العادية معلّقة بسبب وجود تسريع نشط
                             </div>
-                        @elseif(!$hasAllowanceMissingData)
+                        @elseif(isset($allowanceDetails['requires_promotion']) && $allowanceDetails['requires_promotion'])
+                            <div class="text-sm text-blue-700 p-3 bg-blue-50 rounded">
+                                <strong>⚠️ {{ $allowanceDetails['message'] }}</strong>
+                                <p class="text-xs mt-1">الرجاء مراجعة قسم الترفيع لمعرفة موعد الاستحقاق</p>
+                            </div>
+                        @elseif(isset($allowanceDetails['reached_maximum']) && $allowanceDetails['reached_maximum'])
+                            <div class="text-sm text-gray-700 p-3 bg-gray-50 rounded">
+                                <strong>🏆 {{ $allowanceDetails['message'] }}</strong>
+                            </div>
+                        @elseif(isset($allowanceDetails['no_allowance_available']) && $allowanceDetails['no_allowance_available'])
+                            <div class="text-sm text-gray-700 p-3 bg-gray-50 rounded">
+                                {{ $allowanceDetails['message'] }}
+                            </div>
+                        @elseif(!$hasAllowanceMissingData && isset($allowanceDetails['next_allowance_date']) && $allowanceDetails['next_allowance_date'] !== null)
                             <div class="space-y-3">
                                 <div class="flex justify-between items-end">
                                     <div>
                                         <div class="text-xs text-gray-600 mb-1">تاريخ الاستحقاق</div>
                                         <div class="text-xl font-bold text-gray-800">
-                                            {{ $allowanceDetails['next_allowance_date'] ?? 'غير محدد' }}
+                                            {{ $allowanceDetails['next_allowance_date'] }}
                                         </div>
                                     </div>
                                     <div class="text-left">
@@ -452,7 +465,7 @@
                     <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                     </svg>
-                    الخط الزمني
+                    الخط الزمني (من الأحدث إلى الأقدم)
                 </h3>
 
                 <div class="relative">
@@ -460,114 +473,171 @@
                     <div class="absolute right-4 top-0 bottom-0 w-0.5 bg-gradient-to-b from-blue-300 via-purple-300 to-green-300"></div>
 
                     <div class="space-y-6">
-                        {{-- آخر علاوة --}}
-                        @if($allowanceHistory->count() > 0)
-                            @php
-                                $lastAllowance = $allowanceHistory->first();
-                            @endphp
-                            <div class="relative pr-12">
-                                <div class="absolute right-2.5 w-3 h-3 bg-blue-500 rounded-full border-2 border-white shadow"></div>
-                                <div class="bg-blue-50 rounded-lg p-4 border-r-4 border-blue-500">
-                                    <div class="flex justify-between items-start mb-1">
-                                        <h4 class="font-bold text-blue-700">آخر علاوة</h4>
-                                        <span class="text-xs text-gray-500">
-                                            {{ \Carbon\Carbon::parse($lastAllowance->allowance_date)->format('Y-m-d') }}
-                                        </span>
-                                    </div>
-                                    <p class="text-sm text-gray-700">
-                                        من المرحلة {{ $lastAllowance->from_career_stage }} إلى {{ $lastAllowance->to_career_stage }}
-                                    </p>
-                                    <p class="text-xs text-gray-600 mt-1">
-                                        الراتب: {{ number_format($lastAllowance->old_salary) }} ← {{ number_format($lastAllowance->new_salary) }} دينار
-                                    </p>
-                                </div>
-                            </div>
-                        @endif
+                        @php
+                            // جمع جميع الأحداث التاريخية (المكتملة فقط)
+                            $allHistoricalEvents = collect();
 
-                        {{-- آخر ترفيع --}}
-                        @if($promotionHistory->count() > 0)
-                            @php
-                                $lastPromotion = $promotionHistory->first();
-                            @endphp
-                            <div class="relative pr-12">
-                                <div class="absolute right-2.5 w-3 h-3 bg-green-500 rounded-full border-2 border-white shadow"></div>
-                                <div class="bg-green-50 rounded-lg p-4 border-r-4 border-green-500">
-                                    <div class="flex justify-between items-start mb-1">
-                                        <h4 class="font-bold text-green-700">آخر ترفيع</h4>
-                                        <span class="text-xs text-gray-500">
-                                            {{ \Carbon\Carbon::parse($lastPromotion->promotion_date)->format('Y-m-d') }}
-                                        </span>
-                                    </div>
-                                    <p class="text-sm text-gray-700">
-                                        من الدرجة {{ $lastPromotion->from_job_grade }} إلى {{ $lastPromotion->to_job_grade }}
-                                    </p>
-                                    <p class="text-xs text-gray-600 mt-1">
-                                        الراتب: {{ number_format($lastPromotion->old_salary) }} ← {{ number_format($lastPromotion->new_salary) }} دينار
-                                    </p>
-                                </div>
-                            </div>
-                        @endif
+                            // إضافة العلاوات
+                            foreach ($allowanceHistory as $allowance) {
+                                $allHistoricalEvents->push([
+                                    'type' => 'allowance',
+                                    'date' => $allowance->allowance_date,
+                                    'data' => $allowance,
+                                ]);
+                            }
 
-                        {{-- ✅ مراحل التسريع --}}
-                        @if(isset($accelerationSteps) && $accelerationSteps['has_acceleration'])
-                            @foreach($accelerationSteps['accelerations'] as $acceleration)
-                                @php
-                                    $isExecuted = $acceleration->status === 'executed';
-                                    $isEligible = $acceleration->status === 'eligible';
-                                    $isPending = $acceleration->status === 'pending';
+                            // إضافة الترفيعات
+                            foreach ($promotionHistory as $promotion) {
+                                $allHistoricalEvents->push([
+                                    'type' => 'promotion',
+                                    'date' => $promotion->promotion_date,
+                                    'data' => $promotion,
+                                ]);
+                            }
 
-                                    $statusColor = match($acceleration->status) {
-                                        'executed' => 'green',
-                                        'eligible' => 'purple',
-                                        'pending' => 'orange',
-                                        'cancelled' => 'gray',
-                                        default => 'gray'
-                                    };
+                            // إضافة التسريعات المنفذة فقط
+                            if (isset($accelerationSteps) && $accelerationSteps['has_acceleration']) {
+                                foreach ($accelerationSteps['accelerations'] as $acceleration) {
+                                    if ($acceleration->status === 'executed') {
+                                        $allHistoricalEvents->push([
+                                            'type' => 'acceleration',
+                                            'date' => $acceleration->execution_date ?? $acceleration->eligibility_date,
+                                            'data' => $acceleration,
+                                        ]);
+                                    }
+                                }
+                            }
 
-                                    $statusText = match($acceleration->status) {
-                                        'executed' => 'تم التنفيذ',
-                                        'eligible' => 'مستحق',
-                                        'pending' => 'قيد الانتظار',
-                                        'cancelled' => 'ملغي',
-                                        default => 'غير معروف'
-                                    };
-                                @endphp
+                            // ترتيب جميع الأحداث حسب التاريخ من الأحدث إلى الأقدم
+                            $sortedEvents = $allHistoricalEvents->sortByDesc('date');
+                        @endphp
+
+                        {{-- عرض جميع الأحداث التاريخية المرتبة --}}
+                        @foreach($sortedEvents as $event)
+                            @if($event['type'] === 'allowance')
+                                {{-- علاوة --}}
                                 <div class="relative pr-12">
-                                    <div class="absolute right-2.5 w-3 h-3 bg-{{ $statusColor }}-500 rounded-full border-2 border-white shadow
-                                        {{ $isEligible ? 'animate-pulse' : '' }}"></div>
-                                    <div class="bg-{{ $statusColor }}-50 rounded-lg p-4 border-r-4 border-{{ $statusColor }}-500">
+                                    <div class="absolute right-2.5 w-3 h-3 bg-blue-500 rounded-full border-2 border-white shadow"></div>
+                                    <div class="bg-blue-50 rounded-lg p-4 border-r-4 border-blue-500">
                                         <div class="flex justify-between items-start mb-1">
-                                            <h4 class="font-bold text-{{ $statusColor }}-700">
-                                                ⚡ تسريع - الخطوة {{ $acceleration->acceleration_step }}
-                                                <span class="text-xs bg-{{ $statusColor }}-600 text-white px-2 py-0.5 rounded-full mr-2">
-                                                    {{ $statusText }}
-                                                </span>
-                                            </h4>
+                                            <h4 class="font-bold text-blue-700">علاوة سنوية</h4>
                                             <span class="text-xs text-gray-500">
-                                                {{ \Carbon\Carbon::parse($acceleration->eligibility_date)->format('Y-m-d') }}
+                                                {{ \Carbon\Carbon::parse($event['data']->allowance_date)->format('Y-m-d') }}
                                             </span>
                                         </div>
                                         <p class="text-sm text-gray-700">
-                                            من الدرجة {{ $acceleration->from_job_grade }} إلى الدرجة {{ $acceleration->to_job_grade }}
+                                            من المرحلة {{ $event['data']->from_career_stage }} إلى {{ $event['data']->to_career_stage }}
+                                        </p>
+                                        <p class="text-xs text-gray-600 mt-1">
+                                            الراتب: {{ number_format($event['data']->old_salary) }} ← {{ number_format($event['data']->new_salary) }} دينار
+                                        </p>
+                                    </div>
+                                </div>
+                            @elseif($event['type'] === 'promotion')
+                                {{-- ترفيع --}}
+                                <div class="relative pr-12">
+                                    <div class="absolute right-2.5 w-3 h-3 bg-green-500 rounded-full border-2 border-white shadow"></div>
+                                    <div class="bg-green-50 rounded-lg p-4 border-r-4 border-green-500">
+                                        <div class="flex justify-between items-start mb-1">
+                                            <h4 class="font-bold text-green-700">ترفيع وظيفي</h4>
+                                            <span class="text-xs text-gray-500">
+                                                {{ \Carbon\Carbon::parse($event['data']->promotion_date)->format('Y-m-d') }}
+                                            </span>
+                                        </div>
+                                        <p class="text-sm text-gray-700">
+                                            من الدرجة {{ $event['data']->from_job_grade }} إلى الدرجة {{ $event['data']->to_job_grade }}
+                                        </p>
+                                        <p class="text-xs text-gray-600 mt-1">
+                                            الراتب: {{ number_format($event['data']->old_salary) }} ← {{ number_format($event['data']->new_salary) }} دينار
+                                        </p>
+                                    </div>
+                                </div>
+                            @elseif($event['type'] === 'acceleration')
+                                {{-- تسريع منفذ --}}
+                                <div class="relative pr-12">
+                                    <div class="absolute right-2.5 w-3 h-3 bg-purple-500 rounded-full border-2 border-white shadow"></div>
+                                    <div class="bg-purple-50 rounded-lg p-4 border-r-4 border-purple-500">
+                                        <div class="flex justify-between items-start mb-1">
+                                            <h4 class="font-bold text-purple-700">
+                                                ⚡ تسريع - الخطوة {{ $event['data']->acceleration_step }}
+                                                <span class="text-xs bg-green-600 text-white px-2 py-0.5 rounded-full mr-2">
+                                                    تم التنفيذ
+                                                </span>
+                                            </h4>
+                                            <span class="text-xs text-gray-500">
+                                                {{ \Carbon\Carbon::parse($event['data']->execution_date ?? $event['data']->eligibility_date)->format('Y-m-d') }}
+                                            </span>
+                                        </div>
+                                        <p class="text-sm text-gray-700">
+                                            من الدرجة {{ $event['data']->from_job_grade }} إلى الدرجة {{ $event['data']->to_job_grade }}
                                         </p>
                                         <p class="text-xs text-gray-600 mt-1">
                                             الدورة التدريبية:
-                                            <span class="{{ $acceleration->training_course_completed ? 'text-green-600' : 'text-red-600' }}">
-                                                {{ $acceleration->training_course_completed ? '✓ مكتملة' : '✗ غير مكتملة' }}
+                                            <span class="{{ $event['data']->training_course_completed ? 'text-green-600' : 'text-red-600' }}">
+                                                {{ $event['data']->training_course_completed ? '✓ مكتملة' : '✗ غير مكتملة' }}
                                             </span>
                                         </p>
-                                        @if($isExecuted && $acceleration->execution_date)
+                                        @if($event['data']->execution_date)
                                             <p class="text-xs text-gray-500 mt-1">
-                                                تاريخ التنفيذ: {{ \Carbon\Carbon::parse($acceleration->execution_date)->format('Y-m-d') }}
+                                                تاريخ التنفيذ: {{ \Carbon\Carbon::parse($event['data']->execution_date)->format('Y-m-d') }}
                                             </p>
                                         @endif
                                     </div>
                                 </div>
+                            @endif
+                        @endforeach
+
+                        {{-- عرض التسريعات المستقبلية (eligible, pending) --}}
+                        @if(isset($accelerationSteps) && $accelerationSteps['has_acceleration'])
+                            @foreach($accelerationSteps['accelerations'] as $acceleration)
+                                @if($acceleration->status !== 'executed')
+                                    @php
+                                        $statusColor = match($acceleration->status) {
+                                            'eligible' => 'green',
+                                            'pending' => 'orange',
+                                            'cancelled' => 'gray',
+                                            default => 'gray'
+                                        };
+
+                                        $statusText = match($acceleration->status) {
+                                            'eligible' => 'مستحق',
+                                            'pending' => 'قيد الانتظار',
+                                            'cancelled' => 'ملغي',
+                                            default => 'غير معروف'
+                                        };
+                                    @endphp
+                                    <div class="relative pr-12">
+                                        <div class="absolute right-2.5 w-3 h-3 bg-{{ $statusColor }}-400 rounded-full border-2 border-white shadow
+                                            {{ $acceleration->status === 'eligible' ? 'animate-pulse' : '' }}"></div>
+                                        <div class="bg-gradient-to-l from-{{ $statusColor }}-50 to-transparent rounded-lg p-4 border-r-4 border-{{ $statusColor }}-400">
+                                            <div class="flex justify-between items-start mb-1">
+                                                <h4 class="font-bold text-{{ $statusColor }}-700">
+                                                    ⚡ تسريع - الخطوة {{ $acceleration->acceleration_step }}
+                                                    <span class="text-xs bg-{{ $statusColor }}-600 text-white px-2 py-0.5 rounded-full mr-2">
+                                                        {{ $statusText }}
+                                                    </span>
+                                                </h4>
+                                                <span class="text-xs text-gray-500">
+                                                    {{ \Carbon\Carbon::parse($acceleration->eligibility_date)->format('Y-m-d') }}
+                                                </span>
+                                            </div>
+                                            <p class="text-sm text-gray-700">
+                                                من الدرجة {{ $acceleration->from_job_grade }} إلى الدرجة {{ $acceleration->to_job_grade }}
+                                            </p>
+                                            <p class="text-xs text-gray-600 mt-1">
+                                                الدورة التدريبية:
+                                                <span class="{{ $acceleration->training_course_completed ? 'text-green-600' : 'text-red-600' }}">
+                                                    {{ $acceleration->training_course_completed ? '✓ مكتملة' : '✗ غير مكتملة' }}
+                                                </span>
+                                            </p>
+                                        </div>
+                                    </div>
+                                @endif
                             @endforeach
                         @endif
 
                         {{-- العلاوة القادمة --}}
-                        @if(!$hasActiveAcceleration && !$hasAllowanceMissingData && isset($allowanceDetails['next_allowance_date']))
+                        @if(!$hasActiveAcceleration && !$hasAllowanceMissingData && isset($allowanceDetails['next_allowance_date']) && $allowanceDetails['next_allowance_date'] !== null && !isset($allowanceDetails['requires_promotion']))
                             <div class="relative pr-12">
                                 <div class="absolute right-2.5 w-3 h-3
                                     @if($allowanceEligibility)
@@ -663,6 +733,13 @@
                                 </div>
                             </div>
                         @endif
+
+                        {{-- رسالة إذا لم يكن هناك أحداث --}}
+                        @if($sortedEvents->isEmpty() && (!isset($accelerationSteps) || !$accelerationSteps['has_acceleration']))
+                            <div class="text-center py-8 text-gray-500">
+                                <p>لا توجد أحداث في الخط الزمني</p>
+                            </div>
+                        @endif
                     </div>
                 </div>
             </div>
@@ -734,11 +811,35 @@
                                 الرجاء إكمال البيانات الناقصة لإجراء الحساب بشكل دقيق وصحيح.
                             </p>
                         </div>
-                    @else
+                    @elseif(isset($allowanceDetails['requires_promotion']) && $allowanceDetails['requires_promotion'])
+                        {{-- الموظف يحتاج للترفيع --}}
+                        <div class="p-4 bg-blue-50 border-r-4 border-blue-400 rounded-lg">
+                            <p class="text-blue-800 font-medium mb-2">
+                                ⚠️ {{ $allowanceDetails['message'] }}
+                            </p>
+                            <p class="text-blue-700 text-sm">
+                                الرجاء مراجعة قسم الترفيع لمعرفة موعد الاستحقاق.
+                            </p>
+                        </div>
+                    @elseif(isset($allowanceDetails['reached_maximum']) && $allowanceDetails['reached_maximum'])
+                        {{-- وصل للحد الأقصى --}}
+                        <div class="p-4 bg-gray-50 border-r-4 border-gray-400 rounded-lg">
+                            <p class="text-gray-800 font-medium">
+                                🏆 {{ $allowanceDetails['message'] }}
+                            </p>
+                        </div>
+                    @elseif(isset($allowanceDetails['no_allowance_available']) && $allowanceDetails['no_allowance_available'])
+                        {{-- لا توجد علاوة متاحة --}}
+                        <div class="p-4 bg-gray-50 border-r-4 border-gray-400 rounded-lg">
+                            <p class="text-gray-700">
+                                {{ $allowanceDetails['message'] }}
+                            </p>
+                        </div>
+                    @elseif(isset($allowanceDetails['next_allowance_date']) && $allowanceDetails['next_allowance_date'] !== null)
                         {{-- عرض البيانات العادية --}}
                         <div class="text-sm space-y-2">
                             <p><span class="text-gray-600">تاريخ الاستحقاق:</span>
-                                <span class="font-semibold">{{ $allowanceDetails['next_allowance_date'] ?? 'غير محدد' }}</span>
+                                <span class="font-semibold">{{ $allowanceDetails['next_allowance_date'] }}</span>
                             </p>
 
                             <p><span class="text-gray-600">الأشهر المتبقية:</span>
@@ -770,6 +871,11 @@
                                     @endif
                                 </div>
                             </details>
+                        </div>
+                    @else
+                        {{-- حالة غير متوقعة --}}
+                        <div class="text-sm text-gray-700">
+                            لا توجد معلومات متاحة حالياً
                         </div>
                     @endif
                 </div>

@@ -640,6 +640,50 @@ class AllowanceCalculationService
             ];
         }
 
+        // ✅ التحقق أولاً من إمكانية حساب العلاوة
+        $nextAllowanceDate = $this->calculateNextAllowanceDate($employee);
+
+        // ✅ إذا كانت null، معناه لا يستحق علاوة (ربما يحتاج ترفيع أو وصل للحد الأقصى)
+        if ($nextAllowanceDate === null) {
+            // ✅ التحقق من السبب
+            $canPromote = $this->canEmployeeBePromoted($employee);
+            $gradeRule = JobGradeRule::forGrade($employee->job_grade_id);
+            $allowancesInGrade = $this->countAllowancesInCurrentGrade($employee);
+
+            if ($allowancesInGrade >= ($gradeRule->max_allowances ?? 0)) {
+                if ($canPromote) {
+                    return [
+                        'has_missing_data' => false,
+                        'requires_promotion' => true,
+                        'message' => 'الموظف وصل للحد الأقصى من العلاوات ويحتاج للترفيع',
+                        'next_allowance_date' => null,
+                        'months_remaining' => null,
+                    ];
+                } else {
+                    // في آخر درجة - قد يكون له علاوات إضافية حسب الإعدادات
+                    $allowAfterMaxGrade = config('hr.allowances.allow_after_max_grade', true);
+                    if (!$allowAfterMaxGrade || $this->hasReachedMaxSalaryForGrade($employee)) {
+                        return [
+                            'has_missing_data' => false,
+                            'reached_maximum' => true,
+                            'message' => 'الموظف وصل للحد الأقصى (آخر درجة)',
+                            'next_allowance_date' => null,
+                            'months_remaining' => null,
+                        ];
+                    }
+                }
+            }
+
+            // حالات أخرى (تسريع، وصول للحد الأقصى من الراتب، إلخ)
+            return [
+                'has_missing_data' => false,
+                'no_allowance_available' => true,
+                'message' => 'لا توجد علاوة متاحة حالياً',
+                'next_allowance_date' => null,
+                'months_remaining' => null,
+            ];
+        }
+
         $allowancesInGrade = $this->countAllowancesInCurrentGrade($employee);
         $startDate = $this->determineStartDateForAllowance($employee, $allowancesInGrade);
 

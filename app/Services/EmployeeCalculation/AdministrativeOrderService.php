@@ -649,38 +649,43 @@ class AdministrativeOrderService
     /**
      * ✅ الحصول على الموظفين المستحقين للعلاوة
      *
-     * ⚡ محسّن للأداء: يستخدم البيانات المحسوبة مسبقاً (next_allowance_date)
-     * بدلاً من إعادة حساب الأهلية لكل موظف
+     * يتحقق من الأهلية الكاملة باستخدام isEligibleForAllowance لضمان تطبيق جميع القواعد:
+     * - التحقق من عدم وجود تسريع نشط
+     * - التحقق من عدم الوصول للحد الأقصى (إذا كان يمكن ترفيعه)
+     * - التحقق من عدم وجود إجازة مؤثرة نشطة
+     * - التحقق من عدم وجود غياب نشط
      */
     public function getEligibleEmployeesForAllowance(?array $employeeIds = null, ?int $limit = null)
     {
+        // ✅ الخطوة 1: جلب المرشحين الأوليين (تحسين للأداء)
         $query = Employee::query()
-            ->select([
-                'id',
-                'full_name',
-                'job_number',
-                'job_grade_id',
-                'career_stage_id',
-                'next_allowance_date',
-                'nominal_salary'
-            ])
             ->whereNotNull('next_allowance_date')
             ->whereDate('next_allowance_date', '<=', now())
-            ->where('career_stage_id', '<', 11)
-            ->orderBy('next_allowance_date', 'asc'); // الأقدم أولاً
+            ->orderBy('next_allowance_date', 'asc');
 
         if ($employeeIds && count($employeeIds) > 0) {
             $query->whereIn('id', $employeeIds);
         }
 
-        // ✅ تحديد عدد النتائج للعرض (افتراضياً 500)
-        if ($limit !== null) {
-            $query->limit($limit);
+        // جلب عدد أكبر للتصفية (لأننا سنطبق isEligibleForAllowance)
+        $candidates = $query->limit($limit ? $limit * 3 : 1500)->get();
+
+        // ✅ الخطوة 2: تطبيق التحقق الكامل من الأهلية
+        $eligibleEmployees = collect();
+
+        foreach ($candidates as $employee) {
+            // ✅ استخدام نفس المنطق الموجود في صفحة تفاصيل الموظف
+            if ($this->allowanceService->isEligibleForAllowance($employee)) {
+                $eligibleEmployees->push($employee);
+
+                // إذا وصلنا للحد المطلوب، نتوقف
+                if ($limit && $eligibleEmployees->count() >= $limit) {
+                    break;
+                }
+            }
         }
 
-        // ✅ جلب البيانات مباشرة بدون معالجة إضافية
-        // البيانات محسوبة مسبقاً في next_allowance_date عبر RecalculationService
-        return $query->get();
+        return $eligibleEmployees;
     }
 
     /**
