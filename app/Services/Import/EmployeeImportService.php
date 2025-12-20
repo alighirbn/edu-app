@@ -2,6 +2,7 @@
 
 namespace App\Services\Import;
 
+use App\Models\Basic\Employee\Academic_Achievement;
 use App\Models\Basic\Employee\Employee;
 use App\Models\Financial\Salary_Scale;
 use App\Models\HR\AppreciationLetter;
@@ -456,6 +457,14 @@ class EmployeeImportService
             }
         }
 
+        // البحث عن الشهادة الدراسية
+        if (!empty($data['academic_achievement'])) {
+            $academicAchievementId = $this->findOrCreateAcademicAchievement($data['academic_achievement']);
+            if ($academicAchievementId) {
+                $prepared['academic_achievement_id'] = $academicAchievementId;
+            }
+        }
+
         return $prepared;
     }
 
@@ -899,5 +908,44 @@ class EmployeeImportService
             // ربط الكتاب بالموظف
             $newLetter->employees()->attach($employee->id);
         }
+    }
+
+    /**
+     * البحث عن شهادة دراسية موجودة
+     *
+     * @param string $achievementName
+     * @return int|null
+     */
+    protected function findOrCreateAcademicAchievement(string $achievementName): ?int
+    {
+        if (empty($achievementName)) {
+            return null;
+        }
+
+        // تنظيف النص
+        $achievementName = trim($achievementName);
+
+        // البحث عن الشهادة (بحث دقيق)
+        $achievement = Academic_Achievement::where('academic_achievement', $achievementName)->first();
+
+        if ($achievement) {
+            return $achievement->id;
+        }
+
+        // محاولة بحث تقريبي (LIKE)
+        $achievement = Academic_Achievement::where('academic_achievement', 'LIKE', '%' . $achievementName . '%')
+            ->orWhere('academic_achievement', 'LIKE', $achievementName . '%')
+            ->first();
+
+        if ($achievement) {
+            return $achievement->id;
+        }
+
+        // لم يتم العثور على الشهادة
+        Log::warning('لم يتم العثور على شهادة مطابقة', [
+            'academic_achievement' => $achievementName,
+        ]);
+
+        return null;
     }
 }
