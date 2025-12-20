@@ -52,7 +52,20 @@
       "Bash(composer install:*)",
       "Bash(npm install)",
       "Bash(npm audit fix:*)",
-      "Bash(php -m:*)"
+      "Bash(php -m:*)",
+      "Bash(python:*)",
+      "Bash(node -e:*)",
+      "Bash(npm install:*)",
+      "Bash(node:*)",
+      "Bash(php artisan migrate:status:*)",
+      "Bash(findstr:*)",
+      "Bash(php artisan employees:import:*)",
+      "Bash(composer show:*)",
+      "Bash(file:*)",
+      "Bash(php artisan queue:work:*)",
+      "Bash(taskkill:*)",
+      "Bash(php artisan queue:restart:*)",
+      "Bash(powershell -Command \"Get-Process | Where-Object {$_CommandLine -like ''*queue:work*''} | Select-Object Id,ProcessName,CommandLine | Format-Table -AutoSize\")"
     ],
     "deny": [],
     "ask": []

@@ -768,4 +768,39 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                         ->middleware('permission:hr-training-courses-update-status')
                         ->name('update-status');
         });
+
+        // ========== استيراد الموظفين من Excel - Employee Import ==========
+        Route::prefix('employee-import')->name('employee-import.')->group(function () {
+                // الصفحة الرئيسية
+                Route::get('/', [\App\Http\Controllers\HR\EmployeeImportController::class, 'index'])
+                        ->name('index');
+
+                // رفع ملف واحد
+                Route::post('/upload', [\App\Http\Controllers\HR\EmployeeImportController::class, 'upload'])
+                        ->name('upload');
+
+                // رفع ملفات متعددة
+                Route::post('/upload-multiple', [\App\Http\Controllers\HR\EmployeeImportController::class, 'uploadMultiple'])
+                        ->name('upload-multiple');
+
+                // عرض تفاصيل استيراد
+                Route::get('/{id}', [\App\Http\Controllers\HR\EmployeeImportController::class, 'show'])
+                        ->name('show');
+
+                // تاريخ الاستيراد
+                Route::get('/history', [\App\Http\Controllers\HR\EmployeeImportController::class, 'history'])
+                        ->name('history');
+
+                // حالة الاستيراد (API)
+                Route::get('/status/{batchId}', [\App\Http\Controllers\HR\EmployeeImportController::class, 'status'])
+                        ->name('status');
+
+                // تنزيل تقرير الأخطاء
+                Route::get('/{id}/download-errors', [\App\Http\Controllers\HR\EmployeeImportController::class, 'downloadErrors'])
+                        ->name('download-errors');
+
+                // حذف سجل
+                Route::delete('/{id}', [\App\Http\Controllers\HR\EmployeeImportController::class, 'destroy'])
+                        ->name('destroy');
+        });
 });
