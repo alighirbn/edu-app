@@ -1321,6 +1321,31 @@ class EmployeeImportService
                 return;
             }
 
+            // ✅ ترتيب الإجازات حسب تاريخ الانفكاك (الأقدم أولاً)
+            usort($leaves, function ($a, $b) {
+                $dateA = $a['release_date'] ?? $a['order_date'] ?? '9999-12-31';
+                $dateB = $b['release_date'] ?? $b['order_date'] ?? '9999-12-31';
+                return strcmp($dateA, $dateB);
+            });
+
+            // ✅ تحديد حالة كل إجازة بناءً على وجود إجازة لاحقة
+            // إذا وجدت إجازة لاحقة → الإجازة السابقة منتهية (completed)
+            // تاريخ المباشرة للإجازة السابقة = تاريخ انفكاك الإجازة اللاحقة
+            $leavesCount = count($leaves);
+            for ($i = 0; $i < $leavesCount; $i++) {
+                $isLastLeave = ($i === $leavesCount - 1);
+
+                if (!$isLastLeave) {
+                    // ليست آخر إجازة → منتهية
+                    // تاريخ المباشرة = تاريخ انفكاك الإجازة التالية
+                    $nextLeave = $leaves[$i + 1];
+                    $leaves[$i]['resume_date'] = $leaves[$i]['resume_date']
+                        ?? $nextLeave['release_date']
+                        ?? $nextLeave['order_date'];
+                    $leaves[$i]['is_completed_by_next_leave'] = true;
+                }
+            }
+
             // إنشاء سجلات الإجازات
             foreach ($leaves as $leaveData) {
                 $this->createOrUpdateLeave($employee, $leaveData, $fallbackDate);
@@ -1387,9 +1412,11 @@ class EmployeeImportService
             return $matches[1] . '###DATE_SEP###' . $matches[2] . '###DATE_SEP###' . $matches[3];
         }, $notes);
 
-        // تقسيم على "/" مع مسافات حولها (فاصل بين الجمل)
-        // أو على "و " متبوعة بكلمة إجازة أو عقوبة
-        $segments = preg_split('/\s*\/\s*|\s+و\s+(?=اجازة|إجازة|عقوبة)/u', $notes);
+        // ✅ تقسيم على الفواصل المختلفة:
+        // 1. "//" أو "/" مع مسافات حولها (فاصل بين الجمل)
+        // 2. "وايضا" أو "و ايضا" أو "و أيضا" متبوعة بكلمة إجازة
+        // 3. "و " متبوعة مباشرة بكلمة إجازة أو عقوبة
+        $segments = preg_split('/\s*\/\/\s*|\s*\/\s*|(?:وايضا|و\s*ايضا|و\s*أيضا)\s+(?=اجازة|إجازة|اجازه)|\s+و\s+(?=اجازة|إجازة|اجازه|عقوبة)/u', $notes);
 
         // إعادة "/" في التواريخ
         $segments = array_map(function ($segment) {
@@ -1408,7 +1435,7 @@ class EmployeeImportService
 
             // التحقق إذا كان الجزء يبدأ بـ "باشر" أو "وباشر"
             $startsWithResume = preg_match('/^(?:و)?باشر/u', $segment);
-            $hasLeaveKeyword = (mb_stripos($segment, 'اجازة') !== false || mb_stripos($segment, 'إجازة') !== false);
+            $hasLeaveKeyword = (mb_stripos($segment, 'اجازة') !== false || mb_stripos($segment, 'إجازة') !== false || mb_stripos($segment, 'اجازه') !== false);
 
             if ($startsWithResume && !$hasLeaveKeyword && $lastLeaveIndex >= 0) {
                 // ✅ ربط هذا الجزء بالإجازة السابقة
@@ -1435,10 +1462,11 @@ class EmployeeImportService
     protected function parseLeaveSegment(string $segment): ?array
     {
         // ✅ تجاهل الأجزاء التي لا تحتوي على إجازة
-        // يدعم: اجازة، إجازة، مجاز، مجازة، لديه اجازة، لديها اجازة
+        // يدعم: اجازة، إجازة، اجازه (بالهاء)، مجاز، مجازة
         $hasLeaveKeyword = (
             mb_stripos($segment, 'اجازة') !== false ||
             mb_stripos($segment, 'إجازة') !== false ||
+            mb_stripos($segment, 'اجازه') !== false ||  // بالهاء
             mb_stripos($segment, 'مجاز') !== false ||
             mb_stripos($segment, 'مجازة') !== false
         );
@@ -1462,12 +1490,12 @@ class EmployeeImportService
 
         // ✅ نمط 1: "اجازة بدون راتب X سنة" (الرقم بعد "راتب")
         // مثال: اجازة بدون راتب 2 سنة
-        if (preg_match('/(اجازة|إجازة)\s*(?:بدون راتب|براتب اسمي|براتب)\s*(\d+)\s*(سنة|سنوات)/u', $segment, $matches)) {
+        if (preg_match('/(اجازة|إجازة|اجازه)\s*(?:بدون راتب|براتب اسمي|براتب)\s*(\d+)\s*(سنة|سنوات)/u', $segment, $matches)) {
             $years = (int) $matches[2];
         }
         // ✅ نمط 2: "اجازة [ثانية/ثالثة] X سنة/سنوات" أو "مجاز X سنوات"
         // مثال: اجازة ثانية 5 سنوات، مجاز 5 سنوات
-        elseif (preg_match('/(اجازة|إجازة|مجاز|مجازة)\s*(?:ثانية|ثالثة|رابعة|خامسة)?\s*(\d+)\s*(سنة|سنوات)/u', $segment, $matches)) {
+        elseif (preg_match('/(اجازة|إجازة|اجازه|مجاز|مجازة)\s*(?:ثانية|ثالثة|رابعة|خامسة)?\s*(\d+)\s*(سنة|سنوات)/u', $segment, $matches)) {
             $years = (int) $matches[2];
         }
         // ✅ نمط 3: "لديه/لديها اجازة X سنة/سنوات"
