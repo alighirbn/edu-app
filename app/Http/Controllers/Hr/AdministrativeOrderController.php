@@ -487,15 +487,15 @@ class AdministrativeOrderController extends Controller
                 'limit' => $limit,
             ]);
 
-            // ⚡ جلب الموظفين مع تحديد عدد محدود للعرض
-            $eligibleEmployees = $this->service->getEligibleEmployeesForAllowance($employeeIds, $limit);
-
-            // 📊 حساب العدد الإجمالي (بدون limit)
-            $totalCount = $this->service->getEligibleEmployeesForAllowance($employeeIds)->count();
+            // ⚡⚡⚡ استدعاء واحد فقط - يرجع النتائج + العد
+            $result = $this->service->getEligibleEmployeesForAllowance($employeeIds, $limit);
+            $eligibleEmployees = $result['employees'];
+            $totalCount = $result['total_count'];
 
             // 📌 Log — عدد الموظفين المستحقين
             Log::info('Allowance Check: Eligible employees count', [
-                'count' => $eligibleEmployees->count(),
+                'showing' => $eligibleEmployees->count(),
+                'total' => $totalCount,
             ]);
 
             // ⚡ تحسين الأداء: استخدام البيانات المحسوبة مسبقاً بدون إعادة حساب

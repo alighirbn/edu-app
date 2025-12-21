@@ -394,7 +394,8 @@ class AdministrativeOrderService
         try {
             DB::beginTransaction();
 
-            $eligibleEmployees = $this->getEligibleEmployeesForAllowance($employeeIds);
+            $result = $this->getEligibleEmployeesForAllowance($employeeIds);
+            $eligibleEmployees = $result['employees'];
 
             if ($eligibleEmployees->isEmpty()) {
                 return [
@@ -654,37 +655,71 @@ class AdministrativeOrderService
      * - التحقق من عدم وجود إجازة مؤثرة نشطة
      * - التحقق من عدم وجود غياب نشط
      */
-    public function getEligibleEmployeesForAllowance(?array $employeeIds = null, ?int $limit = null)
+    /**
+     * ✅ الحصول على الموظفين المستحقين للعلاوة (محسّن للأداء)
+     *
+     * @param array|null $employeeIds تحديد موظفين معينين (اختياري)
+     * @param int|null $limit عدد النتائج للعرض (null = الكل)
+     * @return array ['employees' => Collection, 'total_count' => int]
+     */
+    public function getEligibleEmployeesForAllowance(?array $employeeIds = null, ?int $limit = null): array
     {
-        // ✅ الخطوة 1: جلب المرشحين الأوليين (تحسين للأداء)
+        // ✅ التصفية الأولية بالـ Database (استخدام البيانات المحسوبة مسبقاً)
         $query = Employee::query()
             ->whereNotNull('next_allowance_date')
             ->whereDate('next_allowance_date', '<=', now())
+            // ✅ استبعاد من لديهم تسريع نشط (database-level)
+            ->whereDoesntHave('activeAccelerations')
+            // ✅ Eager loading لمنع N+1 queries
+            ->with([
+                'activeAffectingLeaves.leaveType',
+                'activeAbsences'
+            ])
+            ->select([
+                'id',
+                'full_name',
+                'job_number',
+                'job_grade_id',
+                'career_stage_id',
+                'next_allowance_date',
+                'nominal_salary'
+            ])
             ->orderBy('next_allowance_date', 'asc');
 
         if ($employeeIds && count($employeeIds) > 0) {
             $query->whereIn('id', $employeeIds);
         }
 
-        // جلب عدد أكبر للتصفية (لأننا سنطبق isEligibleForAllowance)
-        $candidates = $query->limit($limit ? $limit * 3 : 1500)->get();
+        // ✅ جلب المرشحين (query واحد مع eager loading)
+        $candidates = $query->get();
 
-        // ✅ الخطوة 2: تطبيق التحقق الكامل من الأهلية
+        // ✅ التصفية في الذاكرة (بدون queries إضافية)
         $eligibleEmployees = collect();
+        $totalEligible = 0;
 
         foreach ($candidates as $employee) {
-            // ✅ استخدام نفس المنطق الموجود في صفحة تفاصيل الموظف
-            if ($this->allowanceService->isEligibleForAllowance($employee)) {
-                $eligibleEmployees->push($employee);
+            // فحص الإجازات النشطة (من eager loading)
+            if ($employee->activeAffectingLeaves->isNotEmpty()) {
+                continue;
+            }
 
-                // إذا وصلنا للحد المطلوب، نتوقف
-                if ($limit && $eligibleEmployees->count() >= $limit) {
-                    break;
-                }
+            // فحص الغيابات النشطة (من eager loading)
+            if ($employee->activeAbsences->isNotEmpty()) {
+                continue;
+            }
+
+            // ✅ الموظف مستحق
+            $totalEligible++;
+
+            if (!$limit || $eligibleEmployees->count() < $limit) {
+                $eligibleEmployees->push($employee);
             }
         }
 
-        return $eligibleEmployees;
+        return [
+            'employees' => $eligibleEmployees,
+            'total_count' => $totalEligible
+        ];
     }
 
     /**

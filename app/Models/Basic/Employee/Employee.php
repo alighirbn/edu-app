@@ -387,4 +387,44 @@ class Employee extends Model
     {
         return $this->absences()->where('status', 'active');
     }
+
+    /**
+     * علاقة الإجازات
+     */
+    public function leaves()
+    {
+        return $this->hasMany(\App\Models\Hr\EmployeeLeave::class);
+    }
+
+    /**
+     * الإجازات النشطة المؤثرة على العلاوة
+     */
+    public function activeAffectingLeaves()
+    {
+        return $this->leaves()
+            ->where('status', 'active')
+            ->whereNotNull('release_date')
+            ->whereHas('leaveType', function($q) {
+                $q->where(function($q2) {
+                    $q2->where('affects_service', 'both')
+                       ->orWhere('affects_service', 'allowance');
+                });
+            });
+    }
+
+    /**
+     * علاقة التسريعات
+     */
+    public function accelerations()
+    {
+        return $this->hasMany(\App\Models\Hr\AcademicPlacementAcceleration::class);
+    }
+
+    /**
+     * التسريعات النشطة
+     */
+    public function activeAccelerations()
+    {
+        return $this->accelerations()->whereIn('status', ['pending', 'eligible']);
+    }
 }
