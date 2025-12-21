@@ -8,6 +8,8 @@ use App\Models\Financial\Salary_Scale;
 use App\Models\HR\AppreciationLetter;
 use App\Models\HR\EmployeeImportLog;
 use App\Models\HR\EmployeeImportSource;
+use App\Models\HR\EmployeeLeave;
+use App\Models\HR\EmployeePenalty;
 use App\Services\EmployeeCalculation\EmployeeRecalculationService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -212,6 +214,12 @@ class EmployeeImportService
 
                         // معالجة كتب الشكر
                         $this->processAppreciationLetters($existingEmployee, $employeeData);
+
+                        // معالجة الإجازات
+                        $this->processLeaves($existingEmployee, $employeeData);
+
+                        // معالجة العقوبات
+                        $this->processPenalties($existingEmployee, $employeeData);
                     } else {
                         $importLog->incrementStats('skipped');
                     }
@@ -225,6 +233,12 @@ class EmployeeImportService
 
                         // معالجة كتب الشكر
                         $this->processAppreciationLetters($newEmployee, $employeeData);
+
+                        // معالجة الإجازات
+                        $this->processLeaves($newEmployee, $employeeData);
+
+                        // معالجة العقوبات
+                        $this->processPenalties($newEmployee, $employeeData);
                     } else {
                         $importLog->incrementStats('skipped');
                     }
@@ -272,6 +286,8 @@ class EmployeeImportService
             'appreciation_letters' => $row['ارقام كتب الشكر'] ?? null,
             'penalties' => $row['العقوبات'] ?? null,
             'notes' => $row['الملاحظات'] ?? null,
+            // تم تعطيل استيراد حقل "ملاحظات أخرى" لأن البيانات فيه غير صحيحة
+            // 'other_notes' => $row['ملاحظات اخرى'] ?? $row['ملاحظات أخرى'] ?? null,
             'academic_achievement' => $row['الشهادة'] ?? null,
             'contract_type' => $row['العقود'] ?? null,
             'appointment_date' => $this->parseExcelDate($row['المباشرة لأول مرة'] ?? null),
@@ -443,7 +459,9 @@ class EmployeeImportService
 
         // البحث عن العنوان الوظيفي
         if (!empty($data['job_title_name'])) {
-            $jobTitleId = $this->findOrCreateJobTitle($data['job_title_name']);
+            // تمرير job_grade_id إذا كان متاحاً للبحث الذكي
+            $jobGradeId = $prepared['job_grade_id'] ?? null;
+            $jobTitleId = $this->findOrCreateJobTitle($data['job_title_name'], $jobGradeId);
             if ($jobTitleId) {
                 $prepared['job_title_id'] = $jobTitleId;
             }
@@ -462,6 +480,39 @@ class EmployeeImportService
             $academicAchievementId = $this->findOrCreateAcademicAchievement($data['academic_achievement']);
             if ($academicAchievementId) {
                 $prepared['academic_achievement_id'] = $academicAchievementId;
+            }
+        }
+
+        // جمع الملاحظات (تم تعطيل استيراد حقل "ملاحظات أخرى")
+        $allNotes = [];
+        if (!empty($data['notes'])) {
+            $allNotes[] = trim($data['notes']);
+        }
+        // تم تعطيل استيراد حقل "ملاحظات أخرى" لأن البيانات فيه غير صحيحة
+        // if (!empty($data['other_notes'])) {
+        //     $allNotes[] = trim($data['other_notes']);
+        // }
+
+        // دمج الملاحظات في نص واحد
+        $combinedNotes = !empty($allNotes) ? implode(' | ', $allNotes) : null;
+
+        // تحليل الملاحظات لتحديد حالة الموظف
+        if (!empty($combinedNotes)) {
+            $employeeStatusId = $this->detectEmployeeStatusFromNotes($combinedNotes);
+            if ($employeeStatusId) {
+                $prepared['employee_status_id'] = $employeeStatusId;
+            }
+
+            // حفظ الملاحظات المجمعة في قاعدة البيانات
+            $prepared['notes'] = $combinedNotes;
+        }
+
+        // معالجة حقل العقوبات (يحتوي على عدد أشهر التأخير من عقوبات أو إجازات)
+        if (!empty($data['penalties'])) {
+            // محاولة استخراج الرقم من حقل العقوبات
+            $penaltyMonths = $this->extractPenaltyMonths($data['penalties']);
+            if ($penaltyMonths > 0) {
+                $prepared['total_penalty_months'] = $penaltyMonths;
             }
         }
 
@@ -555,16 +606,83 @@ class EmployeeImportService
         // إذا كان رقم Excel Serial Date
         if (is_numeric($excelDate)) {
             $timestamp = ($excelDate - 25569) * 86400;
-            return date('Y-m-d', $timestamp);
+            $parsedDate = date('Y-m-d', $timestamp);
+
+            // التحقق من أن السنة منطقية
+            $year = (int) date('Y', $timestamp);
+            if ($year < 1950 || $year > 2100) {
+                Log::warning('تاريخ Excel غير منطقي (رقم)', [
+                    'excel_value' => $excelDate,
+                    'parsed_date' => $parsedDate,
+                    'year' => $year,
+                ]);
+                return null;
+            }
+
+            return $parsedDate;
         }
 
-        // محاولة تحليل التاريخ
+        // تحويل إلى نص
+        $excelDate = trim((string) $excelDate);
+
+        // قائمة بصيغ التواريخ المحتملة
+        $formats = [
+            'Y-m-d',      // 2016-01-01
+            'Y/m/d',      // 2016/01/01
+            'd/m/Y',      // 01/01/2016
+            'd-m-Y',      // 01-01-2016
+            'm/d/Y',      // 01/01/2016 (أمريكي)
+            'd.m.Y',      // 01.01.2016
+            'Y.m.d',      // 2016.01.01
+        ];
+
+        foreach ($formats as $format) {
+            try {
+                $date = \DateTime::createFromFormat($format, $excelDate);
+
+                // التحقق من أن التحليل نجح
+                if ($date && $date->format($format) === $excelDate) {
+                    $year = (int) $date->format('Y');
+
+                    // التحقق من أن السنة منطقية
+                    if ($year >= 1950 && $year <= 2100) {
+                        return $date->format('Y-m-d');
+                    } else {
+                        Log::warning('تاريخ Excel غير منطقي (نص)', [
+                            'excel_value' => $excelDate,
+                            'format' => $format,
+                            'year' => $year,
+                        ]);
+                    }
+                }
+            } catch (\Exception $e) {
+                continue;
+            }
+        }
+
+        // محاولة أخيرة باستخدام DateTime العادي
         try {
             $date = new \DateTime($excelDate);
-            return $date->format('Y-m-d');
+            $year = (int) $date->format('Y');
+
+            // التحقق من أن السنة منطقية
+            if ($year >= 1950 && $year <= 2100) {
+                return $date->format('Y-m-d');
+            }
+
+            Log::warning('تاريخ Excel غير منطقي (تحليل تلقائي)', [
+                'excel_value' => $excelDate,
+                'parsed_date' => $date->format('Y-m-d'),
+                'year' => $year,
+            ]);
         } catch (\Exception $e) {
-            return null;
+            Log::warning('فشل تحليل تاريخ Excel', [
+                'excel_value' => $excelDate,
+                'error' => $e->getMessage(),
+            ]);
         }
+
+        return null;
     }
 
     /**
@@ -678,9 +796,10 @@ class EmployeeImportService
     }
 
     /**
-     * البحث عن أو إنشاء عنوان وظيفي
+     * البحث الذكي عن عنوان وظيفي موجود
+     * يبحث بناءً على الدرجة الوظيفية والاختصارات
      */
-    protected function findOrCreateJobTitle(string $titleName): ?int
+    protected function findOrCreateJobTitle(string $titleName, ?int $jobGradeId = null): ?int
     {
         if (empty($titleName)) {
             return null;
@@ -689,42 +808,71 @@ class EmployeeImportService
         // تنظيف النص
         $titleName = trim($titleName);
 
-        // البحث عن العنوان الوظيفي (بحث تقريبي)
-        $jobTitle = \App\Models\Basic\Employee\Job_Title::where('job_title', $titleName)->first();
+        // بناء الاستعلام الأساسي
+        $query = \App\Models\Basic\Employee\Job_Title::query();
 
+        // إذا كانت الدرجة متاحة، نبحث ضمن نفس الدرجة أولاً
+        if ($jobGradeId) {
+            $query->where('job_grade_id', $jobGradeId);
+        }
+
+        // 1. البحث الدقيق
+        $jobTitle = (clone $query)->where('job_title', $titleName)->first();
         if ($jobTitle) {
             return $jobTitle->id;
         }
 
-        // محاولة بحث تقريبي (LIKE)
-        $jobTitle = \App\Models\Basic\Employee\Job_Title::where('job_title', 'LIKE', '%' . $titleName . '%')
-            ->orWhere('job_title', 'LIKE', $titleName . '%')
-            ->first();
-
+        // 2. البحث عن تطابق جزئي (الاسم المدخل موجود ضمن العنوان)
+        $jobTitle = (clone $query)->where('job_title', 'LIKE', '%' . $titleName . '%')->first();
         if ($jobTitle) {
             return $jobTitle->id;
         }
 
-        // إنشاء عنوان وظيفي جديد
-        try {
-            // الحصول على أول job_category_id و job_grade_id متاح أو استخدام 1 كقيمة افتراضية
-            $defaultCategoryId = DB::table('job_categories')->first()->id ?? 1;
-            $defaultGradeId = DB::table('job_grade')->first()->id ?? 1;
-
-            $newJobTitle = \App\Models\Basic\Employee\Job_Title::create([
-                'job_title' => $titleName,
-                'job_category_id' => $defaultCategoryId,
-                'job_grade_id' => $defaultGradeId,
-            ]);
-
-            return $newJobTitle->id;
-        } catch (\Exception $e) {
-            Log::error('خطأ في إنشاء عنوان وظيفي', [
-                'job_title' => $titleName,
-                'error' => $e->getMessage(),
-            ]);
-            return null;
+        // 3. البحث عن أول حرف من كل كلمة (للاختصارات)
+        // مثلاً: "م م" يطابق "مدير مشروع"
+        if (strlen($titleName) <= 5) {
+            $titles = (clone $query)->get();
+            foreach ($titles as $title) {
+                $words = explode(' ', $title->job_title);
+                $initials = '';
+                foreach ($words as $word) {
+                    if (!empty($word)) {
+                        $initials .= mb_substr($word, 0, 1);
+                    }
+                }
+                // مقارنة الاختصار (مع وبدون مسافات)
+                $titleNameNoSpaces = str_replace(' ', '', $titleName);
+                if ($initials === $titleNameNoSpaces || str_replace(' ', '', $titleName) === $initials) {
+                    return $title->id;
+                }
+            }
         }
+
+        // 4. البحث في أي كلمة من العنوان
+        // مثلاً: "مدير" يطابق "مدير مشروع" أو "نائب مدير"
+        $words = explode(' ', $titleName);
+        foreach ($words as $word) {
+            $word = trim($word);
+            if (strlen($word) >= 3) {
+                $jobTitle = (clone $query)->where('job_title', 'LIKE', '%' . $word . '%')->first();
+                if ($jobTitle) {
+                    return $jobTitle->id;
+                }
+            }
+        }
+
+        // 5. إذا لم نجد ضمن الدرجة، نبحث في كل الدرجات
+        if ($jobGradeId) {
+            return $this->findOrCreateJobTitle($titleName, null);
+        }
+
+        // لم يتم العثور على العنوان الوظيفي
+        Log::warning('لم يتم العثور على عنوان وظيفي مطابق', [
+            'job_title' => $titleName,
+            'job_grade_id' => $jobGradeId,
+        ]);
+
+        return null;
     }
 
     /**
@@ -911,6 +1059,113 @@ class EmployeeImportService
     }
 
     /**
+     * تحليل الملاحظات لتحديد حالة الموظف
+     *
+     * @param string|null $notes
+     * @return int|null
+     */
+    protected function detectEmployeeStatusFromNotes(?string $notes): ?int
+    {
+        // إذا كانت الملاحظات موجودة، نبحث عن الحالة المناسبة
+        if (!empty($notes)) {
+            // تنظيف النص
+            $notes = trim($notes);
+
+            // 1. فحص حالة "متوفي" (لها الأولوية القصوى)
+            $deceasedKeywords = ['متوفي', 'متوفى', 'وفاة', 'نعي', 'المرحوم', 'توفي'];
+            foreach ($deceasedKeywords as $keyword) {
+                if (mb_stripos($notes, $keyword) !== false) {
+                    $status = \App\Models\Basic\Employee\Employee_Status::where('employee_status', 'متوفي')->first();
+                    if ($status) {
+                        return $status->id;
+                    }
+                }
+            }
+
+            // 2. فحص حالة "مجاز" (الإجازات التي توقف العلاوات والترفيعات)
+            $leaveKeywords = [
+                'سنة بدون راتب',
+                'بدون راتب',
+                'براتب اسمي',
+                'خمس سنوات براتب',
+                'اجازة مرضية',
+                'إجازة مرضية',
+            ];
+            foreach ($leaveKeywords as $keyword) {
+                if (mb_stripos($notes, $keyword) !== false) {
+                    $status = \App\Models\Basic\Employee\Employee_Status::where('employee_status', 'مجاز')->first();
+                    if ($status) {
+                        return $status->id;
+                    }
+                }
+            }
+
+            // 3. فحص حالة "متقاعد"
+            $retiredKeywords = ['متقاعد', 'تقاعد', 'احالة على التقاعد', 'إحالة على التقاعد'];
+            foreach ($retiredKeywords as $keyword) {
+                if (mb_stripos($notes, $keyword) !== false) {
+                    $status = \App\Models\Basic\Employee\Employee_Status::where('employee_status', 'متقاعد')->first();
+                    if ($status) {
+                        return $status->id;
+                    }
+                }
+            }
+
+            // 4. فحص حالة "منقول" - فقط إذا كان "منقول إلى" وليس "جاء نقلاً من"
+            // إذا كانت الملاحظة تحتوي على "جاء نقلاً من" فهو مستمر بالوظيفة
+            $transferFromKeywords = ['جاء نقلاً من', 'جاء نقلا من', 'نقل من'];
+            $isTransferredFrom = false;
+            foreach ($transferFromKeywords as $keyword) {
+                if (mb_stripos($notes, $keyword) !== false) {
+                    $isTransferredFrom = true;
+                    break;
+                }
+            }
+
+            // إذا لم يكن "جاء نقلاً من"، نفحص إذا كان "منقول إلى"
+            if (!$isTransferredFrom) {
+                $transferToKeywords = ['منقول الى', 'منقول إلى', 'منقول لمحافظة', 'منقول ل', 'نقل الى', 'نقل إلى'];
+                foreach ($transferToKeywords as $keyword) {
+                    if (mb_stripos($notes, $keyword) !== false) {
+                        $status = \App\Models\Basic\Employee\Employee_Status::where('employee_status', 'منقول')->first();
+                        if ($status) {
+                            return $status->id;
+                        }
+                    }
+                }
+            }
+        }
+
+        // إذا لم يتم العثور على حالة محددة، نرجع حالة "مستمر بالوظيفة" كحالة افتراضية
+        $defaultStatus = \App\Models\Basic\Employee\Employee_Status::where('employee_status', 'مستمر بالوظيفة')->first();
+        return $defaultStatus ? $defaultStatus->id : null;
+    }
+
+    /**
+     * استخراج عدد أشهر التأخير من حقل العقوبات
+     *
+     * @param mixed $penaltiesData
+     * @return int
+     */
+    protected function extractPenaltyMonths($penaltiesData): int
+    {
+        if (empty($penaltiesData)) {
+            return 0;
+        }
+
+        // تحويل إلى نص
+        $penaltiesText = (string) $penaltiesData;
+
+        // محاولة استخراج الرقم من النص
+        // يمكن أن يكون الرقم مباشرة أو مع نص مثل "5 أشهر" أو "5شهر"
+        if (preg_match('/(\d+)/', $penaltiesText, $matches)) {
+            return (int) $matches[1];
+        }
+
+        return 0;
+    }
+
+    /**
      * البحث عن شهادة دراسية موجودة
      *
      * @param string $achievementName
@@ -941,11 +1196,483 @@ class EmployeeImportService
             return $achievement->id;
         }
 
-        // لم يتم العثور على الشهادة
-        Log::warning('لم يتم العثور على شهادة مطابقة', [
-            'academic_achievement' => $achievementName,
-        ]);
 
         return null;
+    }
+
+    /**
+     * معالجة الإجازات للموظف من الملاحظات
+     *
+     * @param Employee $employee
+     * @param array $data
+     * @return void
+     */
+    protected function processLeaves(Employee $employee, array $data): void
+    {
+        // جمع كل الملاحظات (تم تعطيل استيراد حقل "ملاحظات أخرى")
+        $allNotes = [];
+        if (!empty($data['notes'])) {
+            $allNotes[] = trim($data['notes']);
+        }
+        // تم تعطيل استيراد حقل "ملاحظات أخرى" لأن البيانات فيه غير صحيحة
+        // if (!empty($data['other_notes'])) {
+        //     $allNotes[] = trim($data['other_notes']);
+        // }
+
+        $combinedNotes = !empty($allNotes) ? implode(' | ', $allNotes) : '';
+
+        try {
+            // تحليل الملاحظات للبحث عن الإجازات
+            $leaves = $this->parseLeaves($combinedNotes);
+
+            // إذا لم نجد تفاصيل إجازة كاملة ولكن الملاحظات تحتوي على كلمة "اجازة" أو "إجازة"
+            // وحقل العقوبات يحتوي على رقم، فهذا يعني إجازة بتأخير
+            if (empty($leaves) && !empty($combinedNotes)) {
+                $hasLeaveKeyword = (mb_stripos($combinedNotes, 'اجازة') !== false ||
+                                   mb_stripos($combinedNotes, 'إجازة') !== false);
+
+                if ($hasLeaveKeyword && !empty($data['penalties'])) {
+                    $penaltyMonths = $this->extractPenaltyMonths($data['penalties']);
+
+                    if ($penaltyMonths > 0) {
+                        // إنشاء إجازة بناءً على الملاحظات والعقوبات
+                        $leaves[] = [
+                            'leave_type_name' => 'إجازة بدون راتب (فترة معينة)',
+                            'start_date' => null,
+                            'end_date' => null,
+                            'release_date' => $data['career_stage_date'] ?? null, // تاريخ الاستحقاق القديم
+                            'release_order_number' => null,
+                            'notes' => "إجازة مستنتجة من الملاحظات وحقل العقوبات ({$penaltyMonths} شهر تأخير)",
+                        ];
+                    }
+                }
+            }
+
+            if (empty($leaves)) {
+                return;
+            }
+
+            // إنشاء سجلات الإجازات
+            foreach ($leaves as $leaveData) {
+                $this->createOrUpdateLeave($employee, $leaveData);
+            }
+        } catch (\Exception $e) {
+            Log::error('خطأ في معالجة الإجازات', [
+                'employee_id' => $employee->id,
+                'error' => $e->getMessage(),
+                'notes' => $combinedNotes,
+            ]);
+        }
+    }
+
+    /**
+     * تحليل الملاحظات للبحث عن الإجازات
+     *
+     * @param string $notes
+     * @return array
+     */
+    protected function parseLeaves(string $notes): array
+    {
+        $notes = trim($notes);
+
+        if (empty($notes)) {
+            return [];
+        }
+
+        $leaves = [];
+        $leaveTypeName = null;
+        $startDate = null;
+        $endDate = null;
+        $releaseDate = null;
+        $releaseOrderNumber = null;
+
+        // البحث عن نمط "اجازة X سنوات" أو "إجازة X سنة"
+        if (preg_match('/(اجازة|إجازة)\s*(\d+)\s*(سنة|سنوات)/u', $notes, $matches)) {
+            $years = (int) $matches[2];
+
+            // فحص إذا كانت الإجازة براتب أو بدون راتب
+            $hasWithSalary = (mb_stripos($notes, 'براتب') !== false);
+            $hasWithoutSalary = (mb_stripos($notes, 'بدون راتب') !== false);
+            $hasNominalSalary = (mb_stripos($notes, 'براتب اسمي') !== false);
+
+            // تحديد نوع الإجازة بناءً على عدد السنوات ونوع الراتب
+            if ($years == 4 && $hasNominalSalary) {
+                // حالة خاصة: إجازة 4 سنوات براتب اسمي
+                $leaveTypeName = 'اجازة 4 سنوات براتب اسمي';
+            } elseif ($years >= 5) {
+                // إجازة 5 سنوات فأكثر
+                if ($hasWithSalary && !$hasWithoutSalary) {
+                    $leaveTypeName = 'إجازة دراسية'; // براتب = دراسية
+                } else {
+                    $leaveTypeName = 'إجازة الخمس سنوات'; // بدون راتب أو غير محدد
+                }
+            } elseif ($years >= 1) {
+                // إجازة سنة واحدة أو أكثر (أقل من 5)
+                if ($hasWithSalary && !$hasWithoutSalary) {
+                    $leaveTypeName = 'إجازة براتب';
+                } else {
+                    $leaveTypeName = 'إجازة سنة بدون راتب';
+                }
+            } else {
+                // إجازة أقل من سنة
+                if ($hasWithSalary && !$hasWithoutSalary) {
+                    $leaveTypeName = 'إجازة براتب';
+                } else {
+                    $leaveTypeName = 'إجازة بدون راتب (فترة معينة)';
+                }
+            }
+
+            // محاولة استخراج التواريخ إذا وجدت
+            if (preg_match('/من\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})\s*(?:الى|إلى|لغاية)?\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})?/', $notes, $dateMatches)) {
+                $startDate = $this->parseExcelDate($dateMatches[1]);
+                if (isset($dateMatches[2])) {
+                    $endDate = $this->parseExcelDate($dateMatches[2]);
+                }
+            }
+
+            // استخراج معلومات الانفكاك (يبحث عن: انفكاك، إنفكاك، انفك، انفكت)
+            if (preg_match('/(انفكاك|إنفكاك|انفك|انفكت)\s*(?:في|بتاريخ)?\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})?/u', $notes, $releaseMatches)) {
+                if (isset($releaseMatches[2])) {
+                    $releaseDate = $this->parseExcelDate($releaseMatches[2]);
+                }
+            }
+
+            // استخراج رقم أمر الانفكاك
+            if (preg_match('/(أمر|امر|كتاب)\s*(انفكاك|إنفكاك)?\s*(?:رقم|#)?\s*(\d+)/u', $notes, $orderMatches)) {
+                $releaseOrderNumber = $orderMatches[3];
+            }
+
+            $leaves[] = [
+                'leave_type_name' => $leaveTypeName,
+                'start_date' => $startDate,
+                'end_date' => $endDate,
+                'release_date' => $releaseDate,
+                'release_order_number' => $releaseOrderNumber,
+                'notes' => "إجازة {$years} سنة/سنوات - مستخرجة من الملاحظات",
+            ];
+
+            // عدم البحث عن الأنماط الأخرى إذا وجدنا هذا النمط
+            return $leaves;
+        }
+
+        // البحث عن أنواع الإجازات المختلفة
+        $leavePatterns = [
+            'اجازة دراسية' => 'إجازة دراسية',
+            'إجازة دراسية' => 'إجازة دراسية',
+            'دراسية' => 'إجازة دراسية',
+            'اجازة مرضية' => 'إجازة مرضية',
+            'إجازة مرضية' => 'إجازة مرضية',
+            'مرضية' => 'إجازة مرضية',
+            'خمس سنوات' => 'إجازة الخمس سنوات',
+            'سنة بدون راتب' => 'إجازة سنة بدون راتب',
+            'بدون راتب' => 'إجازة بدون راتب (فترة معينة)',
+            'براتب اسمي' => 'إجازة براتب',
+            'براتب' => 'إجازة براتب',
+        ];
+
+        foreach ($leavePatterns as $keyword => $leaveTypeName) {
+            if (mb_stripos($notes, $keyword) !== false) {
+                // محاولة استخراج التواريخ إذا وجدت
+                $startDate = null;
+                $endDate = null;
+                $releaseDate = null;
+                $releaseOrderNumber = null;
+
+                // البحث عن نمط التواريخ في النص
+                if (preg_match('/من\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})\s*(?:الى|إلى|لغاية)?\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})?/', $notes, $matches)) {
+                    $startDate = $this->parseExcelDate($matches[1]);
+                    if (isset($matches[2])) {
+                        $endDate = $this->parseExcelDate($matches[2]);
+                    }
+                }
+
+                // استخراج معلومات الانفكاك (يبحث عن: انفكاك، إنفكاك، انفك، انفكت)
+                if (preg_match('/(انفكاك|إنفكاك|انفك|انفكت)\s*(?:في|بتاريخ)?\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})?/u', $notes, $releaseMatches)) {
+                    if (isset($releaseMatches[2])) {
+                        $releaseDate = $this->parseExcelDate($releaseMatches[2]);
+                    }
+                }
+
+                // استخراج رقم أمر الانفكاك
+                if (preg_match('/(أمر|امر|كتاب)\s*(انفكاك|إنفكاك)?\s*(?:رقم|#)?\s*(\d+)/u', $notes, $orderMatches)) {
+                    $releaseOrderNumber = $orderMatches[3];
+                }
+
+                $leaves[] = [
+                    'leave_type_name' => $leaveTypeName,
+                    'start_date' => $startDate,
+                    'end_date' => $endDate,
+                    'release_date' => $releaseDate,
+                    'release_order_number' => $releaseOrderNumber,
+                    'notes' => $keyword . ' - مستخرجة من الملاحظات',
+                ];
+            }
+        }
+
+        return $leaves;
+    }
+
+    /**
+     * إنشاء أو تحديث إجازة للموظف
+     *
+     * @param Employee $employee
+     * @param array $leaveData
+     * @return void
+     */
+    protected function createOrUpdateLeave(Employee $employee, array $leaveData): void
+    {
+        // البحث عن نوع الإجازة
+        $leaveType = \App\Models\HR\LeaveType::where('name', $leaveData['leave_type_name'])->first();
+
+        if (!$leaveType) {
+            Log::warning('نوع الإجازة غير موجود', [
+                'leave_type_name' => $leaveData['leave_type_name'],
+            ]);
+            return;
+        }
+
+        // التحقق من وجود إجازة مشابهة
+        $existingLeave = EmployeeLeave::where('employee_id', $employee->id)
+            ->where('leave_type_id', $leaveType->id)
+            ->where('status', 'active')
+            ->first();
+
+        if (!$existingLeave) {
+            // تحضير البيانات للإجازة الجديدة
+            $createData = [
+                'employee_id' => $employee->id,
+                'leave_type_id' => $leaveType->id,
+                'start_date' => $leaveData['start_date'] ?? now(),
+                'end_date' => $leaveData['end_date'],
+                'notes' => $leaveData['notes'] ?? 'تم الاستيراد من ملف Excel',
+            ];
+
+            // إضافة معلومات الانفكاك إذا كانت موجودة
+            if (!empty($leaveData['release_date'])) {
+                $createData['release_date'] = $leaveData['release_date'];
+                // إذا كان هناك تاريخ انفكاك، فالإجازة منتهية
+                $createData['status'] = 'completed';
+            } else {
+                // إذا لم يكن هناك تاريخ انفكاك، فالإجازة جارية
+                $createData['status'] = 'active';
+            }
+
+            if (!empty($leaveData['release_order_number'])) {
+                $createData['release_order_number'] = $leaveData['release_order_number'];
+                // استخدام نفس تاريخ الانفكاك كتاريخ لأمر الانفكاك إذا لم يكن محدداً
+                $createData['release_order_date'] = $leaveData['release_date'] ?? now();
+            }
+
+            // إنشاء إجازة جديدة
+            EmployeeLeave::create($createData);
+        }
+    }
+
+    /**
+     * معالجة العقوبات للموظف من الملاحظات
+     *
+     * @param Employee $employee
+     * @param array $data
+     * @return void
+     */
+    protected function processPenalties(Employee $employee, array $data): void
+    {
+        // جمع كل الملاحظات (تم تعطيل استيراد حقل "ملاحظات أخرى")
+        $allNotes = [];
+        if (!empty($data['notes'])) {
+            $allNotes[] = trim($data['notes']);
+        }
+        // تم تعطيل استيراد حقل "ملاحظات أخرى" لأن البيانات فيه غير صحيحة
+        // if (!empty($data['other_notes'])) {
+        //     $allNotes[] = trim($data['other_notes']);
+        // }
+
+        // إضافة حقل العقوبات إذا كان موجوداً
+        if (!empty($data['penalties'])) {
+            $allNotes[] = 'عقوبة: ' . trim($data['penalties']);
+        }
+
+        if (empty($allNotes)) {
+            return;
+        }
+
+        $combinedNotes = implode(' | ', $allNotes);
+
+        try {
+            // تحليل الملاحظات للبحث عن العقوبات
+            $penalties = $this->parsePenalties($combinedNotes);
+
+            if (empty($penalties)) {
+                return;
+            }
+
+            // إنشاء سجلات العقوبات
+            foreach ($penalties as $penaltyData) {
+                $this->createOrUpdatePenalty($employee, $penaltyData);
+            }
+        } catch (\Exception $e) {
+            Log::error('خطأ في معالجة العقوبات', [
+                'employee_id' => $employee->id,
+                'error' => $e->getMessage(),
+                'notes' => $combinedNotes,
+            ]);
+        }
+    }
+
+    /**
+     * تحليل الملاحظات للبحث عن العقوبات
+     *
+     * @param string $notes
+     * @return array
+     */
+    protected function parsePenalties(string $notes): array
+    {
+        $notes = trim($notes);
+
+        if (empty($notes)) {
+            return [];
+        }
+
+        $penalties = [];
+
+        // البحث عن أنواع العقوبات المختلفة
+        // يجب أن تتطابق القيم مع penalty_name في جدول penalty_types
+        $penaltyPatterns = [
+            'لفت نظر' => 'لفت النظر',
+            'لفت النظر' => 'لفت النظر',
+            'إنذار' => 'الإنذار',
+            'الإنذار' => 'الإنذار',
+            'انذار' => 'الإنذار',
+            'قطع راتب' => 'قطع الراتب',
+            'قطع الراتب' => 'قطع الراتب',
+            'تخفيض راتب' => 'إنقاص الراتب',
+            'تخفيض الراتب' => 'إنقاص الراتب',
+            'إنقاص راتب' => 'إنقاص الراتب',
+            'إنقاص الراتب' => 'إنقاص الراتب',
+            'توبيخ' => 'التوبيخ',
+            'التوبيخ' => 'التوبيخ',
+            'تنزيل درجة' => 'تنزيل الدرجة',
+            'تنزيل الدرجة' => 'تنزيل الدرجة',
+            'فصل' => 'الفصل',
+            'الفصل' => 'الفصل',
+            'عزل' => 'العزل',
+            'العزل' => 'العزل',
+        ];
+
+        foreach ($penaltyPatterns as $keyword => $penaltyTypeName) {
+            if (mb_stripos($notes, $keyword) !== false) {
+                // ✅ التحقق من أن العقوبة ليست ملغاة
+                // كلمات دلالية على الإلغاء (جمع كل الأشكال الموجودة في اللوق)
+                $cancellationKeywords = [
+                    'إلغاء',
+                    'الغاء',
+                    'ألغيت',
+                    'الغيت',
+                    'ملغاة',
+                    'ملغية',
+                    'تم إلغاء',
+                    'تم الغاء',
+                    'الغائه',
+                    'الغائها',
+                    'والغي',
+                    'الغي',
+                    'والغيت',
+                    'الغاء معنوي',
+                    'وتم الغاء',
+                ];
+
+                $isCancelled = false;
+                foreach ($cancellationKeywords as $cancelWord) {
+                    // البحث عن كلمة الإلغاء قبل أو بعد نوع العقوبة
+                    $keywordPosition = mb_stripos($notes, $keyword);
+                    $cancelPosition = mb_stripos($notes, $cancelWord);
+
+                    if ($cancelPosition !== false) {
+                        // إذا كانت كلمة الإلغاء قريبة من نوع العقوبة (ضمن 20 حرف)
+                        if (abs($keywordPosition - $cancelPosition) <= 20) {
+                            $isCancelled = true;
+                            break;
+                        }
+                    }
+                }
+
+                // إذا كانت العقوبة ملغاة، تجاهلها
+                if ($isCancelled) {
+                    continue;
+                }
+
+                // محاولة استخراج التواريخ إذا وجدت
+                $penaltyDate = null;
+
+                // البحث عن نمط التواريخ في النص
+                if (preg_match('/(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/', $notes, $matches)) {
+                    $penaltyDate = $this->parseExcelDate($matches[1]);
+                }
+
+                // محاولة استخراج رقم الأمر
+                $orderNumber = null;
+                // البحث عن "الامر" أو "الأمر" أو "امر" متبوعاً برقم
+                if (preg_match('/(الامر|الأمر|امر|أمر)\s*(\d+)/u', $notes, $matches)) {
+                    $orderNumber = $matches[2];
+                }
+
+                // محاولة استخراج عدد أشهر التأخير
+                $delayMonths = 0;
+                if (preg_match('/(\d+)\s*(?:شهر|اشهر|أشهر)/', $notes, $matches)) {
+                    $delayMonths = (int) $matches[1];
+                }
+
+                $penalties[] = [
+                    'penalty_type_name' => $penaltyTypeName,
+                    'penalty_date' => $penaltyDate ?? now(),
+                    'order_number' => $orderNumber,
+                    'delay_months' => $delayMonths,
+                    'notes' => $keyword . ' - مستخرجة من الملاحظات',
+                ];
+            }
+        }
+
+        return $penalties;
+    }
+
+    /**
+     * إنشاء أو تحديث عقوبة للموظف
+     *
+     * @param Employee $employee
+     * @param array $penaltyData
+     * @return void
+     */
+    protected function createOrUpdatePenalty(Employee $employee, array $penaltyData): void
+    {
+        // البحث عن نوع العقوبة
+        $penaltyType = \App\Models\HR\PenaltyType::where('penalty_name', $penaltyData['penalty_type_name'])->first();
+
+        if (!$penaltyType) {
+            Log::warning('نوع العقوبة غير موجود', [
+                'penalty_type_name' => $penaltyData['penalty_type_name'],
+            ]);
+            return;
+        }
+
+        // التحقق من وجود عقوبة مشابهة
+        $existingPenalty = EmployeePenalty::where('employee_id', $employee->id)
+            ->where('penalty_type_id', $penaltyType->id)
+            ->where('penalty_date', $penaltyData['penalty_date'])
+            ->first();
+
+        if (!$existingPenalty) {
+            // إنشاء عقوبة جديدة
+            EmployeePenalty::create([
+                'employee_id' => $employee->id,
+                'penalty_type_id' => $penaltyType->id,
+                'penalty_date' => $penaltyData['penalty_date'],
+                'penalty_order_number' => $penaltyData['order_number'] ?? 'غير محدد',
+                'penalty_order_date' => $penaltyData['penalty_date'],
+                'calculated_delay_months' => $penaltyData['delay_months'] ?? 0,
+                'start_date' => $penaltyData['penalty_date'],
+                'status' => 'active',
+                'notes' => $penaltyData['notes'] ?? 'تم الاستيراد من ملف Excel',
+            ]);
+        }
     }
 }

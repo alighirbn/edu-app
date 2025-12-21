@@ -263,6 +263,8 @@ class Employee extends Model
 
         'employee_status_id',
 
+        'notes',
+
         'contract_type_id',
 
         'employment_type_id',

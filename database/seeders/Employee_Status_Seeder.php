@@ -19,6 +19,8 @@ class Employee_Status_Seeder extends Seeder
             'مجاز',
             'متقاعد',
             'مستقيل',
+            'منقول',
+            'متوفي',
         ];
         foreach ($employee_statuses as $key) {
             Employee_Status::create(['employee_status' => $key]);

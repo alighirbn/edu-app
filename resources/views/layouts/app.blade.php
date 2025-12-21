@@ -639,7 +639,7 @@
                 <button x-on:click.prevent="isOpen=!isOpen"
                     class="flex items-center gap-2 px-4 py-2 rounded-lg text-white hover:bg-gray-700 transition-all duration-200 shadow-sm">
                     <i class='bx bx-menu text-xl'></i>
-                    <span class="font-medium">{{ __('word.dashboard') }}</span>
+
                 </button>
 
                 <!-- Right Side Icons -->

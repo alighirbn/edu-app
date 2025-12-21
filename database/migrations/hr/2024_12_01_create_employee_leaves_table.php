@@ -63,6 +63,33 @@ return new class extends Migration
                 'created_at' => now(),
                 'updated_at' => now(),
             ],
+            [
+                'name' => 'إجازة دراسية',
+                'name_en' => 'Study Leave',
+                'affects_service' => 'none',
+                'is_active' => true,
+                'description' => 'إجازة دراسية - لا تؤثر على احتساب العلاوة والترفيع',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'name' => 'إجازة مرضية',
+                'name_en' => 'Sick Leave',
+                'affects_service' => 'none',
+                'is_active' => true,
+                'description' => 'إجازة مرضية - لا تؤثر على احتساب العلاوة والترفيع',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'name' => 'اجازة 4 سنوات براتب اسمي',
+                'name_en' => '4 Years Leave With Nominal Salary',
+                'affects_service' => 'both',
+                'is_active' => true,
+                'description' => 'اجازة 4 سنوات براتب اسمي - توقف احتساب العلاوة والترفيع',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
         ]);
 
         // جدول سجل الإجازات للموظفين
