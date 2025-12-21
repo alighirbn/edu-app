@@ -66,7 +66,10 @@
       "Bash(taskkill:*)",
       "Bash(php artisan queue:restart:*)",
       "Bash(powershell -Command \"Get-Process | Where-Object {$_CommandLine -like ''*queue:work*''} | Select-Object Id,ProcessName,CommandLine | Format-Table -AutoSize\")",
-      "Bash(Get-Content \"c:\\\\xampp\\\\htdocs\\\\edu-app\\\\storage\\\\logs\\\\laravel.log\" -Tail 100)"
+      "Bash(Get-Content \"c:\\\\xampp\\\\htdocs\\\\edu-app\\\\storage\\\\logs\\\\laravel.log\" -Tail 100)",
+      "Bash(php test_import_parsing.php:*)",
+      "Bash(mkdir:*)",
+      "Bash(php artisan view:clear:*)"
     ],
     "deny": [],
     "ask": []

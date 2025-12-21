@@ -1334,6 +1334,7 @@ class EmployeeImportService
 
     /**
      * تحليل الملاحظات للبحث عن الإجازات
+     * يدعم إجازات متعددة في نفس النص مفصولة بـ "/" أو "و"
      *
      * @param string $notes
      * @return array
@@ -1347,136 +1348,167 @@ class EmployeeImportService
         }
 
         $leaves = [];
-        $leaveTypeName = null;
-        $startDate = null;
-        $endDate = null;
-        $releaseDate = null;
-        $releaseOrderNumber = null;
 
-        // البحث عن نمط "اجازة X سنوات" أو "إجازة X سنة"
-        if (preg_match('/(اجازة|إجازة)\s*(\d+)\s*(سنة|سنوات)/u', $notes, $matches)) {
-            $years = (int) $matches[2];
+        // تقسيم النص إلى أجزاء منفصلة لكل إجازة محتملة
+        // الفاصل يمكن أن يكون "/" أو "و" في بداية الجملة
+        $segments = $this->splitNotesIntoSegments($notes);
 
-            // فحص إذا كانت الإجازة براتب أو بدون راتب
-            $hasWithSalary = (mb_stripos($notes, 'براتب') !== false);
-            $hasWithoutSalary = (mb_stripos($notes, 'بدون راتب') !== false);
-            $hasNominalSalary = (mb_stripos($notes, 'براتب اسمي') !== false);
-
-            // تحديد نوع الإجازة بناءً على عدد السنوات ونوع الراتب
-            if ($years == 4 && $hasNominalSalary) {
-                // حالة خاصة: إجازة 4 سنوات براتب اسمي
-                $leaveTypeName = 'اجازة 4 سنوات براتب اسمي';
-            } elseif ($years >= 5) {
-                // إجازة 5 سنوات فأكثر
-                if ($hasWithSalary && !$hasWithoutSalary) {
-                    $leaveTypeName = 'إجازة دراسية'; // براتب = دراسية
-                } else {
-                    $leaveTypeName = 'إجازة الخمس سنوات'; // بدون راتب أو غير محدد
-                }
-            } elseif ($years >= 1) {
-                // إجازة سنة واحدة أو أكثر (أقل من 5)
-                if ($hasWithSalary && !$hasWithoutSalary) {
-                    $leaveTypeName = 'إجازة براتب';
-                } else {
-                    $leaveTypeName = 'إجازة سنة بدون راتب';
-                }
-            } else {
-                // إجازة أقل من سنة
-                if ($hasWithSalary && !$hasWithoutSalary) {
-                    $leaveTypeName = 'إجازة براتب';
-                } else {
-                    $leaveTypeName = 'إجازة بدون راتب (فترة معينة)';
-                }
+        foreach ($segments as $segment) {
+            $segment = trim($segment);
+            if (empty($segment)) {
+                continue;
             }
 
-            // محاولة استخراج التواريخ إذا وجدت
-            if (preg_match('/من\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})\s*(?:الى|إلى|لغاية)?\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})?/', $notes, $dateMatches)) {
-                $startDate = $this->parseExcelDate($dateMatches[1]);
-                if (isset($dateMatches[2])) {
-                    $endDate = $this->parseExcelDate($dateMatches[2]);
-                }
-            }
-
-            // استخراج معلومات الانفكاك (يبحث عن: انفكاك، إنفكاك، انفك، انفكت)
-            if (preg_match('/(انفكاك|إنفكاك|انفك|انفكت)\s*(?:في|بتاريخ)?\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})?/u', $notes, $releaseMatches)) {
-                if (isset($releaseMatches[2])) {
-                    $releaseDate = $this->parseExcelDate($releaseMatches[2]);
-                }
-            }
-
-            // استخراج رقم أمر الانفكاك
-            if (preg_match('/(أمر|امر|كتاب)\s*(انفكاك|إنفكاك)?\s*(?:رقم|#)?\s*(\d+)/u', $notes, $orderMatches)) {
-                $releaseOrderNumber = $orderMatches[3];
-            }
-
-            $leaves[] = [
-                'leave_type_name' => $leaveTypeName,
-                'start_date' => $startDate,
-                'end_date' => $endDate,
-                'release_date' => $releaseDate,
-                'release_order_number' => $releaseOrderNumber,
-                'notes' => "إجازة {$years} سنة/سنوات - مستخرجة من الملاحظات",
-            ];
-
-            // عدم البحث عن الأنماط الأخرى إذا وجدنا هذا النمط
-            return $leaves;
-        }
-
-        // البحث عن أنواع الإجازات المختلفة
-        $leavePatterns = [
-            'اجازة دراسية' => 'إجازة دراسية',
-            'إجازة دراسية' => 'إجازة دراسية',
-            'دراسية' => 'إجازة دراسية',
-            'اجازة مرضية' => 'إجازة مرضية',
-            'إجازة مرضية' => 'إجازة مرضية',
-            'مرضية' => 'إجازة مرضية',
-            'خمس سنوات' => 'إجازة الخمس سنوات',
-            'سنة بدون راتب' => 'إجازة سنة بدون راتب',
-            'بدون راتب' => 'إجازة بدون راتب (فترة معينة)',
-            'براتب اسمي' => 'إجازة براتب',
-            'براتب' => 'إجازة براتب',
-        ];
-
-        foreach ($leavePatterns as $keyword => $leaveTypeName) {
-            if (mb_stripos($notes, $keyword) !== false) {
-                // محاولة استخراج التواريخ إذا وجدت
-                $startDate = null;
-                $endDate = null;
-                $releaseDate = null;
-                $releaseOrderNumber = null;
-
-                // البحث عن نمط التواريخ في النص
-                if (preg_match('/من\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})\s*(?:الى|إلى|لغاية)?\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})?/', $notes, $matches)) {
-                    $startDate = $this->parseExcelDate($matches[1]);
-                    if (isset($matches[2])) {
-                        $endDate = $this->parseExcelDate($matches[2]);
-                    }
-                }
-
-                // استخراج معلومات الانفكاك (يبحث عن: انفكاك، إنفكاك، انفك، انفكت)
-                if (preg_match('/(انفكاك|إنفكاك|انفك|انفكت)\s*(?:في|بتاريخ)?\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})?/u', $notes, $releaseMatches)) {
-                    if (isset($releaseMatches[2])) {
-                        $releaseDate = $this->parseExcelDate($releaseMatches[2]);
-                    }
-                }
-
-                // استخراج رقم أمر الانفكاك
-                if (preg_match('/(أمر|امر|كتاب)\s*(انفكاك|إنفكاك)?\s*(?:رقم|#)?\s*(\d+)/u', $notes, $orderMatches)) {
-                    $releaseOrderNumber = $orderMatches[3];
-                }
-
-                $leaves[] = [
-                    'leave_type_name' => $leaveTypeName,
-                    'start_date' => $startDate,
-                    'end_date' => $endDate,
-                    'release_date' => $releaseDate,
-                    'release_order_number' => $releaseOrderNumber,
-                    'notes' => $keyword . ' - مستخرجة من الملاحظات',
-                ];
+            // تحليل كل جزء على حدة
+            $leaveData = $this->parseLeaveSegment($segment);
+            if ($leaveData) {
+                $leaves[] = $leaveData;
             }
         }
 
         return $leaves;
+    }
+
+    /**
+     * تقسيم النص إلى أجزاء منفصلة لكل إجازة أو عقوبة
+     * يتجنب تقسيم التواريخ التي تستخدم "/" كفاصل
+     *
+     * @param string $notes
+     * @return array
+     */
+    protected function splitNotesIntoSegments(string $notes): array
+    {
+        // أولاً: استبدال "/" في التواريخ بعلامة مؤقتة
+        // نمط التاريخ: YYYY/M/D أو D/M/YYYY
+        $notes = preg_replace_callback('/(\d{1,4})\/(\d{1,2})\/(\d{1,4})/u', function ($matches) {
+            return $matches[1] . '###DATE_SEP###' . $matches[2] . '###DATE_SEP###' . $matches[3];
+        }, $notes);
+
+        // تقسيم على "/" مع مسافات حولها (فاصل بين الجمل)
+        // أو على "و " متبوعة بكلمة إجازة أو عقوبة
+        $segments = preg_split('/\s*\/\s*|\s+و\s+(?=اجازة|إجازة|عقوبة)/u', $notes);
+
+        // إعادة "/" في التواريخ
+        $segments = array_map(function ($segment) {
+            return str_replace('###DATE_SEP###', '/', $segment);
+        }, $segments);
+
+        return $segments;
+    }
+
+    /**
+     * تحليل جزء واحد من الملاحظات للبحث عن إجازة
+     *
+     * @param string $segment
+     * @return array|null
+     */
+    protected function parseLeaveSegment(string $segment): ?array
+    {
+        // تجاهل الأجزاء التي لا تحتوي على إجازة
+        if (mb_stripos($segment, 'اجازة') === false && mb_stripos($segment, 'إجازة') === false) {
+            return null;
+        }
+
+        $leaveTypeName = null;
+        $years = 0;
+        $orderNumber = null;
+        $orderDate = null;
+        $releaseDate = null;
+        $resumeDate = null;
+
+        // ✅ نمط محسّن: "اجازة [ثانية/ثالثة] X سنة/سنوات" أو "اجازة سنة" (بدون رقم = 1)
+        // يدعم: اجازة 4 سنوات، اجازة ثانية 5 سنوات، واجازة سنة بدون راتب
+        if (preg_match('/(اجازة|إجازة)\s*(?:ثانية|ثالثة|رابعة)?\s*(\d+)?\s*(سنة|سنوات)/u', $segment, $matches)) {
+            // إذا لم يوجد رقم، فهي سنة واحدة
+            $years = !empty($matches[2]) ? (int) $matches[2] : 1;
+        }
+
+        // إذا لم نجد نمط السنوات، نبحث عن أنواع إجازات أخرى
+        if ($years === 0) {
+            // البحث عن أنواع محددة
+            if (mb_stripos($segment, 'خمس سنوات') !== false) {
+                $years = 5;
+            } elseif (mb_stripos($segment, 'اربع سنوات') !== false || mb_stripos($segment, 'أربع سنوات') !== false) {
+                $years = 4;
+            }
+        }
+
+        // تحديد نوع الإجازة
+        $hasWithSalary = (mb_stripos($segment, 'براتب') !== false);
+        $hasWithoutSalary = (mb_stripos($segment, 'بدون راتب') !== false);
+        $hasNominalSalary = (mb_stripos($segment, 'براتب اسمي') !== false);
+
+        if ($years == 4 && $hasNominalSalary) {
+            $leaveTypeName = 'اجازة 4 سنوات براتب اسمي';
+        } elseif ($years >= 5) {
+            if ($hasWithSalary && !$hasWithoutSalary) {
+                $leaveTypeName = 'إجازة دراسية';
+            } else {
+                $leaveTypeName = 'إجازة الخمس سنوات';
+            }
+        } elseif ($years >= 1) {
+            if ($hasWithSalary && !$hasWithoutSalary && !$hasNominalSalary) {
+                $leaveTypeName = 'إجازة براتب';
+            } else {
+                $leaveTypeName = 'إجازة سنة بدون راتب';
+            }
+        } else {
+            // لم نجد عدد سنوات، نبحث عن نوع عام
+            if (mb_stripos($segment, 'دراسية') !== false) {
+                $leaveTypeName = 'إجازة دراسية';
+            } elseif (mb_stripos($segment, 'مرضية') !== false) {
+                $leaveTypeName = 'إجازة مرضية';
+            } elseif ($hasWithoutSalary) {
+                $leaveTypeName = 'إجازة بدون راتب (فترة معينة)';
+            } elseif ($hasWithSalary) {
+                $leaveTypeName = 'إجازة براتب';
+            } else {
+                // نوع غير محدد
+                $leaveTypeName = 'إجازة بدون راتب (فترة معينة)';
+            }
+        }
+
+        // ✅ استخراج رقم الأمر والتاريخ من نمط "الامر XXXXفيYYYY/M/D" أو "بالامر XXXXفيYYYY/M/D"
+        // النمط: رقم ملتصق بـ "في" ثم تاريخ
+        if (preg_match('/(الامر|الأمر|بالامر|بالأمر|حسب الامر|حسب الأمر)\s*(\d+)\s*في\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/u', $segment, $orderMatches)) {
+            $orderNumber = $orderMatches[2];
+            $orderDate = $this->parseExcelDate($orderMatches[3]);
+        }
+
+        // ✅ استخراج تاريخ الانفكاك من نمط "انفك YYYY/M/D" أو "انفك في YYYY/M/D"
+        if (preg_match('/(انفكاك|إنفكاك|انفك|انفكت)\s*(?:في)?\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/u', $segment, $releaseMatches)) {
+            $releaseDate = $this->parseExcelDate($releaseMatches[2]);
+        }
+
+        // ✅ استخراج تاريخ المباشرة من نمط "باشر في YYYY/M/D" أو "وباشر في YYYY/M/D"
+        if (preg_match('/(باشر|باشرت)\s*(?:في)?\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/u', $segment, $resumeMatches)) {
+            $resumeDate = $this->parseExcelDate($resumeMatches[2]);
+        }
+
+        // حساب تاريخ البداية (إذا كان لدينا تاريخ الأمر، نستخدمه كتاريخ بداية)
+        $startDate = $orderDate;
+
+        // حساب تاريخ النهاية (إذا كان لدينا تاريخ المباشرة، نستخدمه كتاريخ نهاية)
+        $endDate = $resumeDate;
+
+        // إذا لم يكن لدينا تاريخ بداية، نستخدم تاريخ الانفكاك
+        if (empty($startDate) && !empty($releaseDate)) {
+            $startDate = $releaseDate;
+        }
+
+        return [
+            'leave_type_name' => $leaveTypeName,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+            'release_date' => $releaseDate,
+            'release_order_number' => $orderNumber,
+            'order_date' => $orderDate,
+            'resume_date' => $resumeDate,
+            'years' => $years,
+            'notes' => $years > 0
+                ? "إجازة {$years} سنة/سنوات - مستخرجة من الملاحظات"
+                : "إجازة - مستخرجة من الملاحظات",
+        ];
     }
 
     /**
@@ -1593,6 +1625,7 @@ class EmployeeImportService
 
     /**
      * تحليل الملاحظات للبحث عن العقوبات
+     * يدعم عقوبات متعددة واستخراج رقم الأمر والتاريخ الملتصقين
      *
      * @param string $notes
      * @return array
@@ -1607,9 +1640,58 @@ class EmployeeImportService
 
         $penalties = [];
 
+        // تقسيم النص إلى أجزاء للبحث عن عقوبات متعددة
+        $segments = $this->splitNotesIntoSegments($notes);
+
+        foreach ($segments as $segment) {
+            $segment = trim($segment);
+            if (empty($segment)) {
+                continue;
+            }
+
+            // تحليل كل جزء على حدة للبحث عن عقوبة
+            $penaltyData = $this->parsePenaltySegment($segment);
+            if ($penaltyData) {
+                $penalties[] = $penaltyData;
+            }
+        }
+
+        return $penalties;
+    }
+
+    /**
+     * تحليل جزء واحد من الملاحظات للبحث عن عقوبة
+     *
+     * @param string $segment
+     * @return array|null
+     */
+    protected function parsePenaltySegment(string $segment): ?array
+    {
+        // ✅ تجاهل الأجزاء التي تحتوي على "من غير" أو "بدون" قبل نوع العقوبة
+        // مثل: "من غير الانذار" أو "بدون عقوبة"
+        // لكن نستثني "بدون راتب" لأنها سياق إجازة وليست استثناء عقوبة
+        $exclusionPatterns = [
+            'من غير',
+            'دون احتساب',
+            'بغير',
+        ];
+
+        foreach ($exclusionPatterns as $pattern) {
+            if (mb_stripos($segment, $pattern) !== false) {
+                return null; // هذا ليس عقوبة فعلية
+            }
+        }
+
+        // فحص خاص لـ "بدون" - نتجاهلها فقط إذا لم تكن "بدون راتب"
+        if (mb_stripos($segment, 'بدون') !== false && mb_stripos($segment, 'بدون راتب') === false) {
+            return null;
+        }
+
         // البحث عن أنواع العقوبات المختلفة
         // يجب أن تتطابق القيم مع penalty_name في جدول penalty_types
         $penaltyPatterns = [
+            'عقوبة انذار' => 'الإنذار',
+            'عقوبة إنذار' => 'الإنذار',
             'لفت نظر' => 'لفت النظر',
             'لفت النظر' => 'لفت النظر',
             'إنذار' => 'الإنذار',
@@ -1631,80 +1713,71 @@ class EmployeeImportService
             'العزل' => 'العزل',
         ];
 
+        $foundPenaltyType = null;
+        $foundKeyword = null;
+
         foreach ($penaltyPatterns as $keyword => $penaltyTypeName) {
-            if (mb_stripos($notes, $keyword) !== false) {
-                // ✅ التحقق من أن العقوبة ليست ملغاة
-                // كلمات دلالية على الإلغاء (جمع كل الأشكال الموجودة في اللوق)
-                $cancellationKeywords = [
-                    'إلغاء',
-                    'الغاء',
-                    'ألغيت',
-                    'الغيت',
-                    'ملغاة',
-                    'ملغية',
-                    'تم إلغاء',
-                    'تم الغاء',
-                    'الغائه',
-                    'الغائها',
-                    'والغي',
-                    'الغي',
-                    'والغيت',
-                    'الغاء معنوي',
-                    'وتم الغاء',
-                ];
-
-                $isCancelled = false;
-                foreach ($cancellationKeywords as $cancelWord) {
-                    // البحث عن كلمة الإلغاء قبل أو بعد نوع العقوبة
-                    $keywordPosition = mb_stripos($notes, $keyword);
-                    $cancelPosition = mb_stripos($notes, $cancelWord);
-
-                    if ($cancelPosition !== false) {
-                        // إذا كانت كلمة الإلغاء قريبة من نوع العقوبة (ضمن 20 حرف)
-                        if (abs($keywordPosition - $cancelPosition) <= 20) {
-                            $isCancelled = true;
-                            break;
-                        }
-                    }
-                }
-
-                // إذا كانت العقوبة ملغاة، تجاهلها
-                if ($isCancelled) {
-                    continue;
-                }
-
-                // محاولة استخراج التواريخ إذا وجدت
-                $penaltyDate = null;
-
-                // البحث عن نمط التواريخ في النص
-                if (preg_match('/(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/', $notes, $matches)) {
-                    $penaltyDate = $this->parseExcelDate($matches[1]);
-                }
-
-                // محاولة استخراج رقم الأمر
-                $orderNumber = null;
-                // البحث عن "الامر" أو "الأمر" أو "امر" متبوعاً برقم
-                if (preg_match('/(الامر|الأمر|امر|أمر)\s*(\d+)/u', $notes, $matches)) {
-                    $orderNumber = $matches[2];
-                }
-
-                // محاولة استخراج عدد أشهر التأخير
-                $delayMonths = 0;
-                if (preg_match('/(\d+)\s*(?:شهر|اشهر|أشهر)/', $notes, $matches)) {
-                    $delayMonths = (int) $matches[1];
-                }
-
-                $penalties[] = [
-                    'penalty_type_name' => $penaltyTypeName,
-                    'penalty_date' => $penaltyDate ?? now(),
-                    'order_number' => $orderNumber,
-                    'delay_months' => $delayMonths,
-                    'notes' => $keyword . ' - مستخرجة من الملاحظات',
-                ];
+            if (mb_stripos($segment, $keyword) !== false) {
+                $foundPenaltyType = $penaltyTypeName;
+                $foundKeyword = $keyword;
+                break;
             }
         }
 
-        return $penalties;
+        // إذا لم نجد عقوبة، نرجع null
+        if (!$foundPenaltyType) {
+            return null;
+        }
+
+        // ✅ التحقق من أن العقوبة ليست ملغاة
+        $cancellationKeywords = [
+            'إلغاء', 'الغاء', 'ألغيت', 'الغيت', 'ملغاة', 'ملغية',
+            'تم إلغاء', 'تم الغاء', 'الغائه', 'الغائها',
+            'والغي', 'الغي', 'والغيت', 'الغاء معنوي', 'وتم الغاء',
+        ];
+
+        foreach ($cancellationKeywords as $cancelWord) {
+            if (mb_stripos($segment, $cancelWord) !== false) {
+                return null; // العقوبة ملغاة
+            }
+        }
+
+        $penaltyDate = null;
+        $orderNumber = null;
+
+        // ✅ استخراج رقم الأمر والتاريخ من نمط "الامر XXXXفيYYYY/M/D" أو "حسب الامر XXXXفيYYYY/M/D"
+        // النمط: رقم ملتصق بـ "في" ثم تاريخ (مثل: 42778في2016/9/5)
+        if (preg_match('/(الامر|الأمر|بالامر|بالأمر|حسب الامر|حسب الأمر)\s*(\d+)\s*في\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/u', $segment, $orderMatches)) {
+            $orderNumber = $orderMatches[2];
+            $penaltyDate = $this->parseExcelDate($orderMatches[3]);
+        }
+        // ✅ نمط بديل: "الامر XXXX في YYYY/M/D" (مع مسافات)
+        elseif (preg_match('/(الامر|الأمر|بالامر|بالأمر|حسب الامر|حسب الأمر)\s*(\d+)\s+في\s+(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/u', $segment, $orderMatches)) {
+            $orderNumber = $orderMatches[2];
+            $penaltyDate = $this->parseExcelDate($orderMatches[3]);
+        }
+        // ✅ نمط بديل: "الامر XXXX" (رقم فقط بدون تاريخ)
+        elseif (preg_match('/(الامر|الأمر|بالامر|بالأمر|حسب الامر|حسب الأمر)\s*(\d+)/u', $segment, $orderMatches)) {
+            $orderNumber = $orderMatches[2];
+            // محاولة استخراج التاريخ بشكل منفصل
+            if (preg_match('/(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/', $segment, $dateMatches)) {
+                $penaltyDate = $this->parseExcelDate($dateMatches[1]);
+            }
+        }
+
+        // محاولة استخراج عدد أشهر التأخير
+        $delayMonths = 0;
+        if (preg_match('/(\d+)\s*(?:شهر|اشهر|أشهر)/u', $segment, $delayMatches)) {
+            $delayMonths = (int) $delayMatches[1];
+        }
+
+        return [
+            'penalty_type_name' => $foundPenaltyType,
+            'penalty_date' => $penaltyDate ?? now()->format('Y-m-d'),
+            'order_number' => $orderNumber,
+            'delay_months' => $delayMonths,
+            'notes' => $foundKeyword . ' - مستخرجة من الملاحظات',
+        ];
     }
 
     /**
