@@ -277,9 +277,10 @@ class EmployeeImportService
             'full_name' => $row['الاسم الثلاثي'] ?? null,
             'job_title_name' => $row['العنوان الوظيفي'] ?? null,
             'facility_name' => $row['مكان العمل'] ?? null,
-            'old_salary' => $row['راتب قديم'] ?? null,
+            // الراتب القديم هو الراتب الاسمي الحالي للموظف
+            'nominal_salary' => $row['راتب قديم'] ?? null,
             'job_grade' => $row['الدرجة الوظيفية'] ?? null,
-            'nominal_salary' => $row['راتب جديد'] ?? null,
+            'new_salary' => $row['راتب جديد'] ?? null, // راتب جديد محتمل (للمعلومات فقط)
             'career_stage' => $row['مرحلة الراتب'] ?? null,
             'next_allowance_date' => $this->parseExcelDate($row['أستحقاق جديد'] ?? null),
             'next_promotion_date' => $this->parseExcelDate($row['أستحقاق الترفيع'] ?? null),
@@ -427,10 +428,16 @@ class EmployeeImportService
             $prepared['career_stage_date'] = $data['career_stage_date'];
         }
 
-        // محاولة تحديد الدرجة والمرحلة من الراتب القديم أولاً
+        // حساب job_grade_date من career_stage_date إذا لم يكن موجوداً
+        if (empty($prepared['job_grade_date']) && !empty($data['career_stage_date'])) {
+            // سنحسب job_grade_date بعد تحديد career_stage_id
+            $needsJobGradeDateCalculation = true;
+        }
+
+        // محاولة تحديد الدرجة والمرحلة من الراتب الاسمي الحالي (راتب قديم) أولاً
         $foundFromSalary = false;
-        if (!empty($data['old_salary'])) {
-            $salaryMatch = $this->findJobGradeAndStageFromSalary($data['old_salary']);
+        if (!empty($data['nominal_salary'])) {
+            $salaryMatch = $this->findJobGradeAndStageFromSalary($data['nominal_salary']);
             if ($salaryMatch) {
                 $prepared['job_grade_id'] = $salaryMatch['job_grade_id'];
                 $prepared['career_stage_id'] = $salaryMatch['career_stage_id'];
@@ -438,7 +445,7 @@ class EmployeeImportService
             }
         }
 
-        // إذا لم نجد من الراتب القديم، نستخدم القيم المباشرة من الملف
+        // إذا لم نجد من الراتب الاسمي، نستخدم القيم المباشرة من الملف
         if (!$foundFromSalary) {
             // البحث عن الدرجة الوظيفية
             if (!empty($data['job_grade'])) {
@@ -513,6 +520,19 @@ class EmployeeImportService
             $penaltyMonths = $this->extractPenaltyMonths($data['penalties']);
             if ($penaltyMonths > 0) {
                 $prepared['total_penalty_months'] = $penaltyMonths;
+            }
+        }
+
+        // حساب job_grade_date من career_stage_date والمرحلة الحالية
+        if (isset($needsJobGradeDateCalculation) && $needsJobGradeDateCalculation) {
+            if (!empty($prepared['career_stage_id']) && !empty($data['career_stage_date'])) {
+                $calculatedJobGradeDate = $this->calculateJobGradeDateFromCareerStage(
+                    $prepared['career_stage_id'],
+                    $data['career_stage_date']
+                );
+                if ($calculatedJobGradeDate) {
+                    $prepared['job_grade_date'] = $calculatedJobGradeDate;
+                }
             }
         }
 
@@ -686,9 +706,9 @@ class EmployeeImportService
     }
 
     /**
-     * البحث عن الدرجة والمرحلة من خلال الراتب الاسمي
+     * البحث عن الدرجة والمرحلة من خلال الراتب الاسمي الحالي
      *
-     * @param float $salary الراتب الاسمي القديم
+     * @param float $salary الراتب الاسمي الحالي (راتب قديم من Excel)
      * @return array|null ['job_grade_id' => int, 'career_stage_id' => int]
      */
     protected function findJobGradeAndStageFromSalary($salary): ?array
@@ -729,6 +749,53 @@ class EmployeeImportService
         ]);
 
         return null;
+    }
+
+    /**
+     * حساب تاريخ الحصول على الدرجة من خلال المرحلة الحالية
+     *
+     * المنطق: job_grade_date = career_stage_date - (رقم_المرحلة - 1) سنوات
+     * مثال: إذا كان الموظف في المرحلة 3 وحصل عليها في 2023-01-01
+     *        فإن تاريخ حصوله على الدرجة = 2023-01-01 - 2 سنوات = 2021-01-01
+     *
+     * @param int $careerStageId معرف المرحلة الحالية
+     * @param string $careerStageDate تاريخ الحصول على المرحلة الحالية
+     * @return string|null تاريخ الحصول على الدرجة
+     */
+    protected function calculateJobGradeDateFromCareerStage(int $careerStageId, string $careerStageDate): ?string
+    {
+        try {
+            // الحصول على معلومات المرحلة
+            $careerStage = \App\Models\Basic\Employee\Career_Stage::find($careerStageId);
+
+            if (!$careerStage || empty($careerStage->career_stage)) {
+                return null;
+            }
+
+            // رقم المرحلة (1, 2, 3, ...)
+            $stageNumber = (int) $careerStage->career_stage;
+
+            // إذا كان في المرحلة 1، فإن تاريخ الدرجة = تاريخ المرحلة
+            if ($stageNumber <= 1) {
+                return $careerStageDate;
+            }
+
+            // حساب عدد السنوات التي قضاها في الدرجة قبل الوصول للمرحلة الحالية
+            $yearsInGrade = $stageNumber - 1;
+
+            // حساب تاريخ الحصول على الدرجة
+            $careerStageDateObj = new \DateTime($careerStageDate);
+            $careerStageDateObj->modify("-{$yearsInGrade} years");
+
+            return $careerStageDateObj->format('Y-m-d');
+        } catch (\Exception $e) {
+            Log::error('خطأ في حساب تاريخ الحصول على الدرجة', [
+                'career_stage_id' => $careerStageId,
+                'career_stage_date' => $careerStageDate,
+                'error' => $e->getMessage(),
+            ]);
+            return null;
+        }
     }
 
     /**
