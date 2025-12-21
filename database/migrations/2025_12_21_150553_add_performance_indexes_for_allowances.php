@@ -13,6 +13,7 @@ return new class extends Migration
     {
         Schema::table('employees', function (Blueprint $table) {
             $table->index(['next_allowance_date'], 'idx_next_allowance_date');
+            $table->index(['next_promotion_date'], 'idx_next_promotion_date');
         });
 
         Schema::table('employee_leaves', function (Blueprint $table) {
@@ -35,6 +36,7 @@ return new class extends Migration
     {
         Schema::table('employees', function (Blueprint $table) {
             $table->dropIndex('idx_next_allowance_date');
+            $table->dropIndex('idx_next_promotion_date');
         });
 
         Schema::table('employee_leaves', function (Blueprint $table) {

@@ -540,7 +540,8 @@ class AdministrativeOrderService
         try {
             DB::beginTransaction();
 
-            $eligibleEmployees = $this->getEligibleEmployeesForPromotion($employeeIds);
+            $result = $this->getEligibleEmployeesForPromotion($employeeIds);
+            $eligibleEmployees = $result['employees'];
 
             if ($eligibleEmployees->isEmpty()) {
                 return [
@@ -698,8 +699,13 @@ class AdministrativeOrderService
         $totalEligible = 0;
 
         foreach ($candidates as $employee) {
-            // فحص الإجازات النشطة (من eager loading)
-            if ($employee->activeAffectingLeaves->isNotEmpty()) {
+            // ✅ فحص الإجازات النشطة: فقط التي بدأت قبل أو في تاريخ الاستحقاق
+            $hasBlockingLeave = $employee->activeAffectingLeaves->filter(function($leave) use ($employee) {
+                // الإجازة تمنع العلاوة إذا بدأت قبل أو في تاريخ الاستحقاق
+                return $leave->start_date <= $employee->next_allowance_date;
+            })->isNotEmpty();
+
+            if ($hasBlockingLeave) {
                 continue;
             }
 
@@ -723,14 +729,26 @@ class AdministrativeOrderService
     }
 
     /**
-     * ✅ الحصول على الموظفين المستحقين للترفيع
+     * ✅ الحصول على الموظفين المستحقين للترفيع (محسّن للأداء)
      *
-     * ⚡ محسّن للأداء: يستخدم البيانات المحسوبة مسبقاً (next_promotion_date)
-     * بدلاً من إعادة حساب الأهلية لكل موظف
+     * @param array|null $employeeIds تحديد موظفين معينين (اختياري)
+     * @param int|null $limit عدد النتائج للعرض (null = الكل)
+     * @return array ['employees' => Collection, 'total_count' => int]
      */
-    public function getEligibleEmployeesForPromotion(?array $employeeIds = null, ?int $limit = null)
+    public function getEligibleEmployeesForPromotion(?array $employeeIds = null, ?int $limit = null): array
     {
+        // ✅ التصفية الأولية بالـ Database
         $query = Employee::query()
+            ->whereNotNull('next_promotion_date')
+            ->whereDate('next_promotion_date', '<=', now())
+            ->where('job_grade_id', '>', 1) // لا ترفيع من الدرجة 1
+            // ✅ استبعاد من لديهم تسريع نشط
+            ->whereDoesntHave('activeAccelerations')
+            // ✅ Eager loading لمنع N+1 queries
+            ->with([
+                'activeAffectingLeaves.leaveType',
+                'activeAbsences'
+            ])
             ->select([
                 'id',
                 'full_name',
@@ -740,23 +758,47 @@ class AdministrativeOrderService
                 'next_promotion_date',
                 'nominal_salary'
             ])
-            ->whereNotNull('next_promotion_date')
-            ->whereDate('next_promotion_date', '<=', now())
-            ->where('job_grade_id', '>', 1)
-            ->orderBy('next_promotion_date', 'asc'); // الأقدم أولاً
+            ->orderBy('next_promotion_date', 'asc');
 
         if ($employeeIds && count($employeeIds) > 0) {
             $query->whereIn('id', $employeeIds);
         }
 
-        // ✅ تحديد عدد النتائج للعرض
-        if ($limit !== null) {
-            $query->limit($limit);
+        // ✅ جلب المرشحين (query واحد مع eager loading)
+        $candidates = $query->get();
+
+        // ✅ التصفية في الذاكرة
+        $eligibleEmployees = collect();
+        $totalEligible = 0;
+
+        foreach ($candidates as $employee) {
+            // ✅ فحص الإجازات النشطة: فقط التي بدأت قبل أو في تاريخ الاستحقاق
+            $hasBlockingLeave = $employee->activeAffectingLeaves->filter(function($leave) use ($employee) {
+                // الإجازة تمنع الترفيع إذا بدأت قبل أو في تاريخ الاستحقاق
+                return $leave->start_date <= $employee->next_promotion_date;
+            })->isNotEmpty();
+
+            if ($hasBlockingLeave) {
+                continue;
+            }
+
+            // فحص الغيابات النشطة
+            if ($employee->activeAbsences->isNotEmpty()) {
+                continue;
+            }
+
+            // ✅ الموظف مستحق
+            $totalEligible++;
+
+            if (!$limit || $eligibleEmployees->count() < $limit) {
+                $eligibleEmployees->push($employee);
+            }
         }
 
-        // ✅ جلب البيانات مباشرة بدون معالجة إضافية
-        // البيانات محسوبة مسبقاً في next_promotion_date عبر RecalculationService
-        return $query->get();
+        return [
+            'employees' => $eligibleEmployees,
+            'total_count' => $totalEligible
+        ];
     }
 
     /**
