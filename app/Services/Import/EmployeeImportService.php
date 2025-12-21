@@ -1269,6 +1269,7 @@ class EmployeeImportService
 
     /**
      * معالجة الإجازات للموظف من الملاحظات
+     * ✅ محدّث: يمرر تاريخ دخول المرحلة كبديل عند عدم وجود تاريخ أمر أو انفكاك
      *
      * @param Employee $employee
      * @param array $data
@@ -1281,12 +1282,11 @@ class EmployeeImportService
         if (!empty($data['notes'])) {
             $allNotes[] = trim($data['notes']);
         }
-        // تم تعطيل استيراد حقل "ملاحظات أخرى" لأن البيانات فيه غير صحيحة
-        // if (!empty($data['other_notes'])) {
-        //     $allNotes[] = trim($data['other_notes']);
-        // }
 
         $combinedNotes = !empty($allNotes) ? implode(' | ', $allNotes) : '';
+
+        // ✅ تاريخ دخول المرحلة كبديل (الملاحظة الثانية من المستخدم)
+        $fallbackDate = $data['career_stage_date'] ?? null;
 
         try {
             // تحليل الملاحظات للبحث عن الإجازات
@@ -1296,7 +1296,8 @@ class EmployeeImportService
             // وحقل العقوبات يحتوي على رقم، فهذا يعني إجازة بتأخير
             if (empty($leaves) && !empty($combinedNotes)) {
                 $hasLeaveKeyword = (mb_stripos($combinedNotes, 'اجازة') !== false ||
-                                   mb_stripos($combinedNotes, 'إجازة') !== false);
+                                   mb_stripos($combinedNotes, 'إجازة') !== false ||
+                                   mb_stripos($combinedNotes, 'مجاز') !== false);
 
                 if ($hasLeaveKeyword && !empty($data['penalties'])) {
                     $penaltyMonths = $this->extractPenaltyMonths($data['penalties']);
@@ -1307,8 +1308,9 @@ class EmployeeImportService
                             'leave_type_name' => 'إجازة بدون راتب (فترة معينة)',
                             'start_date' => null,
                             'end_date' => null,
-                            'release_date' => $data['career_stage_date'] ?? null, // تاريخ الاستحقاق القديم
+                            'release_date' => $fallbackDate,
                             'release_order_number' => null,
+                            'needs_fallback_date' => true,
                             'notes' => "إجازة مستنتجة من الملاحظات وحقل العقوبات ({$penaltyMonths} شهر تأخير)",
                         ];
                     }
@@ -1321,7 +1323,7 @@ class EmployeeImportService
 
             // إنشاء سجلات الإجازات
             foreach ($leaves as $leaveData) {
-                $this->createOrUpdateLeave($employee, $leaveData);
+                $this->createOrUpdateLeave($employee, $leaveData, $fallbackDate);
             }
         } catch (\Exception $e) {
             Log::error('خطأ في معالجة الإجازات', [
@@ -1425,14 +1427,23 @@ class EmployeeImportService
 
     /**
      * تحليل جزء واحد من الملاحظات للبحث عن إجازة
+     * ✅ محدّث: يدعم أنماط متعددة ومتنوعة من النصوص
      *
      * @param string $segment
      * @return array|null
      */
     protected function parseLeaveSegment(string $segment): ?array
     {
-        // تجاهل الأجزاء التي لا تحتوي على إجازة
-        if (mb_stripos($segment, 'اجازة') === false && mb_stripos($segment, 'إجازة') === false) {
+        // ✅ تجاهل الأجزاء التي لا تحتوي على إجازة
+        // يدعم: اجازة، إجازة، مجاز، مجازة، لديه اجازة، لديها اجازة
+        $hasLeaveKeyword = (
+            mb_stripos($segment, 'اجازة') !== false ||
+            mb_stripos($segment, 'إجازة') !== false ||
+            mb_stripos($segment, 'مجاز') !== false ||
+            mb_stripos($segment, 'مجازة') !== false
+        );
+
+        if (!$hasLeaveKeyword) {
             return null;
         }
 
@@ -1442,90 +1453,132 @@ class EmployeeImportService
         $orderDate = null;
         $releaseDate = null;
         $resumeDate = null;
+        $isCut = false; // ✅ هل تم قطع الإجازة
 
-        // ✅ نمط محسّن: "اجازة [ثانية/ثالثة] X سنة/سنوات" أو "اجازة سنة" (بدون رقم = 1)
-        // يدعم: اجازة 4 سنوات، اجازة ثانية 5 سنوات، واجازة سنة بدون راتب
-        if (preg_match('/(اجازة|إجازة)\s*(?:ثانية|ثالثة|رابعة)?\s*(\d+)?\s*(سنة|سنوات)/u', $segment, $matches)) {
-            // إذا لم يوجد رقم، فهي سنة واحدة
-            $years = !empty($matches[2]) ? (int) $matches[2] : 1;
+        // ✅ التحقق من أن الإجازة تم قطعها
+        if (mb_stripos($segment, 'قطع') !== false || mb_stripos($segment, 'وتم قطعها') !== false) {
+            $isCut = true;
         }
 
-        // إذا لم نجد نمط السنوات، نبحث عن أنواع إجازات أخرى
+        // ✅ نمط 1: "اجازة بدون راتب X سنة" (الرقم بعد "راتب")
+        // مثال: اجازة بدون راتب 2 سنة
+        if (preg_match('/(اجازة|إجازة)\s*(?:بدون راتب|براتب اسمي|براتب)\s*(\d+)\s*(سنة|سنوات)/u', $segment, $matches)) {
+            $years = (int) $matches[2];
+        }
+        // ✅ نمط 2: "اجازة [ثانية/ثالثة] X سنة/سنوات" أو "مجاز X سنوات"
+        // مثال: اجازة ثانية 5 سنوات، مجاز 5 سنوات
+        elseif (preg_match('/(اجازة|إجازة|مجاز|مجازة)\s*(?:ثانية|ثالثة|رابعة|خامسة)?\s*(\d+)\s*(سنة|سنوات)/u', $segment, $matches)) {
+            $years = (int) $matches[2];
+        }
+        // ✅ نمط 3: "لديه/لديها اجازة X سنة/سنوات"
+        // مثال: لديها اجازه سنة بدون راتب
+        elseif (preg_match('/(?:لديه|لديها)\s*(اجازة|إجازة|اجازه)\s*(?:ثانية|ثالثة|رابعة|خامسة)?\s*(\d+)?\s*(سنة|سنوات)/u', $segment, $matches)) {
+            $years = !empty($matches[2]) ? (int) $matches[2] : 1;
+        }
+        // ✅ نمط 4: "اجازة سنة" (بدون رقم = 1 سنة)
+        // مثال: واجازة سنة بدون راتب
+        elseif (preg_match('/(اجازة|إجازة|اجازه)\s*(سنة)\s*(بدون راتب|براتب|براتب اسمي)?/u', $segment, $matches)) {
+            $years = 1;
+        }
+
+        // ✅ إذا لم نجد نمط السنوات، نبحث عن أنواع محددة بالكلمات
         if ($years === 0) {
-            // البحث عن أنواع محددة
-            if (mb_stripos($segment, 'خمس سنوات') !== false) {
+            if (mb_stripos($segment, 'خمس سنوات') !== false || mb_stripos($segment, '5 سنوات') !== false) {
                 $years = 5;
-            } elseif (mb_stripos($segment, 'اربع سنوات') !== false || mb_stripos($segment, 'أربع سنوات') !== false) {
+            } elseif (mb_stripos($segment, 'اربع سنوات') !== false || mb_stripos($segment, 'أربع سنوات') !== false || mb_stripos($segment, '4 سنوات') !== false) {
                 $years = 4;
+            } elseif (mb_stripos($segment, 'ثلاث سنوات') !== false || mb_stripos($segment, '3 سنوات') !== false) {
+                $years = 3;
+            } elseif (mb_stripos($segment, 'سنتين') !== false || mb_stripos($segment, 'سنتان') !== false || mb_stripos($segment, '2 سنة') !== false) {
+                $years = 2;
+            } elseif (mb_stripos($segment, 'سنة') !== false) {
+                $years = 1;
             }
         }
 
-        // تحديد نوع الإجازة
+        // ✅ تحديد نوع الإجازة - فقط الأنواع الموجودة في قاعدة البيانات:
+        // 1. إجازة الخمس سنوات (affects_service: both)
+        // 2. إجازة سنة بدون راتب (affects_service: both)
+        // 3. إجازة براتب (affects_service: none)
+        // 4. إجازة دراسية (affects_service: none)
+        // 5. إجازة مرضية (affects_service: none)
+        // 6. اجازة 4 سنوات براتب اسمي (affects_service: both)
+
         $hasWithSalary = (mb_stripos($segment, 'براتب') !== false);
         $hasWithoutSalary = (mb_stripos($segment, 'بدون راتب') !== false);
         $hasNominalSalary = (mb_stripos($segment, 'براتب اسمي') !== false);
 
-        if ($years == 4 && $hasNominalSalary) {
+        // البحث عن نوع محدد أولاً
+        if (mb_stripos($segment, 'دراسية') !== false) {
+            // إجازة دراسية
+            $leaveTypeName = 'إجازة دراسية';
+        } elseif (mb_stripos($segment, 'مرضية') !== false) {
+            // إجازة مرضية
+            $leaveTypeName = 'إجازة مرضية';
+        } elseif ($years == 4 || mb_stripos($segment, 'اربع') !== false || mb_stripos($segment, 'أربع') !== false) {
+            // إجازة 4 سنوات براتب اسمي
             $leaveTypeName = 'اجازة 4 سنوات براتب اسمي';
-        } elseif ($years == 4) {
-            // ✅ إجازة 4 سنوات بدون راتب اسمي
-            $leaveTypeName = 'إجازة أربع سنوات';
-        } elseif ($years >= 5) {
-            if ($hasWithSalary && !$hasWithoutSalary) {
-                $leaveTypeName = 'إجازة دراسية';
-            } else {
-                $leaveTypeName = 'إجازة الخمس سنوات';
-            }
-        } elseif ($years >= 1) {
-            if ($hasWithSalary && !$hasWithoutSalary && !$hasNominalSalary) {
-                $leaveTypeName = 'إجازة براتب';
-            } else {
-                $leaveTypeName = 'إجازة سنة بدون راتب';
-            }
+        } elseif ($years >= 5 || mb_stripos($segment, 'خمس') !== false) {
+            // إجازة الخمس سنوات
+            $leaveTypeName = 'إجازة الخمس سنوات';
+        } elseif ($hasWithSalary && !$hasWithoutSalary && !$hasNominalSalary) {
+            // إجازة براتب (بدون "بدون راتب" وبدون "راتب اسمي")
+            $leaveTypeName = 'إجازة براتب';
+        } elseif ($years >= 1 || $hasWithoutSalary) {
+            // إجازة سنة بدون راتب (تشمل 1، 2، 3 سنوات بدون راتب)
+            $leaveTypeName = 'إجازة سنة بدون راتب';
         } else {
-            // لم نجد عدد سنوات، نبحث عن نوع عام
-            if (mb_stripos($segment, 'دراسية') !== false) {
-                $leaveTypeName = 'إجازة دراسية';
-            } elseif (mb_stripos($segment, 'مرضية') !== false) {
-                $leaveTypeName = 'إجازة مرضية';
-            } elseif ($hasWithoutSalary) {
-                $leaveTypeName = 'إجازة بدون راتب (فترة معينة)';
-            } elseif ($hasWithSalary) {
-                $leaveTypeName = 'إجازة براتب';
-            } else {
-                // نوع غير محدد
-                $leaveTypeName = 'إجازة بدون راتب (فترة معينة)';
-            }
+            // افتراضي: إجازة سنة بدون راتب
+            $leaveTypeName = 'إجازة سنة بدون راتب';
         }
 
-        // ✅ استخراج رقم الأمر والتاريخ من نمط "الامر XXXXفيYYYY/M/D" أو "بالامر XXXXفيYYYY/M/D"
-        // النمط: رقم ملتصق بـ "في" ثم تاريخ
+        // ✅ استخراج رقم الأمر والتاريخ - أنماط متعددة
+        // نمط 1: "الامر XXXXفيYYYY/M/D" أو "بالامر XXXXفيYYYY/M/D" (ملتصقين)
         if (preg_match('/(الامر|الأمر|بالامر|بالأمر|حسب الامر|حسب الأمر)\s*(\d+)\s*في\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/u', $segment, $orderMatches)) {
             $orderNumber = $orderMatches[2];
             $orderDate = $this->parseExcelDate($orderMatches[3]);
         }
+        // نمط 2: "بالامر XXXXفيYYYY/M/D" (بدون مسافة بين الرقم و "في")
+        elseif (preg_match('/(الامر|الأمر|بالامر|بالأمر|حسب الامر|حسب الأمر)\s*(\d+)في(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/u', $segment, $orderMatches)) {
+            $orderNumber = $orderMatches[2];
+            $orderDate = $this->parseExcelDate($orderMatches[3]);
+        }
+        // نمط 3: "الامر XXXX في YYYY/M/D" (مع مسافات)
+        elseif (preg_match('/(الامر|الأمر|بالامر|بالأمر|حسب الامر|حسب الأمر)\s+(\d+)\s+في\s+(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/u', $segment, $orderMatches)) {
+            $orderNumber = $orderMatches[2];
+            $orderDate = $this->parseExcelDate($orderMatches[3]);
+        }
+        // نمط 4: "الامر XXXX" (رقم فقط بدون تاريخ)
+        elseif (preg_match('/(الامر|الأمر|بالامر|بالأمر|حسب الامر|حسب الأمر)\s*(\d+)/u', $segment, $orderMatches)) {
+            $orderNumber = $orderMatches[2];
+            // محاولة استخراج التاريخ بشكل منفصل بعد الرقم
+            if (preg_match('/(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/', $segment, $dateMatches)) {
+                $orderDate = $this->parseExcelDate($dateMatches[1]);
+            }
+        }
 
-        // ✅ استخراج تاريخ الانفكاك من نمط "انفك YYYY/M/D" أو "انفك في YYYY/M/D"
+        // ✅ استخراج تاريخ الانفكاك - أنماط متعددة
+        // نمط 1: "انفك YYYY/M/D" أو "انفك في YYYY/M/D" أو "انفكت YYYY/M/D"
         if (preg_match('/(انفكاك|إنفكاك|انفك|انفكت)\s*(?:في)?\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/u', $segment, $releaseMatches)) {
             $releaseDate = $this->parseExcelDate($releaseMatches[2]);
         }
 
-        // ✅ استخراج تاريخ المباشرة من نمط "باشر في YYYY/M/D" أو "وباشر في YYYY/M/D"
-        // ✅ محدّث: يدعم "وباشر" و "ثم باشر" وغيرها
+        // ✅ استخراج تاريخ المباشرة - أنماط متعددة
+        // نمط 1: "باشر في YYYY/M/D" أو "وباشر في YYYY/M/D" أو "باشر YYYY/M/D"
         if (preg_match('/(?:و|ثم\s*)?(باشر|باشرت)\s*(?:في)?\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/u', $segment, $resumeMatches)) {
             $resumeDate = $this->parseExcelDate($resumeMatches[2]);
         }
 
-        // حساب تاريخ البداية (إذا كان لدينا تاريخ الأمر، نستخدمه كتاريخ بداية)
-        $startDate = $orderDate;
-
-        // حساب تاريخ النهاية (إذا كان لدينا تاريخ المباشرة، نستخدمه كتاريخ نهاية)
-        $endDate = $resumeDate;
-
-        // إذا لم يكن لدينا تاريخ بداية، نستخدم تاريخ الانفكاك
-        if (empty($startDate) && !empty($releaseDate)) {
-            $startDate = $releaseDate;
+        // ✅✅✅ الملاحظة الأولى: إذا لم يوجد تاريخ انفكاك، نستخدم تاريخ الأمر
+        if (empty($releaseDate) && !empty($orderDate)) {
+            $releaseDate = $orderDate;
         }
+
+        // حساب تاريخ البداية (تاريخ الأمر أو تاريخ الانفكاك)
+        $startDate = $orderDate ?? $releaseDate;
+
+        // حساب تاريخ النهاية (إذا كان لدينا تاريخ المباشرة)
+        $endDate = $resumeDate;
 
         return [
             'leave_type_name' => $leaveTypeName,
@@ -1536,21 +1589,43 @@ class EmployeeImportService
             'order_date' => $orderDate,
             'resume_date' => $resumeDate,
             'years' => $years,
-            'notes' => $years > 0
-                ? "إجازة {$years} سنة/سنوات - مستخرجة من الملاحظات"
-                : "إجازة - مستخرجة من الملاحظات",
+            'is_cut' => $isCut,
+            'needs_fallback_date' => empty($orderDate) && empty($releaseDate), // ✅ علامة لاستخدام تاريخ دخول الدرجة
+            'notes' => $this->buildLeaveNotes($years, $isCut),
         ];
+    }
+
+    /**
+     * بناء نص الملاحظات للإجازة
+     *
+     * @param int $years
+     * @param bool $isCut
+     * @return string
+     */
+    protected function buildLeaveNotes(int $years, bool $isCut): string
+    {
+        $notes = $years > 0
+            ? "إجازة {$years} سنة/سنوات - مستخرجة من الملاحظات"
+            : "إجازة - مستخرجة من الملاحظات";
+
+        if ($isCut) {
+            $notes .= ' (تم قطعها)';
+        }
+
+        return $notes;
     }
 
     /**
      * إنشاء أو تحديث إجازة للموظف
      * ✅ محدّث: تحديد الحالة بناءً على وجود تاريخ المباشرة وليس الانفكاك
+     * ✅ محدّث: يستخدم تاريخ دخول المرحلة كبديل إذا لم يوجد تاريخ أمر أو انفكاك
      *
      * @param Employee $employee
      * @param array $leaveData
+     * @param string|null $fallbackDate تاريخ دخول المرحلة كبديل
      * @return void
      */
-    protected function createOrUpdateLeave(Employee $employee, array $leaveData): void
+    protected function createOrUpdateLeave(Employee $employee, array $leaveData, ?string $fallbackDate = null): void
     {
         // البحث عن نوع الإجازة
         $leaveType = \App\Models\HR\LeaveType::where('name', $leaveData['leave_type_name'])->first();
@@ -1577,23 +1652,29 @@ class EmployeeImportService
         $existingLeave = $existingLeaveQuery->first();
 
         if (!$existingLeave) {
+            // ✅✅✅ الملاحظة الثانية: استخدام تاريخ دخول المرحلة كبديل إذا لم يوجد تاريخ أمر ولا انفكاك
+            $needsFallback = !empty($leaveData['needs_fallback_date']) && $leaveData['needs_fallback_date'] === true;
+
             // تحضير البيانات للإجازة الجديدة
-            // ✅ تاريخ البداية: إذا لم يكن موجوداً، نستخدم تاريخ الانفكاك أو التاريخ الحالي
+            // ✅ تاريخ البداية: إذا لم يكن موجوداً، نستخدم تاريخ الانفكاك، ثم تاريخ دخول المرحلة، ثم التاريخ الحالي
             $startDate = $leaveData['start_date']
                 ?? $leaveData['release_date']
-                ?? now();
+                ?? ($fallbackDate ?? now());
+
+            // ✅ تاريخ الانفكاك: نستخدم تاريخ دخول المرحلة كبديل إذا لم يوجد
+            $releaseDate = $leaveData['release_date'] ?? ($needsFallback ? $fallbackDate : null);
 
             $createData = [
                 'employee_id' => $employee->id,
                 'leave_type_id' => $leaveType->id,
                 'start_date' => $startDate,
-                'end_date' => $leaveData['end_date'],
+                'end_date' => $leaveData['end_date'] ?? null,
                 'notes' => $leaveData['notes'] ?? 'تم الاستيراد من ملف Excel',
             ];
 
             // ✅ إضافة معلومات الانفكاك إذا كانت موجودة
-            if (!empty($leaveData['release_date'])) {
-                $createData['release_date'] = $leaveData['release_date'];
+            if (!empty($releaseDate)) {
+                $createData['release_date'] = $releaseDate;
             }
 
             // ✅ إضافة تاريخ المباشرة (العودة) إذا كان موجوداً
@@ -1612,10 +1693,39 @@ class EmployeeImportService
 
             if (!empty($leaveData['release_order_number'])) {
                 $createData['release_order_number'] = $leaveData['release_order_number'];
-                // استخدام تاريخ الأمر إذا كان موجوداً، وإلا تاريخ الانفكاك
+                // استخدام تاريخ الأمر إذا كان موجوداً، وإلا تاريخ الانفكاك، ثم تاريخ دخول المرحلة
                 $createData['release_order_date'] = $leaveData['order_date']
                     ?? $leaveData['release_date']
+                    ?? $fallbackDate
                     ?? now();
+            }
+
+            // ✅✅✅ الملاحظة الثانية: حساب الفترة الفعلية للإجازات المقطوعة
+            // إجازة الخمس سنوات ممكن أن يقطعها الموظف، فتصبح مثلاً سنتان فقط
+            // نسجل 5 سنوات ولكن الفترة الفعلية تُحسب من الانفكاك للمباشرة
+            if (!empty($leaveData['resume_date']) && !empty($releaseDate)) {
+                try {
+                    $releaseDateObj = new \DateTime($releaseDate);
+                    $resumeDateObj = new \DateTime($leaveData['resume_date']);
+                    $actualDays = $releaseDateObj->diff($resumeDateObj)->days;
+                    $createData['excluded_days'] = $actualDays;
+
+                    // ✅ إضافة ملاحظة إذا كانت الإجازة مقطوعة (الفترة الفعلية أقل من المطلوبة)
+                    $yearsRequested = $leaveData['years'] ?? 0;
+                    $actualYears = round($actualDays / 365, 2);
+
+                    // إذا الفترة الفعلية أقل من المطلوبة بشكل ملحوظ، نعتبرها مقطوعة
+                    if ($yearsRequested > 0 && $actualYears < $yearsRequested - 0.5) {
+                        $createData['notes'] = ($createData['notes'] ?? '')
+                            . " | الفترة الفعلية: {$actualYears} سنة ({$actualDays} يوم) من أصل {$yearsRequested} سنة";
+                    }
+                } catch (\Exception $e) {
+                    Log::warning('خطأ في حساب الفترة الفعلية للإجازة', [
+                        'release_date' => $releaseDate,
+                        'resume_date' => $leaveData['resume_date'],
+                        'error' => $e->getMessage(),
+                    ]);
+                }
             }
 
             // إنشاء إجازة جديدة
