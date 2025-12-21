@@ -1506,10 +1506,15 @@ class EmployeeImportService
 
         if (!$existingLeave) {
             // تحضير البيانات للإجازة الجديدة
+            // ✅ تاريخ البداية: إذا لم يكن موجوداً، نستخدم تاريخ الانفكاك أو التاريخ الحالي
+            $startDate = $leaveData['start_date']
+                ?? $leaveData['release_date']
+                ?? now();
+
             $createData = [
                 'employee_id' => $employee->id,
                 'leave_type_id' => $leaveType->id,
-                'start_date' => $leaveData['start_date'] ?? now(),
+                'start_date' => $startDate,
                 'end_date' => $leaveData['end_date'],
                 'notes' => $leaveData['notes'] ?? 'تم الاستيراد من ملف Excel',
             ];

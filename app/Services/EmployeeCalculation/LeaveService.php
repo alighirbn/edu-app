@@ -345,12 +345,22 @@ class LeaveService
     /**
      * ✅ التحقق من وجود إجازة جارية مؤثرة
      * (صدر لها انفكاك ولم تنته بعد)
+     *
+     * الإجازة تعتبر جارية إذا:
+     * - صدر لها أمر انفكاك (release_date موجود)
+     * - ولم يباشر الموظف بعد (return_date null أو في المستقبل)
+     * - وليست ملغاة
      */
     public function hasActiveAffectingLeave(Employee $employee, string $affectsType = 'both'): bool
     {
         $query = EmployeeLeave::where('employee_id', $employee->id)
-            ->active()
-            ->whereNotNull('release_date'); // ✅ يجب أن يكون صدر انفكاك
+            ->whereNotNull('release_date') // ✅ يجب أن يكون صدر انفكاك
+            ->where(function ($q) {
+                // ✅ لم يباشر بعد أو تاريخ المباشرة في المستقبل
+                $q->whereNull('return_date')
+                  ->orWhere('return_date', '>', now());
+            })
+            ->where('status', '!=', 'cancelled'); // ✅ ليست ملغاة
 
         if ($affectsType === 'allowance') {
             $query->affectingAllowance();
