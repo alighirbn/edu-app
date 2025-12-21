@@ -90,6 +90,15 @@ return new class extends Migration
                 'created_at' => now(),
                 'updated_at' => now(),
             ],
+            [
+                'name' => 'إجازة أربع سنوات',
+                'name_en' => 'Four Years Leave Without Salary',
+                'affects_service' => 'both',
+                'is_active' => true,
+                'description' => 'إجازة أربع سنوات بدون راتب - توقف احتساب العلاوة والترفيع',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
         ]);
 
         // جدول سجل الإجازات للموظفين

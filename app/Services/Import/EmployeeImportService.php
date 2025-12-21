@@ -1372,6 +1372,7 @@ class EmployeeImportService
     /**
      * تقسيم النص إلى أجزاء منفصلة لكل إجازة أو عقوبة
      * يتجنب تقسيم التواريخ التي تستخدم "/" كفاصل
+     * ✅ محدّث: يربط تاريخ المباشرة بالإجازة السابقة إذا كان منفصلاً
      *
      * @param string $notes
      * @return array
@@ -1393,7 +1394,33 @@ class EmployeeImportService
             return str_replace('###DATE_SEP###', '/', $segment);
         }, $segments);
 
-        return $segments;
+        // ✅ معالجة الأجزاء التي تبدأ بـ "باشر" وليست إجازة - ربطها بالإجازة السابقة
+        $mergedSegments = [];
+        $lastLeaveIndex = -1;
+
+        foreach ($segments as $index => $segment) {
+            $segment = trim($segment);
+            if (empty($segment)) {
+                continue;
+            }
+
+            // التحقق إذا كان الجزء يبدأ بـ "باشر" أو "وباشر"
+            $startsWithResume = preg_match('/^(?:و)?باشر/u', $segment);
+            $hasLeaveKeyword = (mb_stripos($segment, 'اجازة') !== false || mb_stripos($segment, 'إجازة') !== false);
+
+            if ($startsWithResume && !$hasLeaveKeyword && $lastLeaveIndex >= 0) {
+                // ✅ ربط هذا الجزء بالإجازة السابقة
+                $mergedSegments[$lastLeaveIndex] .= ' ' . $segment;
+            } else {
+                $mergedSegments[] = $segment;
+                // تحديث مؤشر آخر إجازة
+                if ($hasLeaveKeyword) {
+                    $lastLeaveIndex = count($mergedSegments) - 1;
+                }
+            }
+        }
+
+        return $mergedSegments;
     }
 
     /**
@@ -1440,6 +1467,9 @@ class EmployeeImportService
 
         if ($years == 4 && $hasNominalSalary) {
             $leaveTypeName = 'اجازة 4 سنوات براتب اسمي';
+        } elseif ($years == 4) {
+            // ✅ إجازة 4 سنوات بدون راتب اسمي
+            $leaveTypeName = 'إجازة أربع سنوات';
         } elseif ($years >= 5) {
             if ($hasWithSalary && !$hasWithoutSalary) {
                 $leaveTypeName = 'إجازة دراسية';
@@ -1481,7 +1511,8 @@ class EmployeeImportService
         }
 
         // ✅ استخراج تاريخ المباشرة من نمط "باشر في YYYY/M/D" أو "وباشر في YYYY/M/D"
-        if (preg_match('/(باشر|باشرت)\s*(?:في)?\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/u', $segment, $resumeMatches)) {
+        // ✅ محدّث: يدعم "وباشر" و "ثم باشر" وغيرها
+        if (preg_match('/(?:و|ثم\s*)?(باشر|باشرت)\s*(?:في)?\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/u', $segment, $resumeMatches)) {
             $resumeDate = $this->parseExcelDate($resumeMatches[2]);
         }
 
@@ -1513,6 +1544,7 @@ class EmployeeImportService
 
     /**
      * إنشاء أو تحديث إجازة للموظف
+     * ✅ محدّث: تحديد الحالة بناءً على وجود تاريخ المباشرة وليس الانفكاك
      *
      * @param Employee $employee
      * @param array $leaveData
@@ -1530,11 +1562,19 @@ class EmployeeImportService
             return;
         }
 
-        // التحقق من وجود إجازة مشابهة
-        $existingLeave = EmployeeLeave::where('employee_id', $employee->id)
-            ->where('leave_type_id', $leaveType->id)
-            ->where('status', 'active')
-            ->first();
+        // ✅ التحقق من وجود إجازة مشابهة بنفس رقم الأمر أو نفس تاريخ الانفكاك
+        $existingLeaveQuery = EmployeeLeave::where('employee_id', $employee->id)
+            ->where('leave_type_id', $leaveType->id);
+
+        if (!empty($leaveData['release_order_number'])) {
+            $existingLeaveQuery->where('release_order_number', $leaveData['release_order_number']);
+        } elseif (!empty($leaveData['release_date'])) {
+            $existingLeaveQuery->where('release_date', $leaveData['release_date']);
+        } else {
+            $existingLeaveQuery->where('status', 'active');
+        }
+
+        $existingLeave = $existingLeaveQuery->first();
 
         if (!$existingLeave) {
             // تحضير البيانات للإجازة الجديدة
@@ -1551,24 +1591,46 @@ class EmployeeImportService
                 'notes' => $leaveData['notes'] ?? 'تم الاستيراد من ملف Excel',
             ];
 
-            // إضافة معلومات الانفكاك إذا كانت موجودة
+            // ✅ إضافة معلومات الانفكاك إذا كانت موجودة
             if (!empty($leaveData['release_date'])) {
                 $createData['release_date'] = $leaveData['release_date'];
-                // إذا كان هناك تاريخ انفكاك، فالإجازة منتهية
+            }
+
+            // ✅ إضافة تاريخ المباشرة (العودة) إذا كان موجوداً
+            if (!empty($leaveData['resume_date'])) {
+                $createData['return_date'] = $leaveData['resume_date'];
+            }
+
+            // ✅ تحديد الحالة بناءً على وجود تاريخ المباشرة
+            // إذا وجد تاريخ مباشرة → الإجازة منتهية (completed)
+            // إذا لم يوجد تاريخ مباشرة → الإجازة جارية (active) - الموظف لا يزال في إجازة
+            if (!empty($leaveData['resume_date'])) {
                 $createData['status'] = 'completed';
             } else {
-                // إذا لم يكن هناك تاريخ انفكاك، فالإجازة جارية
                 $createData['status'] = 'active';
             }
 
             if (!empty($leaveData['release_order_number'])) {
                 $createData['release_order_number'] = $leaveData['release_order_number'];
-                // استخدام نفس تاريخ الانفكاك كتاريخ لأمر الانفكاك إذا لم يكن محدداً
-                $createData['release_order_date'] = $leaveData['release_date'] ?? now();
+                // استخدام تاريخ الأمر إذا كان موجوداً، وإلا تاريخ الانفكاك
+                $createData['release_order_date'] = $leaveData['order_date']
+                    ?? $leaveData['release_date']
+                    ?? now();
             }
 
             // إنشاء إجازة جديدة
-            EmployeeLeave::create($createData);
+            $newLeave = EmployeeLeave::create($createData);
+
+            // ✅ تسجيل تفاصيل الإجازة للتشخيص
+            Log::info('تم إنشاء إجازة جديدة', [
+                'employee_id' => $employee->id,
+                'employee_name' => $employee->full_name,
+                'leave_type' => $leaveData['leave_type_name'],
+                'release_date' => $leaveData['release_date'] ?? null,
+                'resume_date' => $leaveData['resume_date'] ?? null,
+                'status' => $createData['status'],
+                'years' => $leaveData['years'] ?? null,
+            ]);
         }
     }
 
