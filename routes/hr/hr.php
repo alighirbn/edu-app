@@ -15,6 +15,7 @@ use App\Http\Controllers\HR\LeaveController;
 use App\Http\Controllers\HR\AbsenceController;
 use App\Http\Controllers\HR\RecalculationMonitorController;
 use App\Http\Controllers\HR\AccelerationManagementController;
+use App\Http\Controllers\Hr\AccelerationImportController;
 use App\Http\Controllers\HR\TrainingCourseController;
 
 Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
@@ -726,6 +727,34 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 Route::post('/update-statuses', [AccelerationManagementController::class, 'updateEligibleStatuses'])
                         ->middleware('permission:hr-acceleration-update-statuses')
                         ->name('update-statuses');
+        });
+
+        // ========== التسريعات المستوردة - Imported Accelerations (قرار 103) - مبسطة ==========
+        Route::prefix('acceleration-import')->name('acceleration-import.')->group(function () {
+                // 1. القائمة الرئيسية
+                Route::get('/', [AccelerationImportController::class, 'index'])
+                        ->middleware('permission:hr-acceleration-index')
+                        ->name('index');
+
+                // 2. تحديث البيانات
+                Route::put('/{id}', [AccelerationImportController::class, 'update'])
+                        ->middleware('permission:hr-acceleration-index')
+                        ->name('update');
+
+                // 3. إنشاء أمر احتساب شهادة من السجلات المستوردة
+                Route::post('/create-placement-order', [AccelerationImportController::class, 'createPlacementOrder'])
+                        ->middleware('permission:hr-acceleration-execute')
+                        ->name('create-placement-order');
+
+                // 4. تحديث حالة السجلات بعد تنفيذ الأمر
+                Route::post('/mark-processed/{orderId}', [AccelerationImportController::class, 'markAsProcessed'])
+                        ->middleware('permission:hr-acceleration-execute')
+                        ->name('mark-processed');
+
+                // 5. حذف السجل
+                Route::delete('/{id}', [AccelerationImportController::class, 'destroy'])
+                        ->middleware('permission:hr-acceleration-index')
+                        ->name('destroy');
         });
 
         // ========== الدورات التدريبية - Training Courses ==========

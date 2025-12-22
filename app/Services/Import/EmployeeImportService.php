@@ -220,6 +220,9 @@ class EmployeeImportService
 
                         // معالجة العقوبات
                         $this->processPenalties($existingEmployee, $employeeData);
+
+                        // معالجة التسريع (قرار 103)
+                        $this->processAcceleration($existingEmployee, $employeeData);
                     } else {
                         $importLog->incrementStats('skipped');
                     }
@@ -239,6 +242,9 @@ class EmployeeImportService
 
                         // معالجة العقوبات
                         $this->processPenalties($newEmployee, $employeeData);
+
+                        // معالجة التسريع (قرار 103)
+                        $this->processAcceleration($newEmployee, $employeeData);
                     } else {
                         $importLog->incrementStats('skipped');
                     }
@@ -2178,4 +2184,201 @@ class EmployeeImportService
             ]);
         }
     }
+
+    /**
+     * معالجة التسريع للموظف من الملاحظات (قرار 103)
+     *
+     * @param Employee $employee
+     * @param array $data
+     * @return void
+     */
+    protected function processAcceleration(Employee $employee, array $data): void
+    {
+        // جمع الملاحظات
+        $allNotes = [];
+        if (!empty($data['notes'])) {
+            $allNotes[] = trim($data['notes']);
+        }
+
+        if (empty($allNotes)) {
+            return;
+        }
+
+        $combinedNotes = implode(' | ', $allNotes);
+
+        // تحليل الملاحظات للبحث عن التسريع
+        $accelerationData = $this->parseAccelerationFromNotes($combinedNotes);
+
+        if ($accelerationData) {
+            try {
+                $this->createAccelerationRecord($employee, $accelerationData, $combinedNotes, $data);
+            } catch (\Exception $e) {
+                Log::error('خطأ في إنشاء سجل التسريع', [
+                    'employee_id' => $employee->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+    }
+
+    /**
+     * تحليل الملاحظات للبحث عن بيانات التسريع (قرار 103)
+     *
+     * @param string $notes
+     * @return array|null
+     */
+    protected function parseAccelerationFromNotes(string $notes): ?array
+    {
+        $notes = trim($notes);
+
+        if (empty($notes)) {
+            return null;
+        }
+
+        // التحقق من وجود إشارة للتسريع أو القرار 103
+        $hasAcceleration = false;
+
+        // أنماط التعرف على التسريع
+        $accelerationPatterns = [
+            '/تسريع\s*103/ui',
+            '/103\s*تسريع/ui',
+            '/قرار\s*103/ui',
+            '/\b103\b/u',
+        ];
+
+        foreach ($accelerationPatterns as $pattern) {
+            if (preg_match($pattern, $notes)) {
+                $hasAcceleration = true;
+                break;
+            }
+        }
+
+        if (!$hasAcceleration) {
+            return null;
+        }
+
+        $result = [
+            'decision_number' => '103',
+            'graduation_date' => null,
+            'acceleration_date' => null,
+            'training_course' => null,
+        ];
+
+        // استخراج تاريخ التخرج بأنماط مختلفة
+        $graduationPatterns = [
+            // تاريخ التخرج في YYYY/MM/DD أو YYYY/M/D
+            '/تاريخ\s*التخرج\s*(?:في|:)?\s*(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/ui',
+            // التخرج في YYYY/MM/DD
+            '/التخرج\s*(?:في|:)?\s*(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/ui',
+            // متخرج YYYY/MM/DD
+            '/متخرج\s*(?:في|:)?\s*(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/ui',
+            // تخرج بتاريخ YYYY/MM/DD
+            '/تخرج\s*بتاريخ\s*(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/ui',
+            // تاريخ التخرج YYYY/MM/DD (بدون "في")
+            '/تاريخ\s*التخرج\s+(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/ui',
+            // YYYY/MM/DD بعد تسريع 103 مباشرة (سطر جديد)
+            '/تسريع\s*103\s*[\r\n]+\s*(\d{4})[\/\-](\d{1,2})(?:[\/\-](\d{1,2}))?/ui',
+            // YYYY/MM فقط (شهر وسنة)
+            '/تسريع\s*103\s*[\r\n]+\s*(\d{4})[\/\-](\d{1,2})(?![\/\-])/ui',
+        ];
+
+        foreach ($graduationPatterns as $pattern) {
+            if (preg_match($pattern, $notes, $matches)) {
+                $year = $matches[1];
+                $month = str_pad($matches[2], 2, '0', STR_PAD_LEFT);
+                $day = isset($matches[3]) && !empty($matches[3]) ? str_pad($matches[3], 2, '0', STR_PAD_LEFT) : '01';
+                $result['graduation_date'] = "{$year}-{$month}-{$day}";
+                break;
+            }
+        }
+
+        // استخراج تاريخ التسريع
+        $accelerationDatePatterns = [
+            // التسريع من YYYY/MM/DD
+            '/التسريع\s*(?:من|في|:)\s*(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/ui',
+            // تسريع 103 في YYYY/MM/DD
+            '/تسريع\s*103\s*(?:في|:)\s*(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/ui',
+        ];
+
+        foreach ($accelerationDatePatterns as $pattern) {
+            if (preg_match($pattern, $notes, $matches)) {
+                $year = $matches[1];
+                $month = str_pad($matches[2], 2, '0', STR_PAD_LEFT);
+                $day = str_pad($matches[3], 2, '0', STR_PAD_LEFT);
+                $result['acceleration_date'] = "{$year}-{$month}-{$day}";
+                break;
+            }
+        }
+
+        // استخراج بيانات الدورة التدريبية
+        // دورة تدريبية بالامر XXXX في YYYY/MM/DD
+        $trainingPattern = '/دورة\s*تدريبية\s*بالامر\s*(\d+)\s*(?:في|:)\s*(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/ui';
+        if (preg_match($trainingPattern, $notes, $matches)) {
+            $result['training_course'] = [
+                'order_number' => $matches[1],
+                'date' => "{$matches[2]}-" . str_pad($matches[3], 2, '0', STR_PAD_LEFT) . "-" . str_pad($matches[4], 2, '0', STR_PAD_LEFT),
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * إنشاء سجل التسريع للموظف
+     *
+     * @param Employee $employee
+     * @param array $accelerationData
+     * @param string $notes
+     * @param array $data
+     * @return void
+     */
+    protected function createAccelerationRecord(Employee $employee, array $accelerationData, string $notes, array $data): void
+    {
+        // تسجيل المعلومات للمراجعة
+        Log::info('تم اكتشاف تسريع قرار 103 من الملاحظات', [
+            'employee_id' => $employee->id,
+            'employee_name' => $employee->full_name,
+            'graduation_date' => $accelerationData['graduation_date'],
+            'training_course' => $accelerationData['training_course'],
+            'notes' => $notes,
+        ]);
+
+        // استخراج معلومات الشهادة من حقل الشهادة باستخدام الدوال المحسنة
+        $academicAchievementId = null;
+        if (!empty($data['academic_achievement'])) {
+            $normalizedAchievement = $this->normalizeAcademicAchievement($data['academic_achievement']);
+            if ($normalizedAchievement) {
+                $academicAchievementId = $this->findOrCreateAcademicAchievement($normalizedAchievement);
+            }
+        }
+
+        // استخراج الراتب القديم من حقل الراتب القديم
+        $oldSalary = !empty($data['nominal_salary']) ? (float) $data['nominal_salary'] : null;
+
+        // التحقق من وجود سجل تسريع سابق
+        $existingAcceleration = \App\Models\HR\EmployeeAccelerationImport::where('employee_id', $employee->id)
+            ->first();
+
+        $recordData = [
+            'graduation_date' => $accelerationData['graduation_date'],
+            'training_order_number' => $accelerationData['training_course']['order_number'] ?? null,
+            'training_date' => $accelerationData['training_course']['date'] ?? null,
+            'notes' => $notes,
+            'academic_achievement_id' => $academicAchievementId,
+            'extracted_job_title_id' => $employee->job_title_id,
+            'old_salary' => $oldSalary,
+        ];
+
+        if ($existingAcceleration) {
+            // تحديث السجل الموجود
+            $existingAcceleration->update($recordData);
+        } else {
+            // إنشاء سجل جديد
+            \App\Models\HR\EmployeeAccelerationImport::create(array_merge($recordData, [
+                'employee_id' => $employee->id,
+                'status' => 'pending',
+            ]));
+        }
+    }
+
 }
