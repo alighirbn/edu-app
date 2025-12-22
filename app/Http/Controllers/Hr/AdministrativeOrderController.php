@@ -101,7 +101,7 @@ class AdministrativeOrderController extends Controller
     }
 
     /**
-     * ✅ إنشاء قائمة علاوات (محدّث مع التحقق من Lock)
+     * ✅ إنشاء قائمة علاوات (محدّث مع التحقق من Lock ودعم الفلتر)
      */
     public function storeAllowanceList(Request $request)
     {
@@ -121,6 +121,17 @@ class AdministrativeOrderController extends Controller
 
         $employeeIds = $request->input('employee_ids');
 
+        // ✅ إذا لم يتم اختيار موظفين محددين، تحقق من الفلتر
+        if (empty($employeeIds) && $request->has('all_eligible')) {
+            $filteredEmployeeIds = $request->input('filtered_employee_ids');
+            $appreciationFilter = $request->input('appreciation_filter', 'all');
+
+            // ✅ إذا كان هناك فلتر مطبق (ليس "all")، استخدم IDs المفلترة
+            if ($appreciationFilter !== 'all' && !empty($filteredEmployeeIds)) {
+                $employeeIds = array_map('intval', explode(',', $filteredEmployeeIds));
+            }
+        }
+
         $result = $this->service->createAllowanceOrder($employeeIds);
 
         if ($result['success']) {
@@ -133,7 +144,7 @@ class AdministrativeOrderController extends Controller
     }
 
     /**
-     * ✅ إنشاء قائمة ترفيعات (محدّث مع التحقق من Lock)
+     * ✅ إنشاء قائمة ترفيعات (محدّث مع التحقق من Lock ودعم الفلتر)
      */
     public function storePromotionList(Request $request)
     {
@@ -152,6 +163,17 @@ class AdministrativeOrderController extends Controller
         }
 
         $employeeIds = $request->input('employee_ids');
+
+        // ✅ إذا لم يتم اختيار موظفين محددين، تحقق من الفلتر
+        if (empty($employeeIds) && $request->has('all_eligible')) {
+            $filteredEmployeeIds = $request->input('filtered_employee_ids');
+            $appreciationFilter = $request->input('appreciation_filter', 'all');
+
+            // ✅ إذا كان هناك فلتر مطبق (ليس "all")، استخدم IDs المفلترة
+            if ($appreciationFilter !== 'all' && !empty($filteredEmployeeIds)) {
+                $employeeIds = array_map('intval', explode(',', $filteredEmployeeIds));
+            }
+        }
 
         $result = $this->service->createPromotionOrder($employeeIds);
 
@@ -498,10 +520,11 @@ class AdministrativeOrderController extends Controller
                 'total' => $totalCount,
             ]);
 
-            // ⚡ تحسين الأداء: استخدام البيانات المحسوبة مسبقاً بدون إعادة حساب
+            // ⚡⚡⚡ تحسين الأداء: جلب عدد كتب الشكر دفعة واحدة لكل الموظفين (بدلاً من N+1 Query)
             $appreciationService = new \App\Services\EmployeeCalculation\AppreciationService();
+            $appreciationCounts = $appreciationService->getUnusedLettersCountBatch($eligibleEmployees, 'allowance');
 
-            $employees = $eligibleEmployees->map(function ($employee) use ($appreciationService) {
+            $employees = $eligibleEmployees->map(function ($employee) use ($appreciationCounts) {
                 return [
                     'id' => $employee->id,
                     'full_name' => $employee->full_name,
@@ -511,7 +534,7 @@ class AdministrativeOrderController extends Controller
                     'next_allowance_date' => $employee->next_allowance_date,
                     'old_salary' => $employee->nominal_salary,
                     'new_salary' => 0, // سيتم حسابه عند إنشاء القائمة
-                    'appreciation_count' => $appreciationService->getUnusedLettersCount($employee, 'allowance'), // ✅ عدد كتب الشكر غير المستخدمة
+                    'appreciation_count' => $appreciationCounts[$employee->id] ?? 0, // ✅ من البيانات المحسوبة مسبقاً
                 ];
             });
 
@@ -568,10 +591,11 @@ class AdministrativeOrderController extends Controller
                 'total' => $totalCount,
             ]);
 
-            // ⚡ تحسين الأداء: استخدام البيانات المحسوبة مسبقاً بدون إعادة حساب
+            // ⚡⚡⚡ تحسين الأداء: جلب عدد كتب الشكر دفعة واحدة لكل الموظفين (بدلاً من N+1 Query)
             $appreciationService = new \App\Services\EmployeeCalculation\AppreciationService();
+            $appreciationCounts = $appreciationService->getUnusedLettersCountBatch($eligibleEmployees, 'promotion');
 
-            $employees = $eligibleEmployees->map(function ($employee) use ($appreciationService) {
+            $employees = $eligibleEmployees->map(function ($employee) use ($appreciationCounts) {
                 return [
                     'id' => $employee->id,
                     'full_name' => $employee->full_name,
@@ -581,7 +605,7 @@ class AdministrativeOrderController extends Controller
                     'next_promotion_date' => $employee->next_promotion_date, // ✅ محسوب مسبقاً
                     'old_salary' => $employee->nominal_salary,
                     'new_grade' => $employee->job_grade_id - 1,
-                    'appreciation_count' => $appreciationService->getUnusedLettersCount($employee, 'promotion'), // ✅ عدد كتب الشكر غير المستخدمة
+                    'appreciation_count' => $appreciationCounts[$employee->id] ?? 0, // ✅ من البيانات المحسوبة مسبقاً
                 ];
             });
 

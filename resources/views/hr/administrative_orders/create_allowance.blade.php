@@ -100,6 +100,12 @@
                                     </label>
                                 </div>
 
+                                {{-- ✅ حقل مخفي لتخزين الفلتر الحالي --}}
+                                <input type="hidden" name="appreciation_filter" id="appreciation_filter" value="all">
+
+                                {{-- ✅ حقل مخفي لتخزين IDs الموظفين المفلترين --}}
+                                <input type="hidden" name="filtered_employee_ids" id="filtered_employee_ids" value="">
+
                                 <hr class="border-gray-200">
 
                                 {{-- اختيار موظفين محددين (اختياري) --}}
@@ -120,6 +126,14 @@
                         {{-- أزرار الإجراء --}}
                         <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                             <div class="p-6 text-center space-y-3">
+                                {{-- ✅ مؤشر الفلتر المطبق --}}
+                                <div id="filter-indicator" class="hidden mb-3 p-2 bg-yellow-50 border border-yellow-200 rounded-md text-sm text-yellow-800">
+                                    <i class="fas fa-filter ml-1"></i>
+                                    <span id="filter-indicator-text">سيتم إنشاء القائمة للموظفين المفلترين فقط</span>
+                                    <br>
+                                    <span id="filter-indicator-count" class="font-bold"></span>
+                                </div>
+
                                 <button type="submit"
                                     class="w-full inline-flex items-center justify-center px-4 py-3 bg-blue-600 border border-transparent rounded-md font-semibold text-sm text-white tracking-widest hover:bg-blue-700 active:bg-blue-800 focus:outline-none focus:ring ring-blue-300 transition">
                                     <i class="fas fa-check-circle ml-2"></i>
@@ -290,6 +304,10 @@
                             allEmployees = employees; // ✅ حفظ جميع الموظفين
                             displayEligibleEmployees(employees, response.total_count, response.message);
                             fillSelect2(employees);
+
+                            // ✅ تحديث الحقول المخفية بجميع IDs عند التحميل الأولي
+                            let allIds = employees.map(emp => emp.id);
+                            $('#filtered_employee_ids').val(allIds.join(','));
                         } else {
                             showError(response.message || 'لا يوجد موظفين مستحقين');
                         }
@@ -384,9 +402,50 @@
                     filteredEmployees = allEmployees.filter(emp => parseInt(emp.appreciation_count || 0) >= 3);
                 }
 
+                // ✅ تحديث الحقول المخفية
+                $('#appreciation_filter').val(filter);
+
+                // ✅ تخزين IDs الموظفين المفلترين
+                let filteredIds = filteredEmployees.map(emp => emp.id);
+                $('#filtered_employee_ids').val(filteredIds.join(','));
+
+                // ✅ تحديث مؤشر الفلتر
+                updateFilterIndicator(filter, filteredEmployees.length, allEmployees.length);
+
                 // إعادة عرض الجدول
                 displayEligibleEmployees(filteredEmployees, allEmployees.length, null);
             });
+
+            // ✅ دالة لتحديث مؤشر الفلتر
+            function updateFilterIndicator(filter, filteredCount, totalCount) {
+                let indicator = $('#filter-indicator');
+                let text = $('#filter-indicator-text');
+                let count = $('#filter-indicator-count');
+
+                if (filter === 'all') {
+                    indicator.addClass('hidden');
+                } else {
+                    let filterName = '';
+                    switch (filter) {
+                        case '0':
+                            filterName = 'بدون كتب شكر';
+                            break;
+                        case '1':
+                            filterName = 'كتاب شكر واحد';
+                            break;
+                        case '2':
+                            filterName = 'كتابان شكر';
+                            break;
+                        case '3+':
+                            filterName = 'ثلاثة كتب شكر أو أكثر';
+                            break;
+                    }
+
+                    text.text('سيتم إنشاء القائمة للموظفين الذين لديهم: ' + filterName);
+                    count.text('عدد الموظفين: ' + filteredCount + ' من أصل ' + totalCount);
+                    indicator.removeClass('hidden');
+                }
+            }
 
             // 📌 تعبئة Select2 بالموظفين المستحقين فقط
             function fillSelect2(employees) {

@@ -12,14 +12,14 @@ class AppreciationService
 {
     /**
      * ✅ حساب القدم بالأشهر من كتب الشكر منذ تاريخ معين (مع دعم كتب رئيس الوزراء)
-     * 
+     *
      * القواعد:
      * - كتاب شكر اعتيادي = 1 شهر
      * - كتاب شكر من رئيس الوزراء = 6 أشهر
      * - الحد الأقصى: 3 كتب اعتيادية = 3 أشهر
      * - إذا كان هناك كتاب رئيس وزراء + 2 اعتيادي = 8 أشهر (6+2)
      * - لا يمكن احتساب كتابين من رئيس الوزراء في نفس السنة
-     * 
+     *
      * @param Employee $employee
      * @param Carbon $fromDate تاريخ البداية (آخر علاوة/ترفيع أو بداية الدرجة)
      * @param string $purpose 'allowance' or 'promotion'
@@ -606,32 +606,128 @@ class AppreciationService
         return array_merge($pmLetters, $regularLetters);
     }
 
+
+
     /**
-     * ✅ حساب عدد كتب الشكر غير المستخدمة للعلاوة
+     * ⚡⚡⚡ حساب عدد كتب الشكر غير المستخدمة لمجموعة موظفين (Batch - محسّن للأداء)
      *
-     * @param Employee $employee
+     * @param \Illuminate\Support\Collection $employees مجموعة الموظفين
      * @param string $purpose 'allowance' or 'promotion'
-     * @return int عدد الكتب غير المستخدمة
+     * @return array [employee_id => count]
      */
-    public function getUnusedLettersCount(Employee $employee, string $purpose = 'allowance'): int
+    public function getUnusedLettersCountBatch($employees, string $purpose = 'allowance'): array
     {
-        $startDate = $employee->appointment_date
-            ?? $employee->career_stage_date
-            ?? $employee->job_grade_date;
+        $employeeIds = $employees->pluck('id')->toArray();
+        $result = array_fill_keys($employeeIds, 0);
 
-        if (!$startDate) {
-            return 0;
+        if (empty($employeeIds)) {
+            return $result;
         }
 
-        $startYear = Carbon::parse($startDate)->year;
-        $endYear = now()->year;
-        $totalCount = 0;
+        // تحديد نطاق السنوات
+        $minYear = $employees->min(function ($emp) {
+            $date = $emp->appointment_date ?? $emp->career_stage_date ?? $emp->job_grade_date;
+            return $date ? Carbon::parse($date)->year : now()->year;
+        });
+        $maxYear = now()->year;
 
-        for ($year = $startYear; $year <= $endYear; $year++) {
-            $letters = $this->getAvailableLettersForEmployee($employee, $year, $purpose);
-            $totalCount += count($letters);
+        // ⚡ جلب كل الكتب الفردية دفعة واحدة
+        $individualLetters = AppreciationLetter::where('type', 'individual')
+            ->whereBetween('year', [$minYear, $maxYear])
+            ->whereHas('employees', fn($q) => $q->whereIn('employee_id', $employeeIds))
+            ->with([
+                'employees' => fn($q) => $q->whereIn('employee_id', $employeeIds),
+                'regularUsages' => fn($q) => $q->whereIn('employee_id', $employeeIds)->where('used_for', $purpose),
+                'pmUsages' => fn($q) => $q->whereIn('employee_id', $employeeIds)->where('used_for', $purpose),
+            ])
+            ->get();
+
+        // ⚡ جلب كل الكتب الجماعية دفعة واحدة
+        $collectiveLetters = AppreciationLetter::where('type', 'collective')
+            ->whereBetween('year', [$minYear, $maxYear])
+            ->with([
+                'criteria',
+                'regularUsages' => fn($q) => $q->whereIn('employee_id', $employeeIds)->where('used_for', $purpose),
+                'pmUsages' => fn($q) => $q->whereIn('employee_id', $employeeIds)->where('used_for', $purpose),
+            ])
+            ->get();
+
+        // تجميع الاستخدامات للوصول السريع
+        $regularUsagesMap = [];
+        $pmUsagesMap = [];
+
+        foreach ($individualLetters as $letter) {
+            foreach ($letter->regularUsages as $usage) {
+                $regularUsagesMap[$letter->id][$usage->employee_id][$usage->year] = true;
+            }
+            foreach ($letter->pmUsages as $usage) {
+                $pmUsagesMap[$letter->id][$usage->employee_id][$usage->year] = true;
+            }
         }
 
-        return $totalCount;
+        foreach ($collectiveLetters as $letter) {
+            foreach ($letter->regularUsages as $usage) {
+                $regularUsagesMap[$letter->id][$usage->employee_id][$usage->year] = true;
+            }
+            foreach ($letter->pmUsages as $usage) {
+                $pmUsagesMap[$letter->id][$usage->employee_id][$usage->year] = true;
+            }
+        }
+
+        // ⚡ معالجة كل موظف
+        foreach ($employees as $employee) {
+            $startDate = $employee->appointment_date ?? $employee->career_stage_date ?? $employee->job_grade_date;
+            if (!$startDate) {
+                continue;
+            }
+
+            $empStartYear = Carbon::parse($startDate)->year;
+            $count = 0;
+
+            // الكتب الفردية
+            foreach ($individualLetters as $letter) {
+                if ($letter->year < $empStartYear) continue;
+
+                // التحقق من أن الموظف مرتبط بالكتاب
+                $isLinked = $letter->employees->contains('id', $employee->id);
+                if (!$isLinked) continue;
+
+                // التحقق من الاستخدام
+                $isUsed = false;
+                if ($letter->letter_category === 'prime_minister') {
+                    $isUsed = isset($pmUsagesMap[$letter->id][$employee->id][$letter->year]);
+                } else {
+                    $isUsed = isset($regularUsagesMap[$letter->id][$employee->id][$letter->year]);
+                }
+
+                if (!$isUsed) {
+                    $count++;
+                }
+            }
+
+            // الكتب الجماعية
+            foreach ($collectiveLetters as $letter) {
+                if ($letter->year < $empStartYear) continue;
+
+                // التحقق من انطباق المعايير
+                if (!$letter->appliesToEmployee($employee)) continue;
+
+                // التحقق من الاستخدام
+                $isUsed = false;
+                if ($letter->letter_category === 'prime_minister') {
+                    $isUsed = isset($pmUsagesMap[$letter->id][$employee->id][$letter->year]);
+                } else {
+                    $isUsed = isset($regularUsagesMap[$letter->id][$employee->id][$letter->year]);
+                }
+
+                if (!$isUsed) {
+                    $count++;
+                }
+            }
+
+            $result[$employee->id] = $count;
+        }
+
+        return $result;
     }
 }
