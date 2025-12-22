@@ -1244,27 +1244,185 @@ class EmployeeImportService
             return null;
         }
 
-        // تنظيف النص
-        $achievementName = trim($achievementName);
+        // استخراج اسم الشهادة المعياري
+        $normalizedName = $this->normalizeAcademicAchievement($achievementName);
+
+        if (empty($normalizedName)) {
+            return null;
+        }
 
         // البحث عن الشهادة (بحث دقيق)
-        $achievement = Academic_Achievement::where('academic_achievement', $achievementName)->first();
+        $achievement = Academic_Achievement::where('academic_achievement', $normalizedName)->first();
 
         if ($achievement) {
             return $achievement->id;
         }
-
-        // محاولة بحث تقريبي (LIKE)
-        $achievement = Academic_Achievement::where('academic_achievement', 'LIKE', '%' . $achievementName . '%')
-            ->orWhere('academic_achievement', 'LIKE', $achievementName . '%')
-            ->first();
-
-        if ($achievement) {
-            return $achievement->id;
-        }
-
 
         return null;
+    }
+
+    /**
+     * تطبيع اسم الشهادة الدراسية واستخراج الشهادة المعيارية
+     *
+     * @param string $rawText النص الخام من حقل الشهادة
+     * @return string|null اسم الشهادة المعياري أو null
+     */
+    protected function normalizeAcademicAchievement(string $rawText): ?string
+    {
+        // تنظيف النص
+        $text = trim($rawText);
+
+        // إزالة علامات الاقتباس والأسطر الجديدة
+        $text = str_replace(['"', "\r", "\n"], ' ', $text);
+
+        // تحويل المسافات المتعددة إلى مسافة واحدة
+        $text = preg_replace('/\s+/', ' ', $text);
+        $text = trim($text);
+
+        if (empty($text)) {
+            return null;
+        }
+
+        // أخذ أول جزء قبل السلاش (/) أو الفاصل
+        // مثال: "ماجستير/محاسبة" → "ماجستير"
+        // مثال: "بكالوريوس / ادارة اعمال" → "بكالوريوس"
+        $parts = preg_split('/[\/\\\\]/', $text);
+        $mainPart = trim($parts[0] ?? $text);
+
+        // إذا كان الجزء الأول فارغًا أو تخصص فقط، جرب الجزء الثاني
+        if (empty($mainPart) || $this->isSpecializationOnly($mainPart)) {
+            $mainPart = trim($parts[1] ?? $mainPart);
+        }
+
+        // إزالة "ال" التعريف من البداية
+        $mainPart = preg_replace('/^ال/', '', $mainPart);
+
+        // إزالة الكلمات الإضافية في النهاية
+        $mainPart = preg_replace('/\s+(بعد التعيين|وقف|شيعي|سني|اسلامي|مهني|تجارة|صناعي|زراعي|فني|تقني).*$/iu', '', $mainPart);
+
+        // تحويل النص إلى صيغة معيارية
+        $mainPart = trim($mainPart);
+
+        // خريطة الأنماط إلى الشهادات المعيارية
+        $patterns = [
+            // دكتوراه
+            'دكتوراه' => 'دكتوراه',
+            'دكتوراة' => 'دكتوراه',
+
+            // ماجستير
+            'ماجستير' => 'ماجستير',
+            'ماجيستير' => 'ماجستير',
+
+            // دبلوم عالي
+            'دبلوم عالي' => 'دبلوم عالي',
+
+            // بكالوريوس
+            'بكالوريوس' => 'بكلوريوس',
+            'بكلوريوس' => 'بكلوريوس',
+            'البكالوريوس' => 'بكلوريوس',
+            'البكلوريوس' => 'بكلوريوس',
+            'بكالريوس' => 'بكلوريوس',
+            'ادارة واقتصاد' => 'بكلوريوس',
+            'ادارة اعمال' => 'بكلوريوس',
+            'اداب' => 'بكلوريوس',
+            'علوم' => 'بكلوريوس',
+            'تربية' => 'بكلوريوس',
+            'محاسبة' => 'بكلوريوس',
+            'قانون' => 'بكلوريوس',
+
+            // دبلوم
+            'دبلوم' => 'دبلوم',
+            'معهد تقني' => 'دبلوم',
+            'معهد' => 'دبلوم',
+            'دبلوم تقني' => 'دبلوم',
+            'دبلوم فني' => 'دبلوم',
+            'معهد تكنولوجي' => 'دبلوم',
+
+            // اعدادية
+            'اعدادية' => 'اعدادية',
+            'الاعدادية' => 'اعدادية',
+
+            // متوسطة
+            'متوسطة' => 'متوسطة',
+            'المتوسطة' => 'متوسطة',
+
+            // ابتدائية
+            'ابتدائية' => 'ابتدائية',
+            'الابتدائية' => 'ابتدائية',
+            'الابتداية' => 'ابتدائية',
+
+            // بدون شهادة / محو أمية
+            'محو' => 'بدون شهادة',
+            'محو أمية' => 'بدون شهادة',
+            'محو امية' => 'بدون شهادة',
+            'بدون شهادة' => 'بدون شهادة',
+            'بدون شهاده' => 'بدون شهادة',
+        ];
+
+        // البحث في الخريطة (بحث دقيق أولاً)
+        $lowerPart = mb_strtolower($mainPart, 'UTF-8');
+        foreach ($patterns as $pattern => $standard) {
+            if ($lowerPart === mb_strtolower($pattern, 'UTF-8')) {
+                return $standard;
+            }
+        }
+
+        // بحث تقريبي (يبدأ بـ)
+        foreach ($patterns as $pattern => $standard) {
+            if (mb_strpos($lowerPart, mb_strtolower($pattern, 'UTF-8')) === 0) {
+                return $standard;
+            }
+        }
+
+        // بحث تقريبي (يحتوي على) - مع ترتيب الأولوية
+        $priorityOrder = [
+            'دكتوراه', 'دكتوراة',
+            'ماجستير', 'ماجيستير',
+            'دبلوم عالي',
+            'بكالوريوس', 'بكلوريوس', 'البكالوريوس',
+            'دبلوم تقني', 'دبلوم فني', 'دبلوم',
+            'معهد تقني', 'معهد تكنولوجي', 'معهد',
+            'اعدادية', 'الاعدادية',
+            'متوسطة', 'المتوسطة',
+            'ابتدائية', 'الابتدائية', 'الابتداية',
+            'محو', 'بدون شهادة', 'بدون شهاده',
+        ];
+
+        foreach ($priorityOrder as $pattern) {
+            if (mb_strpos($lowerPart, mb_strtolower($pattern, 'UTF-8')) !== false) {
+                return $patterns[$pattern];
+            }
+        }
+
+        // إذا لم نجد تطابق، نرجع null
+        return null;
+    }
+
+    /**
+     * التحقق مما إذا كان النص تخصصًا فقط وليس شهادة
+     *
+     * @param string $text
+     * @return bool
+     */
+    protected function isSpecializationOnly(string $text): bool
+    {
+        $specializations = [
+            'محاسبة', 'ادارة اعمال', 'اقتصاد', 'قانون', 'حاسبات', 'حاسوب',
+            'كهرباء', 'ميكانيك', 'مدني', 'معماري', 'كيمياء', 'فيزياء',
+            'رياضيات', 'لغة عربية', 'لغة انكليزية', 'انكليزي', 'جغرافية',
+            'تاريخ', 'فلسفة', 'علم نفس', 'اجتماع', 'سكرتارية', 'مساحة',
+            'زراعة', 'طب', 'صيدلة', 'تمريض', 'هندسة', 'علوم'
+        ];
+
+        $lowerText = mb_strtolower(trim($text), 'UTF-8');
+
+        foreach ($specializations as $spec) {
+            if ($lowerText === mb_strtolower($spec, 'UTF-8')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
