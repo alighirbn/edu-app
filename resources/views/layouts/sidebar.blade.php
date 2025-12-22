@@ -1,32 +1,44 @@
 <style>
-    /* Custom Scrollbar */
+    /* Glassmorphism Sidebar - Apple Style */
+    #sidebarmenu {
+        background: rgba(255, 255, 255, 0.05);
+        backdrop-filter: blur(20px) saturate(180%);
+        -webkit-backdrop-filter: blur(20px) saturate(180%);
+        border-right: 1px solid rgba(255, 255, 255, 0.15);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+    }
+
+    /* Custom Scrollbar with Glass Effect */
     #sidebarmenu::-webkit-scrollbar {
         width: 6px;
     }
 
     #sidebarmenu::-webkit-scrollbar-track {
-        background: rgba(0, 0, 0, 0.1);
+        background: rgba(255, 255, 255, 0.05);
         border-radius: 10px;
     }
 
     #sidebarmenu::-webkit-scrollbar-thumb {
-        background: rgba(255, 255, 255, 0.3);
+        background: rgba(255, 255, 255, 0.2);
         border-radius: 10px;
         transition: background 0.3s ease;
+        backdrop-filter: blur(10px);
     }
 
     #sidebarmenu::-webkit-scrollbar-thumb:hover {
-        background: rgba(255, 255, 255, 0.5);
+        background: rgba(255, 255, 255, 0.35);
     }
 
-    /* Logo Container */
+    /* Logo Container with Glass Effect */
     .sidebar-logo {
         padding: 1.5rem 1rem;
         display: flex;
         align-items: center;
         justify-content: center;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.12);
         margin-bottom: 1rem;
+        background: rgba(255, 255, 255, 0.03);
+        backdrop-filter: blur(10px);
     }
 
     /* Menu Items */
@@ -35,21 +47,23 @@
         padding: 0 0.75rem;
     }
 
+    /* Glass Menu Buttons */
     .sidebar-item .menu-btn {
         display: flex;
         align-items: center;
         justify-content: space-between;
         width: 100%;
         padding: 0.875rem 1rem;
-        color: rgba(255, 255, 255, 0.9);
+        color: rgba(255, 255, 255, 0.95);
         font-weight: 500;
         font-size: 0.938rem;
-        border-radius: 0.75rem;
+        border-radius: 1rem;
         transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         cursor: pointer;
         background: transparent;
         position: relative;
-        overflow: hidden;
+        overflow: visible;
+        border: 1px solid transparent;
     }
 
     .sidebar-item .menu-btn::before {
@@ -58,30 +72,63 @@
         left: 0;
         top: 0;
         height: 100%;
+        width: 100%;
+        background: rgba(255, 255, 255, 0.08);
+        border-radius: 1rem;
+        opacity: 0;
+        transition: opacity 0.3s ease;
+        backdrop-filter: blur(10px);
+    }
+
+    .sidebar-item .menu-btn::after {
+        content: '';
+        position: absolute;
+        left: 8px;
+        top: 50%;
+        transform: translateY(-50%);
+        height: 0%;
         width: 3px;
-        background: linear-gradient(to bottom, #3b82f6, #8b5cf6);
-        transform: scaleY(0);
-        transition: transform 0.3s ease;
+        background: linear-gradient(to bottom, #60a5fa, #a78bfa);
+        border-radius: 2px;
+        transition: height 0.3s ease;
+        box-shadow: 0 0 10px rgba(96, 165, 250, 0.5);
     }
 
     .sidebar-item .menu-btn:hover {
         background: rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(15px);
+        border-color: rgba(255, 255, 255, 0.2);
         color: #fff;
-        transform: translateX(4px);
+        transform: translateX(2px);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
     }
 
     .sidebar-item .menu-btn:hover::before {
-        transform: scaleY(1);
+        opacity: 1;
+    }
+
+    .sidebar-item .menu-btn:hover::after {
+        height: 60%;
     }
 
     .sidebar-item .menu-btn.active {
-        background: linear-gradient(135deg, rgba(59, 130, 246, 0.2), rgba(139, 92, 246, 0.2));
+        background: rgba(255, 255, 255, 0.15);
+        backdrop-filter: blur(20px);
+        border-color: rgba(255, 255, 255, 0.25);
         color: #fff;
-        box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+        box-shadow:
+            0 8px 24px rgba(59, 130, 246, 0.2),
+            0 4px 12px rgba(139, 92, 246, 0.15),
+            inset 0 1px 2px rgba(255, 255, 255, 0.2);
     }
 
     .sidebar-item .menu-btn.active::before {
-        transform: scaleY(1);
+        opacity: 1;
+        background: linear-gradient(135deg, rgba(59, 130, 246, 0.15), rgba(139, 92, 246, 0.15));
+    }
+
+    .sidebar-item .menu-btn.active::after {
+        height: 70%;
     }
 
     /* Menu Icons */
@@ -89,34 +136,48 @@
         display: flex;
         align-items: center;
         gap: 0.75rem;
+        position: relative;
+        z-index: 1;
     }
 
     .menu-icon {
         font-size: 1.25rem;
-        transition: transform 0.3s ease;
+        transition: transform 0.3s ease, filter 0.3s ease;
+        filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
     }
 
     .sidebar-item .menu-btn:hover .menu-icon {
-        transform: scale(1.1);
+        transform: scale(1.1) rotate(-5deg);
+        filter: drop-shadow(0 4px 8px rgba(96, 165, 250, 0.3));
+    }
+
+    .sidebar-item .menu-btn.active .menu-icon {
+        filter: drop-shadow(0 4px 8px rgba(96, 165, 250, 0.4));
     }
 
     /* Dropdown Icon */
     .dropdown-icon {
         font-size: 1.125rem;
         transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        position: relative;
+        z-index: 1;
     }
 
     .dropdown-icon.rotate {
         transform: rotate(180deg);
     }
 
-    /* Submenu */
+    /* Submenu with Glass Effect */
     .sub-menu {
         max-height: 0;
         overflow: hidden;
         transition: max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1);
         margin-top: 0.5rem;
         padding-left: 0rem;
+        background: rgba(0, 0, 0, 0.15);
+        backdrop-filter: blur(10px);
+        border-radius: 0.75rem;
+        padding: 0.5rem;
     }
 
     .sub-menu.open {
@@ -125,38 +186,67 @@
 
     .sub-menu a {
         display: block;
-        padding: 0.5rem 0.75rem;
-        color: rgba(255, 255, 255, 0.75);
+        padding: 0.65rem 1rem;
+        padding-left: 2.75rem;
+        color: rgba(255, 255, 255, 0.85);
         font-size: 0.85rem;
-        border-radius: 0.5rem;
-        transition: all 0.2s ease;
-        margin-bottom: 0.25rem;
+        border-radius: 0.75rem;
+        transition: all 0.25s ease;
+        margin-bottom: 0.35rem;
         position: relative;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        border: 1px solid transparent;
+        background: rgba(255, 255, 255, 0.03);
+        backdrop-filter: blur(5px);
+    }
+
+    .sub-menu a::before {
+        content: '';
+        position: absolute;
+        left: 1.25rem;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 4px;
+        height: 4px;
+        background: rgba(255, 255, 255, 0.4);
+        border-radius: 50%;
+        transition: all 0.25s ease;
     }
 
     .sub-menu a:hover {
-        background: rgba(255, 255, 255, 0.08);
+        background: rgba(255, 255, 255, 0.12);
+        backdrop-filter: blur(15px);
+        border-color: rgba(255, 255, 255, 0.15);
         color: #fff;
+        padding-left: 3rem;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
     }
 
-    /* Direct Link Item (like Tables) */
+    .sub-menu a:hover::before {
+        width: 6px;
+        height: 6px;
+        background: linear-gradient(135deg, #60a5fa, #a78bfa);
+        box-shadow: 0 0 8px rgba(96, 165, 250, 0.5);
+    }
+
+    /* Direct Link Item (like Tables) with Glass Effect */
     .sidebar-item .direct-link {
         display: flex;
         align-items: center;
         gap: 0.75rem;
         width: 100%;
         padding: 0.875rem 1rem;
-        color: rgba(255, 255, 255, 0.9);
+        color: rgba(255, 255, 255, 0.95);
         font-weight: 500;
         font-size: 0.938rem;
-        border-radius: 0.75rem;
+        border-radius: 1rem;
         transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         background: transparent;
         position: relative;
-        overflow: hidden;
+        overflow: visible;
+        border: 1px solid transparent;
     }
 
     .sidebar-item .direct-link::before {
@@ -165,29 +255,64 @@
         left: 0;
         top: 0;
         height: 100%;
+        width: 100%;
+        background: rgba(255, 255, 255, 0.08);
+        border-radius: 1rem;
+        opacity: 0;
+        transition: opacity 0.3s ease;
+        backdrop-filter: blur(10px);
+    }
+
+    .sidebar-item .direct-link::after {
+        content: '';
+        position: absolute;
+        left: 8px;
+        top: 50%;
+        transform: translateY(-50%);
+        height: 0%;
         width: 3px;
-        background: linear-gradient(to bottom, #3b82f6, #8b5cf6);
-        transform: scaleY(0);
-        transition: transform 0.3s ease;
+        background: linear-gradient(to bottom, #60a5fa, #a78bfa);
+        border-radius: 2px;
+        transition: height 0.3s ease;
+        box-shadow: 0 0 10px rgba(96, 165, 250, 0.5);
     }
 
     .sidebar-item .direct-link:hover {
         background: rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(15px);
+        border-color: rgba(255, 255, 255, 0.2);
         color: #fff;
-        transform: translateX(4px);
+        transform: translateX(2px);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
     }
 
     .sidebar-item .direct-link:hover::before {
-        transform: scaleY(1);
+        opacity: 1;
+    }
+
+    .sidebar-item .direct-link:hover::after {
+        height: 60%;
     }
 
     .sidebar-item .direct-link:hover .menu-icon {
-        transform: scale(1.1);
+        transform: scale(1.1) rotate(-5deg);
+        filter: drop-shadow(0 4px 8px rgba(96, 165, 250, 0.3));
     }
 
+    /* Responsive font size for submenu */
     .sub-menu a {
-        font-size: 0.75rem;
+        font-size: 0.8rem;
         line-height: 1.3;
+    }
+
+    /* Glass shine effect on hover */
+    @keyframes glassShine {
+        0% {
+            background-position: -200% center;
+        }
+        100% {
+            background-position: 200% center;
+        }
     }
 </style>
 

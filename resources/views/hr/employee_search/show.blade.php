@@ -946,34 +946,39 @@
                         </div>
                     </div>
 
-                    {{-- توضيح القدم = 0 --}}
-                    @if($appreciationStats['total_count'] > 0 && $appreciationStats['total_months'] == 0)
-                        <div class="mt-3 p-3 bg-orange-50 border-r-4 border-orange-400 rounded">
-                            <p class="text-sm text-orange-800">
-                                <strong>⚠️ ملاحظة:</strong> لديك {{ $appreciationStats['total_count'] }} كتب شكر
-                                ولكن القدم المتاح = 0. هذا يعني أن كتب الشكر تم استخدامها في علاوات/ترفيعات سابقة.
-                            </p>
-                            <details class="mt-2">
-                                <summary class="cursor-pointer text-orange-700 hover:text-orange-900 text-xs font-medium">
-                                    عرض تفاصيل الاستخدام
-                                </summary>
-                                <div class="mt-2 text-xs text-gray-700 space-y-1">
-                                    @foreach($appreciationLetters as $letter)
-                                        <div class="p-2 bg-white rounded border">
-                                            <strong>{{ $letter['title'] }}</strong> ({{ $letter['year'] }})
-                                            @if($letter['usage']['is_used'])
-                                                <span class="text-red-600 block text-xs">
-                                                    ✓ مستخدم في: {{ $letter['usage']['used_for_allowance'] ? 'علاوة' : '' }}
-                                                    {{ $letter['usage']['used_for_promotion'] ? 'ترفيع' : '' }}
-                                                </span>
-                                            @else
-                                                <span class="text-green-600 block text-xs">✓ متاح للاستخدام</span>
-                                            @endif
-                                        </div>
-                                    @endforeach
+                    {{-- قائمة كتب الشكر --}}
+                    @if(count($appreciationLetters) > 0)
+                        <div class="mt-4 space-y-2 max-h-96 overflow-y-auto">
+                            <h4 class="text-sm font-semibold text-gray-700 mb-2 border-b pb-1">قائمة كتب الشكر</h4>
+                            @foreach($appreciationLetters as $letter)
+                                <div class="p-3 bg-yellow-50 rounded text-sm border-r-2
+                                    {{ $letter['usage']['is_used'] ? 'border-red-400' : 'border-green-400' }}">
+                                    <div class="flex justify-between items-start mb-1">
+                                        <span class="font-semibold text-gray-800">{{ $letter['title'] }}</span>
+                                        <span class="text-xs text-gray-500">{{ $letter['year'] }}</span>
+                                    </div>
+                                    <div class="text-xs text-gray-600">
+                                        <span>التاريخ: {{ $letter['letter_date'] }}</span>
+                                        <span class="mx-2">•</span>
+                                        <span>رقم الكتاب: {{ $letter['letter_number'] }}</span>
+                                    </div>
+                                    <div class="mt-1 text-xs">
+                                        @if($letter['usage']['is_used'])
+                                            <span class="text-red-600 font-semibold">
+                                                ✓ مستخدم في:
+                                                {{ $letter['usage']['used_for_allowance'] ? 'علاوة' : '' }}
+                                                {{ $letter['usage']['used_for_allowance'] && $letter['usage']['used_for_promotion'] ? '،' : '' }}
+                                                {{ $letter['usage']['used_for_promotion'] ? 'ترفيع' : '' }}
+                                            </span>
+                                        @else
+                                            <span class="text-green-600 font-semibold">✓ متاح للاستخدام</span>
+                                        @endif
+                                    </div>
                                 </div>
-                            </details>
+                            @endforeach
                         </div>
+                    @else
+                        <p class="text-gray-500 text-center py-4 text-sm">لا توجد كتب شكر</p>
                     @endif
                 </div>
 
@@ -981,7 +986,7 @@
                 <div class="bg-white shadow rounded-lg p-6">
                     <h3 class="text-lg font-semibold mb-4">العقوبات</h3>
 
-                    <div class="grid grid-cols-3 gap-4 text-center">
+                    <div class="grid grid-cols-3 gap-4 mb-4 text-center">
                         <div class="p-3 bg-red-50 rounded">
                             <div class="text-xl font-bold">{{ $penaltyStats['total_penalties'] }}</div>
                             <div class="text-xs text-gray-600">إجمالي العقوبات</div>
@@ -997,6 +1002,54 @@
                             <div class="text-xs text-gray-600">أشهر تأخير</div>
                         </div>
                     </div>
+
+                    {{-- قائمة العقوبات --}}
+                    @if(isset($penalties) && $penalties->count() > 0)
+                        <div class="mt-4 space-y-2 max-h-96 overflow-y-auto">
+                            <h4 class="text-sm font-semibold text-gray-700 mb-2 border-b pb-1">قائمة العقوبات</h4>
+                            @foreach($penalties as $penalty)
+                                @php
+                                    $statusColor = match($penalty->status) {
+                                        'active' => 'red',
+                                        'expired' => 'yellow',
+                                        'cancelled' => 'gray',
+                                        default => 'gray'
+                                    };
+                                    $statusText = match($penalty->status) {
+                                        'active' => 'نافذة',
+                                        'expired' => 'منتهية',
+                                        'cancelled' => 'ملغاة',
+                                        default => 'غير معروف'
+                                    };
+                                @endphp
+                                <div class="p-3 bg-{{ $statusColor }}-50 rounded text-sm border-r-2 border-{{ $statusColor }}-400">
+                                    <div class="flex justify-between items-start mb-1">
+                                        <span class="font-semibold text-gray-800">{{ $penalty->penaltyType->penalty_name ?? 'عقوبة' }}</span>
+                                        <span class="px-2 py-0.5 rounded text-xs bg-{{ $statusColor }}-600 text-white">
+                                            {{ $statusText }}
+                                        </span>
+                                    </div>
+                                    <div class="text-xs text-gray-600">
+                                        <span>التاريخ: {{ \Carbon\Carbon::parse($penalty->penalty_date)->format('Y-m-d') }}</span>
+                                        <span class="mx-2">•</span>
+                                        <span>التأخير: {{ $penalty->calculated_delay_months }} شهر</span>
+                                    </div>
+                                    @if($penalty->penalty_order_number)
+                                        <div class="text-xs text-gray-500 mt-1">
+                                            رقم الأمر: {{ $penalty->penalty_order_number }}
+                                        </div>
+                                    @endif
+                                    @if($penalty->cancellation_date)
+                                        <div class="text-xs text-gray-500 mt-1">
+                                            تاريخ الإلغاء: {{ \Carbon\Carbon::parse($penalty->cancellation_date)->format('Y-m-d') }}
+                                        </div>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    @else
+                        <p class="text-gray-500 text-center py-4 text-sm">لا توجد عقوبات</p>
+                    @endif
                 </div>
 
             </div>
@@ -1005,7 +1058,7 @@
             <div class="bg-white shadow rounded-lg p-6">
                 <h3 class="text-lg font-semibold mb-4">الإجازات</h3>
 
-                <div class="grid grid-cols-3 gap-4 text-center">
+                <div class="grid grid-cols-3 gap-4 mb-4 text-center">
                     <div class="p-3 bg-blue-50 rounded">
                         <div class="text-xl font-bold">{{ $leaveStats['total_leaves'] }}</div>
                         <div class="text-xs text-gray-600">إجمالي</div>
@@ -1022,19 +1075,56 @@
                     </div>
                 </div>
 
-                {{-- آخر 5 إجازات --}}
+                {{-- قائمة جميع الإجازات --}}
                 @if ($leaves->count() > 0)
-                    <div class="mt-4 space-y-2 max-h-48 overflow-y-auto">
-                        @foreach ($leaves->take(5) as $leave)
-                            <div class="p-2 bg-gray-50 rounded text-sm">
-                                <div class="flex justify-between">
-                                    <span class="font-semibold">{{ $leave->leaveType?->name }}</span>
-                                    <span class="text-gray-500">{{ $leave->start_date }} -
-                                        {{ $leave->end_date }}</span>
+                    <div class="mt-4 space-y-2 max-h-96 overflow-y-auto">
+                        <h4 class="text-sm font-semibold text-gray-700 mb-2 border-b pb-1">قائمة الإجازات</h4>
+                        @foreach ($leaves as $leave)
+                            @php
+                                $statusColor = match($leave->status) {
+                                    'active' => $leave->release_date ? 'purple' : 'orange',
+                                    'completed' => 'green',
+                                    'cancelled' => 'gray',
+                                    default => 'blue'
+                                };
+                                $statusText = match($leave->status) {
+                                    'active' => $leave->release_date ? 'نشطة (منفكة)' : 'نشطة (بانتظار الانفكاك)',
+                                    'completed' => 'مكتملة',
+                                    'cancelled' => 'ملغاة',
+                                    default => 'غير معروف'
+                                };
+                            @endphp
+                            <div class="p-3 bg-{{ $statusColor }}-50 rounded text-sm border-r-2 border-{{ $statusColor }}-400">
+                                <div class="flex justify-between items-start mb-1">
+                                    <span class="font-semibold text-gray-800">{{ $leave->leaveType?->name ?? 'إجازة' }}</span>
+                                    <span class="px-2 py-0.5 rounded text-xs bg-{{ $statusColor }}-600 text-white">
+                                        {{ $statusText }}
+                                    </span>
                                 </div>
+                                <div class="text-xs text-gray-600">
+                                    <span>من: {{ $leave->start_date ? \Carbon\Carbon::parse($leave->start_date)->format('Y-m-d') : 'غير محدد' }}</span>
+                                    <span class="mx-2">•</span>
+                                    <span>إلى: {{ $leave->end_date ? \Carbon\Carbon::parse($leave->end_date)->format('Y-m-d') : 'غير محدد' }}</span>
+                                </div>
+                                @if($leave->release_date)
+                                    <div class="text-xs text-gray-500 mt-1">
+                                        <span>تاريخ الانفكاك: {{ \Carbon\Carbon::parse($leave->release_date)->format('Y-m-d') }}</span>
+                                        @if($leave->return_date)
+                                            <span class="mx-2">•</span>
+                                            <span>تاريخ المباشرة: {{ \Carbon\Carbon::parse($leave->return_date)->format('Y-m-d') }}</span>
+                                        @endif
+                                    </div>
+                                @endif
+                                @if($leave->hasReleaseOrder())
+                                    <div class="text-xs text-blue-600 mt-1 font-semibold">
+                                        المدة: {{ $leave->getDurationInDays() }} يوم
+                                    </div>
+                                @endif
                             </div>
                         @endforeach
                     </div>
+                @else
+                    <p class="text-gray-500 text-center py-4 text-sm">لا توجد إجازات</p>
                 @endif
             </div>
 

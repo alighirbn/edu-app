@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 @if (LaravelLocalization::getCurrentLocale() == 'ar')
-    <html dir="rtl" lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+    <html dir="rtl" lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="preload">
     @else
-        <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+        <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="preload">
 @endif
 
 <head>
@@ -457,6 +457,21 @@
             color: #b37ee8 !important;
         }
 
+        /* Colored Backgrounds - Orange */
+        html.dark-mode .bg-orange-50 {
+            background: #2e241a !important;
+        }
+
+        html.dark-mode .bg-orange-100 {
+            background-color: #362a1e !important;
+        }
+
+        html.dark-mode .text-orange-600,
+        html.dark-mode .text-orange-700,
+        html.dark-mode .text-orange-800 {
+            color: #f59e42 !important;
+        }
+
         /* Gradients */
         html.dark-mode .bg-gradient-to-r,
         html.dark-mode .bg-gradient-to-l,
@@ -563,16 +578,83 @@
             filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.1));
         }
 
-        /* Smooth Transitions */
-        html,
-        body,
-        div,
-        input,
-        textarea,
-        select,
-        button,
-        a {
-            transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease;
+        /* Smooth Transitions - تحويل سلس وبطيء */
+        /* تعطيل الانتقالات أثناء التحميل الأولي */
+        html.preload * {
+            transition: none !important;
+        }
+
+        /* تفعيل الانتقالات بعد التحميل - الكل يبدأ وينتهي معاً */
+        html:not(.preload) *,
+        html:not(.preload) *::before,
+        html:not(.preload) *::after {
+            transition: all 1s ease-in-out 0s !important;
+        }
+
+        /* Timeline & Acceleration Specific Fixes */
+        /* Fix text colors inside timeline cards */
+        html.dark-mode .bg-blue-50 h4,
+        html.dark-mode .bg-blue-50 p,
+        html.dark-mode .bg-blue-50 span:not([class*="bg-"]):not([class*="text-white"]) {
+            color: #e8e6e3 !important;
+        }
+
+        html.dark-mode .bg-green-50 h4,
+        html.dark-mode .bg-green-50 p,
+        html.dark-mode .bg-green-50 span:not([class*="bg-"]):not([class*="text-white"]) {
+            color: #e8e6e3 !important;
+        }
+
+        html.dark-mode .bg-purple-50 h4,
+        html.dark-mode .bg-purple-50 p,
+        html.dark-mode .bg-purple-50 span:not([class*="bg-"]):not([class*="text-white"]) {
+            color: #e8e6e3 !important;
+        }
+
+        html.dark-mode .bg-orange-50 h4,
+        html.dark-mode .bg-orange-50 p,
+        html.dark-mode .bg-orange-50 span:not([class*="bg-"]):not([class*="text-white"]) {
+            color: #e8e6e3 !important;
+        }
+
+        html.dark-mode .bg-gray-50 h4,
+        html.dark-mode .bg-gray-50 p,
+        html.dark-mode .bg-gray-50 span:not([class*="bg-"]):not([class*="text-white"]) {
+            color: #e8e6e3 !important;
+        }
+
+        /* Fix specific text color classes that should remain visible */
+        html.dark-mode .text-blue-700 {
+            color: #6ba3e8 !important;
+        }
+
+        html.dark-mode .text-purple-700 {
+            color: #b37ee8 !important;
+        }
+
+        html.dark-mode .text-orange-700 {
+            color: #f59e42 !important;
+        }
+
+        /* Fix border colors for timeline cards */
+        html.dark-mode .border-blue-500 {
+            border-color: #4a7db8 !important;
+        }
+
+        html.dark-mode .border-purple-400,
+        html.dark-mode .border-purple-500 {
+            border-color: #8b5dbf !important;
+        }
+
+        html.dark-mode .border-orange-400,
+        html.dark-mode .border-orange-500 {
+            border-color: #d87d2d !important;
+        }
+
+        /* Ensure small badges remain visible */
+        html.dark-mode .bg-purple-600,
+        html.dark-mode .bg-orange-600 {
+            color: #ffffff !important;
         }
     </style>
 
@@ -632,12 +714,15 @@
 
         <div id="body"
         class="  w-full h-screen overflow-y-auto  transition-all duration-200 ">
-        <div style="position: sticky;top:0px;">
+        <div style="position: sticky;top:0px;z-index:9999;">
 
-            <div class="w-full px-4 py-3 flex justify-between items-center bg-gray-800 shadow-lg">
+            <div class="w-full px-4 py-3 flex justify-between items-center shadow-lg" style="background: rgba(31, 41, 55, 0.7); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
                 <!-- Menu Button -->
                 <button x-on:click.prevent="isOpen=!isOpen"
-                    class="flex items-center gap-2 px-4 py-2 rounded-lg text-white hover:bg-gray-700 transition-all duration-200 shadow-sm">
+                    class="flex items-center gap-2 px-4 py-2 rounded-lg text-white transition-all duration-200 shadow-sm"
+                    style="background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.1);"
+                    onmouseover="this.style.background='rgba(255, 255, 255, 0.15)'"
+                    onmouseout="this.style.background='rgba(255, 255, 255, 0.1)'">
                     <i class='bx bx-menu text-xl'></i>
 
                 </button>
@@ -647,7 +732,10 @@
                     <!-- Dark Mode Toggle -->
                     <div class="hidden sm:flex sm:items-center">
                         <button id="darkModeToggle"
-                            class="p-2.5 rounded-lg bg-white/10 hover:bg-white/20 transition-all duration-200 shadow-sm backdrop-blur-sm border border-white/10">
+                            class="p-2.5 rounded-lg transition-all duration-200 shadow-sm"
+                            style="background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.15);"
+                            onmouseover="this.style.background='rgba(255, 255, 255, 0.15)'"
+                            onmouseout="this.style.background='rgba(255, 255, 255, 0.1)'">
                             <svg id="sunIcon" class="w-5 h-5 text-yellow-300" fill="currentColor" viewBox="0 0 20 20">
                                 <path fill-rule="evenodd" d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z" clip-rule="evenodd"></path>
                             </svg>
@@ -920,6 +1008,13 @@
                 sunIcon.style.display = 'none';
                 moonIcon.style.display = 'block';
             }
+
+            // إزالة class preload بعد تحميل الصفحة لتفعيل الانتقالات
+            window.addEventListener('load', () => {
+                setTimeout(() => {
+                    html.classList.remove('preload');
+                }, 100);
+            });
 
             // Toggle dark mode
             darkModeToggle.addEventListener('click', () => {

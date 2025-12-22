@@ -395,6 +395,11 @@ class EmployeeImportService
     {
         $prepared = [];
 
+        // توليد url_address إذا كان موظفاً جديداً (ليس تحديثاً)
+        if (!$existingEmployee) {
+            $prepared['url_address'] = $this->generateRandomUrlAddress();
+        }
+
         // البيانات الأساسية
         if (!empty($data['job_number'])) {
             $prepared['job_number'] = $data['job_number'];
@@ -2379,6 +2384,26 @@ class EmployeeImportService
                 'status' => 'pending',
             ]));
         }
+    }
+
+    /**
+     * توليد نص عشوائي لـ URL Address
+     *
+     * @param int $maxLength الطول الأقصى (افتراضياً 60)
+     * @return string
+     */
+    protected function generateRandomUrlAddress(int $maxLength = 60): string
+    {
+        $array = array_merge(range(0, 9), range('a', 'z'), range('A', 'Z'));
+        $text = "";
+        $actualLength = rand(22, $maxLength);
+
+        for ($i = 0; $i < $actualLength; $i++) {
+            $random = rand(0, count($array) - 1);
+            $text .= $array[$random];
+        }
+
+        return $text;
     }
 
 }

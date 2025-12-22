@@ -25,7 +25,7 @@ class EmployeeRequest extends FormRequest
         return [
             'id' => ['nullable', 'numeric'],
             'job_number' => ['required', \Illuminate\Validation\Rule::unique(Employee::class, 'job_number')->ignore($this->id), 'digits:9'],
-            'url_address' => ['required', 'string', 'max:100'],
+            'url_address' => ['required', 'string', 'max:60'],
             'user_id_create' => ['nullable', 'numeric'],
             'user_id_update' => ['nullable', 'numeric'],
 
@@ -209,7 +209,7 @@ class EmployeeRequest extends FormRequest
     {
         // Generate URL address if not exists
         if (!$this->url_address) {
-            $this->merge(['url_address' => $this->get_random_string(64)]);
+            $this->merge(['url_address' => $this->get_random_string(60)]);
         }
 
         // Build full name from components
