@@ -499,7 +499,9 @@ class AdministrativeOrderController extends Controller
             ]);
 
             // ⚡ تحسين الأداء: استخدام البيانات المحسوبة مسبقاً بدون إعادة حساب
-            $employees = $eligibleEmployees->map(function ($employee) {
+            $appreciationService = new \App\Services\EmployeeCalculation\AppreciationService();
+
+            $employees = $eligibleEmployees->map(function ($employee) use ($appreciationService) {
                 return [
                     'id' => $employee->id,
                     'full_name' => $employee->full_name,
@@ -509,6 +511,7 @@ class AdministrativeOrderController extends Controller
                     'next_allowance_date' => $employee->next_allowance_date,
                     'old_salary' => $employee->nominal_salary,
                     'new_salary' => 0, // سيتم حسابه عند إنشاء القائمة
+                    'appreciation_count' => $appreciationService->getUnusedLettersCount($employee, 'allowance'), // ✅ عدد كتب الشكر غير المستخدمة
                 ];
             });
 
@@ -566,7 +569,9 @@ class AdministrativeOrderController extends Controller
             ]);
 
             // ⚡ تحسين الأداء: استخدام البيانات المحسوبة مسبقاً بدون إعادة حساب
-            $employees = $eligibleEmployees->map(function ($employee) {
+            $appreciationService = new \App\Services\EmployeeCalculation\AppreciationService();
+
+            $employees = $eligibleEmployees->map(function ($employee) use ($appreciationService) {
                 return [
                     'id' => $employee->id,
                     'full_name' => $employee->full_name,
@@ -576,6 +581,7 @@ class AdministrativeOrderController extends Controller
                     'next_promotion_date' => $employee->next_promotion_date, // ✅ محسوب مسبقاً
                     'old_salary' => $employee->nominal_salary,
                     'new_grade' => $employee->job_grade_id - 1,
+                    'appreciation_count' => $appreciationService->getUnusedLettersCount($employee, 'promotion'), // ✅ عدد كتب الشكر غير المستخدمة
                 ];
             });
 

@@ -146,6 +146,37 @@
                                         class="mb-4 p-3 rounded-md bg-green-50 border border-green-200 text-sm text-gray-800">
                                         <strong>عدد المستحقين:</strong>
                                         <span id="eligible-count" class="font-bold text-green-700">0</span> موظف
+                                        <span id="filtered-count" class="text-gray-600 mr-2"></span>
+                                    </div>
+
+                                    {{-- ✅ فلتر كتب الشكر --}}
+                                    <div class="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-md">
+                                        <label class="block text-sm font-medium text-gray-700 mb-2">
+                                            <i class="fas fa-filter ml-1"></i>
+                                            فلترة حسب عدد كتب الشكر غير المستخدمة:
+                                        </label>
+                                        <div class="flex flex-wrap gap-2">
+                                            <button type="button" data-filter="all"
+                                                class="filter-btn active px-3 py-1 text-sm rounded-full bg-green-600 text-white hover:bg-green-700 transition">
+                                                الكل
+                                            </button>
+                                            <button type="button" data-filter="0"
+                                                class="filter-btn px-3 py-1 text-sm rounded-full bg-gray-200 text-gray-700 hover:bg-gray-300 transition">
+                                                عدم وجود
+                                            </button>
+                                            <button type="button" data-filter="1"
+                                                class="filter-btn px-3 py-1 text-sm rounded-full bg-gray-200 text-gray-700 hover:bg-gray-300 transition">
+                                                كتاب واحد
+                                            </button>
+                                            <button type="button" data-filter="2"
+                                                class="filter-btn px-3 py-1 text-sm rounded-full bg-gray-200 text-gray-700 hover:bg-gray-300 transition">
+                                                كتابان
+                                            </button>
+                                            <button type="button" data-filter="3+"
+                                                class="filter-btn px-3 py-1 text-sm rounded-full bg-gray-200 text-gray-700 hover:bg-gray-300 transition">
+                                                ثلاثة أو أكثر
+                                            </button>
+                                        </div>
                                     </div>
 
                                     <div class="overflow-x-auto">
@@ -167,6 +198,9 @@
                                                     <th
                                                         class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">
                                                         الدرجة الجديدة</th>
+                                                    <th
+                                                        class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                                        كتب الشكر</th>
                                                     <th
                                                         class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">
                                                         تاريخ الاستحقاق</th>
@@ -194,8 +228,20 @@
         </div>
     </div>
 
+    {{-- jQuery يجب أن يكون قبل كل شيء --}}
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+
+    {{-- Select2 CSS --}}
+    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+
+    {{-- Select2 JS --}}
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
     <script>
         $(document).ready(function() {
+            // ✅ متغير لحفظ جميع الموظفين
+            let allEmployees = [];
+
             // تحميل قائمة الموظفين المستحقين للترفيع
             loadEligibleEmployees();
 
@@ -208,6 +254,7 @@
                     },
                     success: function(response) {
                         if (response.success && response.employees_count > 0) {
+                            allEmployees = response.employees; // ✅ حفظ جميع الموظفين
                             displayEligibleEmployees(response.employees, response.message);
                         } else {
                             showError(response.message || 'لا يوجد موظفين مستحقين');
@@ -220,12 +267,19 @@
             }
 
             function displayEligibleEmployees(employees, message) {
-                $('#eligible-count').text(employees.length);
+                $('#eligible-count').text(allEmployees.length);
+
+                // ✅ عرض عدد الموظفين المفلترين
+                if (employees.length !== allEmployees.length) {
+                    $('#filtered-count').text(`(عرض ${employees.length} من ${allEmployees.length})`);
+                } else {
+                    $('#filtered-count').text('');
+                }
 
                 // إضافة رسالة إذا كان هناك تحديد للعدد المعروض
-                if (message) {
+                if (message && !$('#info-message').length) {
                     const infoHtml = `
-                        <div class="mb-4 p-3 rounded-md bg-blue-50 border border-blue-200 text-sm text-blue-800">
+                        <div id="info-message" class="mb-4 p-3 rounded-md bg-blue-50 border border-blue-200 text-sm text-blue-800">
                             <i class="fas fa-info-circle ml-2"></i>
                             ${message}
                         </div>
@@ -235,14 +289,30 @@
 
                 let html = '';
                 employees.forEach(function(emp, index) {
+                    // ✅ تحديد لون badge كتب الشكر
+                    let count = parseInt(emp.appreciation_count || 0);
+                    let badgeClass = 'bg-gray-100 text-gray-700';
+                    if (count >= 3) {
+                        badgeClass = 'bg-green-100 text-green-700';
+                    } else if (count === 2) {
+                        badgeClass = 'bg-blue-100 text-blue-700';
+                    } else if (count === 1) {
+                        badgeClass = 'bg-yellow-100 text-yellow-700';
+                    }
+
                     html += `
-                        <tr>
+                        <tr data-appreciation="${emp.appreciation_count || 0}">
                             <td class="px-3 py-2 whitespace-nowrap">${index + 1}</td>
                             <td class="px-3 py-2 whitespace-nowrap">${emp.full_name}</td>
                             <td class="px-3 py-2 whitespace-nowrap">${emp.job_number}</td>
                             <td class="px-3 py-2 whitespace-nowrap">درجة ${emp.job_grade_id}</td>
                             <td class="px-3 py-2 whitespace-nowrap">
                                 <span class="font-semibold text-green-700">درجة ${emp.new_grade}</span>
+                            </td>
+                            <td class="px-3 py-2 whitespace-nowrap">
+                                <span class="px-2 py-1 rounded-full text-xs font-medium ${badgeClass}">
+                                    ${count}
+                                </span>
                             </td>
                             <td class="px-3 py-2 whitespace-nowrap">${emp.next_promotion_date || '-'}</td>
                         </tr>
@@ -253,6 +323,33 @@
                 $('#eligible-employees-loading').hide();
                 $('#eligible-employees-content').show();
             }
+
+            // ✅ فلترة الموظفين حسب عدد كتب الشكر
+            $(document).on('click', '.filter-btn', function() {
+                let filter = $(this).data('filter');
+
+                // تحديث الأزرار
+                $('.filter-btn').removeClass('active bg-green-600 text-white').addClass('bg-gray-200 text-gray-700');
+                $(this).removeClass('bg-gray-200 text-gray-700').addClass('active bg-green-600 text-white');
+
+                // فلترة الموظفين
+                let filteredEmployees = [];
+
+                if (filter === 'all') {
+                    filteredEmployees = allEmployees;
+                } else if (filter === '0' || filter === 0) {
+                    filteredEmployees = allEmployees.filter(emp => parseInt(emp.appreciation_count || 0) === 0);
+                } else if (filter === '1' || filter === 1) {
+                    filteredEmployees = allEmployees.filter(emp => parseInt(emp.appreciation_count || 0) === 1);
+                } else if (filter === '2' || filter === 2) {
+                    filteredEmployees = allEmployees.filter(emp => parseInt(emp.appreciation_count || 0) === 2);
+                } else if (filter === '3+') {
+                    filteredEmployees = allEmployees.filter(emp => parseInt(emp.appreciation_count || 0) >= 3);
+                }
+
+                // إعادة عرض الجدول
+                displayEligibleEmployees(filteredEmployees, null);
+            });
 
             function showError(message) {
                 $('#error-message').text(message);
@@ -272,6 +369,13 @@
                     $('#specific_employees').hide();
                 } else {
                     $('#specific_employees').show();
+                    // ✅ إعادة تهيئة Select2 بعد الإظهار
+                    setTimeout(function() {
+                        $('select[name="employee_ids[]"]').select2('destroy').select2({
+                            dir: 'rtl',
+                            placeholder: 'اختر الموظفين'
+                        });
+                    }, 100);
                 }
             });
         });

@@ -159,6 +159,37 @@
                                         class="mb-4 p-3 rounded-md bg-green-50 border border-green-200 text-sm text-gray-800">
                                         <strong>عدد المستحقين:</strong>
                                         <span id="eligible-count" class="font-bold text-green-700">0</span> موظف
+                                        <span id="filtered-count" class="text-gray-600 mr-2"></span>
+                                    </div>
+
+                                    {{-- ✅ فلتر كتب الشكر --}}
+                                    <div class="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-md">
+                                        <label class="block text-sm font-medium text-gray-700 mb-2">
+                                            <i class="fas fa-filter ml-1"></i>
+                                            فلترة حسب عدد كتب الشكر غير المستخدمة:
+                                        </label>
+                                        <div class="flex flex-wrap gap-2">
+                                            <button type="button" data-filter="all"
+                                                class="filter-btn active px-3 py-1 text-sm rounded-full bg-blue-600 text-white hover:bg-blue-700 transition">
+                                                الكل
+                                            </button>
+                                            <button type="button" data-filter="0"
+                                                class="filter-btn px-3 py-1 text-sm rounded-full bg-gray-200 text-gray-700 hover:bg-gray-300 transition">
+                                                عدم وجود
+                                            </button>
+                                            <button type="button" data-filter="1"
+                                                class="filter-btn px-3 py-1 text-sm rounded-full bg-gray-200 text-gray-700 hover:bg-gray-300 transition">
+                                                كتاب واحد
+                                            </button>
+                                            <button type="button" data-filter="2"
+                                                class="filter-btn px-3 py-1 text-sm rounded-full bg-gray-200 text-gray-700 hover:bg-gray-300 transition">
+                                                كتابان
+                                            </button>
+                                            <button type="button" data-filter="3+"
+                                                class="filter-btn px-3 py-1 text-sm rounded-full bg-gray-200 text-gray-700 hover:bg-gray-300 transition">
+                                                ثلاثة أو أكثر
+                                            </button>
+                                        </div>
                                     </div>
 
                                     <div class="overflow-x-auto">
@@ -183,6 +214,9 @@
                                                     <th
                                                         class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">
                                                         المرحلة الجديدة</th>
+                                                    <th
+                                                        class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                                        كتب الشكر</th>
                                                     <th
                                                         class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">
                                                         تاريخ الاستحقاق</th>
@@ -222,6 +256,9 @@
     <script>
         $(document).ready(function() {
 
+            // ✅ متغير لحفظ جميع الموظفين
+            let allEmployees = [];
+
             // 🚀 تحميل الموظفين المستحقين
             loadEligibleEmployees();
 
@@ -250,6 +287,7 @@
                         }
 
                         if (employees.length > 0) {
+                            allEmployees = employees; // ✅ حفظ جميع الموظفين
                             displayEligibleEmployees(employees, response.total_count, response.message);
                             fillSelect2(employees);
                         } else {
@@ -268,20 +306,38 @@
                 // عرض الرسالة
                 if (message) {
                     $('#eligible-count').html(`
-                        <span class="font-bold text-green-700">${totalCount || employees.length}</span> موظف
-                        ${totalCount > employees.length ?
-                            '<br><span class="text-xs text-gray-600">(يتم عرض ' + employees.length + ' للمعاينة)</span>' :
+                        <span class="font-bold text-green-700">${totalCount || allEmployees.length}</span> موظف
+                        ${totalCount > allEmployees.length ?
+                            '<br><span class="text-xs text-gray-600">(يتم عرض ' + allEmployees.length + ' للمعاينة)</span>' :
                             ''}
                     `);
                 } else {
-                    $('#eligible-count').text(employees.length);
+                    $('#eligible-count').text(allEmployees.length);
+                }
+
+                // ✅ عرض عدد الموظفين المفلترين
+                if (employees.length !== allEmployees.length) {
+                    $('#filtered-count').text(`(عرض ${employees.length} من ${allEmployees.length})`);
+                } else {
+                    $('#filtered-count').text('');
                 }
 
                 let html = '';
 
                 employees.forEach(function(emp, index) {
+                    // ✅ تحديد لون badge كتب الشكر
+                    let count = parseInt(emp.appreciation_count || 0);
+                    let badgeClass = 'bg-gray-100 text-gray-700';
+                    if (count >= 3) {
+                        badgeClass = 'bg-green-100 text-green-700';
+                    } else if (count === 2) {
+                        badgeClass = 'bg-blue-100 text-blue-700';
+                    } else if (count === 1) {
+                        badgeClass = 'bg-yellow-100 text-yellow-700';
+                    }
+
                     html += `
-                    <tr>
+                    <tr data-appreciation="${emp.appreciation_count || 0}">
                         <td class="px-3 py-2">${index + 1}</td>
                         <td class="px-3 py-2">${emp.full_name}</td>
                         <td class="px-3 py-2">${emp.job_number}</td>
@@ -289,6 +345,11 @@
                         <td class="px-3 py-2">${emp.career_stage_id}</td>
                         <td class="px-3 py-2">
                             <span class="font-semibold text-green-700">${emp.career_stage_id + 1}</span>
+                        </td>
+                        <td class="px-3 py-2">
+                            <span class="px-2 py-1 rounded-full text-xs font-medium ${badgeClass}">
+                                ${emp.appreciation_count || 0}
+                            </span>
                         </td>
                         <td class="px-3 py-2">${emp.next_allowance_date || '-'}</td>
                     </tr>
@@ -299,6 +360,33 @@
                 $('#eligible-employees-loading').hide();
                 $('#eligible-employees-content').show();
             }
+
+            // ✅ فلترة الموظفين حسب عدد كتب الشكر
+            $(document).on('click', '.filter-btn', function() {
+                let filter = $(this).data('filter');
+
+                // تحديث الأزرار
+                $('.filter-btn').removeClass('active bg-blue-600 text-white').addClass('bg-gray-200 text-gray-700');
+                $(this).removeClass('bg-gray-200 text-gray-700').addClass('active bg-blue-600 text-white');
+
+                // فلترة الموظفين
+                let filteredEmployees = [];
+
+                if (filter === 'all') {
+                    filteredEmployees = allEmployees;
+                } else if (filter === '0' || filter === 0) {
+                    filteredEmployees = allEmployees.filter(emp => parseInt(emp.appreciation_count || 0) === 0);
+                } else if (filter === '1' || filter === 1) {
+                    filteredEmployees = allEmployees.filter(emp => parseInt(emp.appreciation_count || 0) === 1);
+                } else if (filter === '2' || filter === 2) {
+                    filteredEmployees = allEmployees.filter(emp => parseInt(emp.appreciation_count || 0) === 2);
+                } else if (filter === '3+') {
+                    filteredEmployees = allEmployees.filter(emp => parseInt(emp.appreciation_count || 0) >= 3);
+                }
+
+                // إعادة عرض الجدول
+                displayEligibleEmployees(filteredEmployees, allEmployees.length, null);
+            });
 
             // 📌 تعبئة Select2 بالموظفين المستحقين فقط
             function fillSelect2(employees) {
@@ -351,6 +439,23 @@
                     $('#specific_employees').hide();
                 } else {
                     $('#specific_employees').show();
+                    // ✅ إعادة تهيئة Select2 بعد الإظهار
+                    setTimeout(function() {
+                        $('select[name="employee_ids[]"]').select2('destroy').select2({
+                            dir: 'rtl',
+                            placeholder: 'اختر الموظف',
+                            templateResult: function(data) {
+                                if (!data.id) return data.text;
+                                let sub = $(data.element).data('subtext');
+                                return $(`<div class="select2-item"><div class="title">${data.text}</div><div class="sub">${sub || ''}</div></div>`);
+                            },
+                            templateSelection: function(data) {
+                                if (!data.id) return data.text;
+                                let sub = $(data.element).data('subtext');
+                                return data.text + (sub ? " — " + sub : '');
+                            }
+                        });
+                    }, 100);
                 }
             });
 

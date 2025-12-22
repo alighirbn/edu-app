@@ -605,4 +605,33 @@ class AppreciationService
 
         return array_merge($pmLetters, $regularLetters);
     }
+
+    /**
+     * ✅ حساب عدد كتب الشكر غير المستخدمة للعلاوة
+     *
+     * @param Employee $employee
+     * @param string $purpose 'allowance' or 'promotion'
+     * @return int عدد الكتب غير المستخدمة
+     */
+    public function getUnusedLettersCount(Employee $employee, string $purpose = 'allowance'): int
+    {
+        $startDate = $employee->appointment_date
+            ?? $employee->career_stage_date
+            ?? $employee->job_grade_date;
+
+        if (!$startDate) {
+            return 0;
+        }
+
+        $startYear = Carbon::parse($startDate)->year;
+        $endYear = now()->year;
+        $totalCount = 0;
+
+        for ($year = $startYear; $year <= $endYear; $year++) {
+            $letters = $this->getAvailableLettersForEmployee($employee, $year, $purpose);
+            $totalCount += count($letters);
+        }
+
+        return $totalCount;
+    }
 }

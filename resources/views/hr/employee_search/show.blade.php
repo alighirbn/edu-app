@@ -22,7 +22,7 @@
             <div class="bg-gradient-to-r from-blue-600 to-green-600 text-white p-6 rounded-lg shadow-lg">
                 <div class="flex items-center justify-between mb-3">
                     <div>
-                        <h3 class="text-2xl font-bold mb-1">{{ $employee->full_name }}</h3>
+                        <h3 class="text-2xl font-bold mb-1">{{ $employee->full_name }} <span class="text-lg font-normal opacity-90">- {{ $employee->facility?->name ?? $employee->get_facility?->facility_name ?? 'غير محدد' }}</span></h3>
                         <p class="text-sm opacity-90">
                             {{ $employee->get_job_title?->job_title }} • {{ $employee->get_facility?->facility_name }}
                         </p>
@@ -44,6 +44,10 @@
                     <div class="flex items-center gap-1">
                         <span class="opacity-75">الشهادة:</span>
                         <span class="font-semibold">{{ $employee->get_academic_achievement?->academic_achievement ?? 'غير محدد' }}</span>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <span class="opacity-75">الراتب الاسمي:</span>
+                        <span class="font-semibold">{{ number_format($employee->nominal_salary ?? 0) }} دينار</span>
                     </div>
                 </div>
             </div>
