@@ -27,29 +27,10 @@
             </div>
             @endif
 
-            {{-- إحصائيات سريعة --}}
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-                <div class="bg-white rounded-lg shadow p-4">
-                    <div class="text-sm text-gray-600">الإجمالي</div>
-                    <div class="text-2xl font-bold text-gray-800">{{ $stats['total'] }}</div>
-                </div>
-                <div class="bg-green-50 rounded-lg shadow p-4">
-                    <div class="text-sm text-green-800">نشطة</div>
-                    <div class="text-2xl font-bold text-green-600">{{ $stats['active'] }}</div>
-                </div>
-                <div class="bg-gray-50 rounded-lg shadow p-4">
-                    <div class="text-sm text-gray-800">غير نشطة</div>
-                    <div class="text-2xl font-bold text-gray-600">{{ $stats['inactive'] }}</div>
-                </div>
-                <div class="bg-blue-50 rounded-lg shadow p-4">
-                    <div class="text-sm text-blue-800">منتهية</div>
-                    <div class="text-2xl font-bold text-blue-600">{{ $stats['completed'] }}</div>
-                </div>
-            </div>
-
             {{-- فلاتر --}}
             <div class="bg-white rounded-lg shadow mb-6 p-4">
                 <div class="flex items-center gap-2">
+                     <x-hr-dashboard-button />
                     <span class="text-sm font-medium text-gray-700">عرض:</span>
                     <a href="?status=all"
                        class="px-4 py-2 rounded-md text-sm {{ $status === 'all' ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-700' }}">
@@ -67,6 +48,25 @@
                        class="px-4 py-2 rounded-md text-sm {{ $status === 'completed' ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-700' }}">
                         منتهية
                     </a>
+                </div>
+            </div>
+            {{-- إحصائيات سريعة --}}
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                <div class="bg-white rounded-lg shadow p-4">
+                    <div class="text-sm text-gray-600">الإجمالي</div>
+                    <div class="text-2xl font-bold text-gray-800">{{ $stats['total'] }}</div>
+                </div>
+                <div class="bg-green-50 rounded-lg shadow p-4">
+                    <div class="text-sm text-green-800">نشطة</div>
+                    <div class="text-2xl font-bold text-green-600">{{ $stats['active'] }}</div>
+                </div>
+                <div class="bg-gray-50 rounded-lg shadow p-4">
+                    <div class="text-sm text-gray-800">غير نشطة</div>
+                    <div class="text-2xl font-bold text-gray-600">{{ $stats['inactive'] }}</div>
+                </div>
+                <div class="bg-blue-50 rounded-lg shadow p-4">
+                    <div class="text-sm text-blue-800">منتهية</div>
+                    <div class="text-2xl font-bold text-blue-600">{{ $stats['completed'] }}</div>
                 </div>
             </div>
 

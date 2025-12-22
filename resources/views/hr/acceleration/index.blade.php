@@ -7,7 +7,33 @@
 
     <div class="py-12" dir="rtl">
         <div class="max-w-[98%] mx-auto sm:px-6 lg:px-8">
-
+{{-- فلاتر --}}
+            <div class="bg-white rounded-lg shadow mb-6 p-4">
+                <div class="flex items-center gap-2">
+                    <x-hr-dashboard-button />
+                    <span class="text-sm font-medium text-gray-700">عرض:</span>
+                    <a href="?status=all"
+                       class="px-4 py-2 rounded-md text-sm {{ $status === 'all' ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-700' }}">
+                        الكل
+                    </a>
+                    <a href="?status=awaiting_training"
+                       class="px-4 py-2 rounded-md text-sm {{ $status === 'awaiting_training' ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-700' }}">
+                        بانتظار الدورة
+                    </a>
+                    <a href="?status=eligible"
+                       class="px-4 py-2 rounded-md text-sm {{ $status === 'eligible' ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-700' }}">
+                        مستحقة للتنفيذ
+                    </a>
+                    <a href="?status=pending"
+                       class="px-4 py-2 rounded-md text-sm {{ $status === 'pending' ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-700' }}">
+                        معلقة
+                    </a>
+                    <a href="?status=executed"
+                       class="px-4 py-2 rounded-md text-sm {{ $status === 'executed' ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-700' }}">
+                        منفذة
+                    </a>
+                </div>
+            </div>
             {{-- إحصائيات سريعة --}}
             <div class="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
                 <div class="bg-white rounded-lg shadow p-4">
@@ -32,32 +58,7 @@
                 </div>
             </div>
 
-            {{-- فلاتر --}}
-            <div class="bg-white rounded-lg shadow mb-6 p-4">
-                <div class="flex items-center gap-2">
-                    <span class="text-sm font-medium text-gray-700">عرض:</span>
-                    <a href="?status=all"
-                       class="px-4 py-2 rounded-md text-sm {{ $status === 'all' ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-700' }}">
-                        الكل
-                    </a>
-                    <a href="?status=awaiting_training"
-                       class="px-4 py-2 rounded-md text-sm {{ $status === 'awaiting_training' ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-700' }}">
-                        بانتظار الدورة
-                    </a>
-                    <a href="?status=eligible"
-                       class="px-4 py-2 rounded-md text-sm {{ $status === 'eligible' ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-700' }}">
-                        مستحقة للتنفيذ
-                    </a>
-                    <a href="?status=pending"
-                       class="px-4 py-2 rounded-md text-sm {{ $status === 'pending' ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-700' }}">
-                        معلقة
-                    </a>
-                    <a href="?status=executed"
-                       class="px-4 py-2 rounded-md text-sm {{ $status === 'executed' ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-700' }}">
-                        منفذة
-                    </a>
-                </div>
-            </div>
+
 
             {{-- جدول التسريع --}}
             <div class="bg-white rounded-lg shadow overflow-hidden">

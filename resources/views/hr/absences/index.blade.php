@@ -20,7 +20,17 @@
                     {{ session('error') }}
                 </div>
             @endif
-
+               {{-- أزرار الإجراءات --}}
+           <div class="mb-6 flex gap-4">
+                <x-hr-dashboard-button />
+                <a href="{{ route('hr.absences.create') }}"
+                    class="inline-flex items-center px-4 py-2 bg-green-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-green-700 transition">
+                    <svg class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                    </svg>
+                    إضافة غياب جديد
+                </a>
+            </div>
             {{-- بانر علوي مع إحصائيات --}}
             <div class="bg-gradient-to-r from-blue-50 to-green-50 border-l-4 border-blue-500 p-6 mb-6 rounded-lg shadow">
                 <h3 class="text-lg font-semibold mb-2 flex items-center">
@@ -42,16 +52,7 @@
                 </div>
             </div>
 
-            {{-- أزرار الإجراءات --}}
-            <div class="mb-6">
-                <a href="{{ route('hr.absences.create') }}"
-                    class="inline-flex items-center px-6 py-3 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition">
-                    <svg class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
-                    </svg>
-                    إضافة غياب جديد
-                </a>
-            </div>
+
 
             {{-- الفلاتر --}}
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg mb-6">

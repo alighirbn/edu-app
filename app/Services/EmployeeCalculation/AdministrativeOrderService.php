@@ -671,27 +671,17 @@ class AdministrativeOrderService
             ->whereDate('next_allowance_date', '<=', now())
             // ✅ استبعاد من لديهم تسريع نشط (database-level)
             ->whereDoesntHave('activeAccelerations')
-            // ✅ Eager loading لمنع N+1 queries
-            ->with([
-                'activeAffectingLeaves.leaveType',
-                'activeAbsences'
-            ])
-            ->select([
-                'id',
-                'full_name',
-                'job_number',
-                'job_grade_id',
-                'career_stage_id',
-                'next_allowance_date',
-                'nominal_salary'
-            ])
+            // ✅ استبعاد من لديهم إجازة مؤثرة نشطة (أي إجازة صدر انفكاكها ولم تنتهِ بعد)
+            ->whereDoesntHave('activeAffectingLeaves')
+            // ✅ استبعاد من لديهم غياب نشط
+            ->whereDoesntHave('activeAbsences')
             ->orderBy('next_allowance_date', 'asc');
 
         if ($employeeIds && count($employeeIds) > 0) {
             $query->whereIn('id', $employeeIds);
         }
 
-        // ✅ جلب المرشحين (query واحد مع eager loading)
+        // ✅ جلب المرشحين
         $candidates = $query->get();
 
         // ✅ التصفية في الذاكرة (بدون queries إضافية)
@@ -699,22 +689,7 @@ class AdministrativeOrderService
         $totalEligible = 0;
 
         foreach ($candidates as $employee) {
-            // ✅ فحص الإجازات النشطة: فقط التي بدأت قبل أو في تاريخ الاستحقاق
-            $hasBlockingLeave = $employee->activeAffectingLeaves->filter(function($leave) use ($employee) {
-                // الإجازة تمنع العلاوة إذا بدأت قبل أو في تاريخ الاستحقاق
-                return $leave->start_date <= $employee->next_allowance_date;
-            })->isNotEmpty();
-
-            if ($hasBlockingLeave) {
-                continue;
-            }
-
-            // فحص الغيابات النشطة (من eager loading)
-            if ($employee->activeAbsences->isNotEmpty()) {
-                continue;
-            }
-
-            // ✅ الموظف مستحق
+            // ✅ الموظف مستحق (اجتاز جميع الفحوصات في Database)
             $totalEligible++;
 
             if (!$limit || $eligibleEmployees->count() < $limit) {
@@ -744,27 +719,17 @@ class AdministrativeOrderService
             ->where('job_grade_id', '>', 1) // لا ترفيع من الدرجة 1
             // ✅ استبعاد من لديهم تسريع نشط
             ->whereDoesntHave('activeAccelerations')
-            // ✅ Eager loading لمنع N+1 queries
-            ->with([
-                'activeAffectingLeaves.leaveType',
-                'activeAbsences'
-            ])
-            ->select([
-                'id',
-                'full_name',
-                'job_number',
-                'job_grade_id',
-                'career_stage_id',
-                'next_promotion_date',
-                'nominal_salary'
-            ])
+            // ✅ استبعاد من لديهم إجازة مؤثرة نشطة (أي إجازة صدر انفكاكها ولم تنتهِ بعد)
+            ->whereDoesntHave('activeAffectingLeaves')
+            // ✅ استبعاد من لديهم غياب نشط
+            ->whereDoesntHave('activeAbsences')
             ->orderBy('next_promotion_date', 'asc');
 
         if ($employeeIds && count($employeeIds) > 0) {
             $query->whereIn('id', $employeeIds);
         }
 
-        // ✅ جلب المرشحين (query واحد مع eager loading)
+        // ✅ جلب المرشحين
         $candidates = $query->get();
 
         // ✅ التصفية في الذاكرة
@@ -772,22 +737,7 @@ class AdministrativeOrderService
         $totalEligible = 0;
 
         foreach ($candidates as $employee) {
-            // ✅ فحص الإجازات النشطة: فقط التي بدأت قبل أو في تاريخ الاستحقاق
-            $hasBlockingLeave = $employee->activeAffectingLeaves->filter(function($leave) use ($employee) {
-                // الإجازة تمنع الترفيع إذا بدأت قبل أو في تاريخ الاستحقاق
-                return $leave->start_date <= $employee->next_promotion_date;
-            })->isNotEmpty();
-
-            if ($hasBlockingLeave) {
-                continue;
-            }
-
-            // فحص الغيابات النشطة
-            if ($employee->activeAbsences->isNotEmpty()) {
-                continue;
-            }
-
-            // ✅ الموظف مستحق
+            // ✅ الموظف مستحق (اجتاز جميع الفحوصات في Database)
             $totalEligible++;
 
             if (!$limit || $eligibleEmployees->count() < $limit) {

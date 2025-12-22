@@ -12,7 +12,7 @@
                     <br>
 
                     <ul>
-                        @if (auth()->user()->unreadNotifications()->groupBy('notifiable_type')->count() != 0)
+                        @if (auth()->user()->unreadNotifications()->count() != 0)
                             <li>
                                 <a rel="alternate" href="{{ route('notification.markallasread') }}"
                                     class="block w-full px-4 py-2  text-right leading-5 text-green-600 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 transition duration-150 ease-in-out">
@@ -26,7 +26,7 @@
                                 <a rel="alternate"
                                     class="block w-full px-4 py-2  text-right leading-5 text-gray-700 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 transition duration-150 ease-in-out">
                                     {{ __('word.unreadnotification') }}
-                                    {{ auth()->user()->unreadNotifications()->groupBy('notifiable_type')->count() }}
+                                    {{ auth()->user()->unreadNotifications()->count() }}
                                 </a>
                             </li>
                         @endif
@@ -52,7 +52,7 @@
                             <a rel="alternate"
                                 class="block w-full px-4 py-2  text-right leading-5 text-gray-700 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 transition duration-150 ease-in-out">
                                 {{ __('word.readnotification') }}
-                                {{ auth()->user()->readNotifications()->groupBy('notifiable_type')->count() }}
+                                {{ auth()->user()->readNotifications()->count() }}
                             </a>
                         </li>
                         @forelse (auth()->user()->readNotifications()->take(500)->get() as $notification)
