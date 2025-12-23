@@ -1861,11 +1861,29 @@ class EmployeeImportService
             // ✅ تاريخ الانفكاك: نستخدم تاريخ دخول المرحلة كبديل إذا لم يوجد
             $releaseDate = $leaveData['release_date'] ?? ($needsFallback ? $fallbackDate : null);
 
+            // ✅ حساب تاريخ الانتهاء بناءً على duration_months إذا لم يكن موجوداً
+            $endDate = $leaveData['end_date'] ?? null;
+            if (!$endDate && $leaveType->duration_months && $startDate) {
+                try {
+                    $startDateObj = new \DateTime($startDate);
+                    $endDateObj = clone $startDateObj;
+                    $endDateObj->modify('+' . $leaveType->duration_months . ' months');
+                    $endDate = $endDateObj->format('Y-m-d');
+                } catch (\Exception $e) {
+                    Log::warning('فشل حساب تاريخ الانتهاء', [
+                        'employee_id' => $employee->id,
+                        'start_date' => $startDate,
+                        'duration_months' => $leaveType->duration_months,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+
             $createData = [
                 'employee_id' => $employee->id,
                 'leave_type_id' => $leaveType->id,
                 'start_date' => $startDate,
-                'end_date' => $leaveData['end_date'] ?? null,
+                'end_date' => $endDate,
 
                 // ✅ حفظ الدرجة والمرحلة وقت الإجازة
                 'job_grade_id_at_leave' => $employee->job_grade_id,

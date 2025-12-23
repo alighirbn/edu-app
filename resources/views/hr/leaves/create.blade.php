@@ -82,10 +82,14 @@
                                         };
                                     @endphp
                                     <option value="{{ $type->id }}"
+                                        data-duration-months="{{ $type->duration_months }}"
                                         {{ old('leave_type_id') == $type->id ? 'selected' : '' }}>
                                         {{ $type->name }}
                                         @if ($effectLabel)
                                             - {{ $effectLabel }}
+                                        @endif
+                                        @if ($type->duration_months)
+                                            ({{ $type->duration_months }} شهر)
                                         @endif
                                     </option>
                                 @endforeach
@@ -245,7 +249,39 @@
             // تحديث تاريخ النهاية عند تغيير تاريخ البداية
             $('#start_date').on('change', function() {
                 $('#end_date').attr('min', $(this).val());
+                updateEndDate();
             });
+
+            // تحديث تاريخ النهاية عند تغيير نوع الإجازة
+            $('#leave_type_id').on('change', function() {
+                updateEndDate();
+            });
+
+            // دالة لحساب وتحديث تاريخ النهاية بناءً على نوع الإجازة
+            function updateEndDate() {
+                const selectedOption = $('#leave_type_id option:selected');
+                const durationMonths = selectedOption.data('duration-months');
+                const startDate = $('#start_date').val();
+
+                // إذا كان هناك عدد أشهر محدد وتاريخ بداية
+                if (durationMonths && startDate) {
+                    // تحويل تاريخ البداية إلى كائن Date
+                    const start = new Date(startDate);
+
+                    // إضافة عدد الأشهر
+                    const end = new Date(start);
+                    end.setMonth(end.getMonth() + parseInt(durationMonths));
+
+                    // تنسيق التاريخ بصيغة YYYY-MM-DD
+                    const endDateStr = end.toISOString().split('T')[0];
+
+                    // تعيين تاريخ النهاية
+                    $('#end_date').val(endDateStr);
+                } else if (!durationMonths) {
+                    // إذا لم يكن هناك عدد أشهر محدد، نفرغ حقل تاريخ النهاية
+                    $('#end_date').val('');
+                }
+            }
         });
     </script>
 </x-app-layout>

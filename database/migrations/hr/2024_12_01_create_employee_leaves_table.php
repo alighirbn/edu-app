@@ -20,6 +20,7 @@ return new class extends Migration
             $table->enum('affects_service', ['none', 'allowance', 'promotion', 'both'])
                 ->default('none')
                 ->comment('التأثير على الخدمة: none=لا تؤثر, allowance=العلاوة, promotion=الترفيع, both=كليهما');
+            $table->unsignedInteger('duration_months')->nullable()->comment('عدد الأشهر الافتراضية للإجازة (فارغ للإجازات غير المحددة أو أقل من شهر)');
             $table->boolean('is_active')->default(true)->comment('فعال؟');
             $table->text('description')->nullable()->comment('وصف النوع');
             $table->timestamps();
@@ -31,6 +32,7 @@ return new class extends Migration
                 'name' => 'إجازة الخمس سنوات',
                 'name_en' => 'Five Years Leave',
                 'affects_service' => 'both',
+                'duration_months' => 60,
                 'is_active' => true,
                 'description' => 'إجازة خمس سنوات بدون راتب - توقف احتساب العلاوة والترفيع',
                 'created_at' => now(),
@@ -40,6 +42,7 @@ return new class extends Migration
                 'name' => 'إجازة سنة بدون راتب',
                 'name_en' => 'One Year Leave Without Salary',
                 'affects_service' => 'both',
+                'duration_months' => 12,
                 'is_active' => true,
                 'description' => 'إجازة سنة واحدة بدون راتب - توقف احتساب العلاوة والترفيع',
                 'created_at' => now(),
@@ -49,6 +52,7 @@ return new class extends Migration
                 'name' => 'إجازة بدون راتب (فترة معينة)',
                 'name_en' => 'Leave Without Salary (Specific Period)',
                 'affects_service' => 'both',
+                'duration_months' => null,
                 'is_active' => true,
                 'description' => 'إجازة بدون راتب لفترة معينة - توقف احتساب العلاوة والترفيع',
                 'created_at' => now(),
@@ -58,6 +62,7 @@ return new class extends Migration
                 'name' => 'إجازة براتب',
                 'name_en' => 'Leave With Salary',
                 'affects_service' => 'none',
+                'duration_months' => null,
                 'is_active' => true,
                 'description' => 'إجازة براتب - لا تؤثر على احتساب العلاوة والترفيع',
                 'created_at' => now(),
@@ -67,6 +72,7 @@ return new class extends Migration
                 'name' => 'إجازة دراسية',
                 'name_en' => 'Study Leave',
                 'affects_service' => 'none',
+                'duration_months' => null,
                 'is_active' => true,
                 'description' => 'إجازة دراسية - لا تؤثر على احتساب العلاوة والترفيع',
                 'created_at' => now(),
@@ -76,6 +82,7 @@ return new class extends Migration
                 'name' => 'إجازة مرضية',
                 'name_en' => 'Sick Leave',
                 'affects_service' => 'none',
+                'duration_months' => null,
                 'is_active' => true,
                 'description' => 'إجازة مرضية - لا تؤثر على احتساب العلاوة والترفيع',
                 'created_at' => now(),
@@ -85,6 +92,7 @@ return new class extends Migration
                 'name' => 'اجازة 4 سنوات براتب اسمي',
                 'name_en' => '4 Years Leave With Nominal Salary',
                 'affects_service' => 'both',
+                'duration_months' => 48,
                 'is_active' => true,
                 'description' => 'اجازة 4 سنوات براتب اسمي - توقف احتساب العلاوة والترفيع',
                 'created_at' => now(),
@@ -94,6 +102,7 @@ return new class extends Migration
                 'name' => 'إجازة أربع سنوات',
                 'name_en' => 'Four Years Leave Without Salary',
                 'affects_service' => 'both',
+                'duration_months' => 48,
                 'is_active' => true,
                 'description' => 'إجازة أربع سنوات بدون راتب - توقف احتساب العلاوة والترفيع',
                 'created_at' => now(),

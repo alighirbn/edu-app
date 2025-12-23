@@ -14,6 +14,7 @@ class LeaveType extends Model
         'name',
         'name_en',
         'affects_service',
+        'duration_months',
         'is_active',
         'description',
     ];

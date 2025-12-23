@@ -72,6 +72,23 @@
                             @enderror
                         </div>
 
+                        {{-- عدد الأشهر --}}
+                        <div class="mb-4">
+                            <label for="duration_months" class="block text-sm font-medium text-gray-700">
+                                عدد الأشهر (اختياري)
+                            </label>
+                            <input type="number" id="duration_months" name="duration_months" min="1" max="120"
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm @error('duration_months') border-red-500 @enderror"
+                                value="{{ old('duration_months', $type->duration_months) }}"
+                                placeholder="أدخل عدد الأشهر الافتراضية للإجازة">
+                            @error('duration_months')
+                                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                            @enderror
+                            <p class="mt-1 text-xs text-gray-500">
+                                عدد الأشهر الافتراضية لهذا النوع من الإجازة. اتركه فارغاً للإجازات أقل من شهر أو غير المحددة المدة.
+                            </p>
+                        </div>
+
                         {{-- الحالة --}}
                         <div class="mb-4">
                             <label class="block text-sm font-medium text-gray-700">الحالة</label>

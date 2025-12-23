@@ -48,6 +48,7 @@ class LeaveController extends Controller
             'name'            => 'required|string|max:255',
             'name_en'         => 'nullable|string|max:255',
             'affects_service' => 'required|in:none,allowance,promotion,both',
+            'duration_months' => 'nullable|integer|min:1|max:120',
             'description'     => 'nullable|string',
         ]);
 
@@ -61,6 +62,7 @@ class LeaveController extends Controller
             'name'            => $request->name,
             'name_en'         => $request->name_en,
             'affects_service' => $request->affects_service,
+            'duration_months' => $request->duration_months,
             'description'     => $request->description,
             'is_active'       => true,
         ]);
@@ -87,6 +89,7 @@ class LeaveController extends Controller
             'name'            => 'required|string|max:255',
             'name_en'         => 'nullable|string|max:255',
             'affects_service' => 'required|in:none,allowance,promotion,both',
+            'duration_months' => 'nullable|integer|min:1|max:120',
             'description'     => 'nullable|string',
             'is_active'       => 'boolean',
         ]);
@@ -103,6 +106,7 @@ class LeaveController extends Controller
             'name'            => $request->name,
             'name_en'         => $request->name_en,
             'affects_service' => $request->affects_service,
+            'duration_months' => $request->duration_months,
             'description'     => $request->description,
             'is_active'       => $request->boolean('is_active'),
         ]);
