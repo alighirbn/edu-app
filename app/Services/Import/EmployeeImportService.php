@@ -395,8 +395,8 @@ class EmployeeImportService
     {
         $prepared = [];
 
-        // توليد url_address إذا كان موظفاً جديداً (ليس تحديثاً)
-        if (!$existingEmployee) {
+        // توليد url_address إذا كان موظفاً جديداً أو إذا كان الموظف الموجود ليس لديه url_address
+        if (!$existingEmployee || empty($existingEmployee->url_address)) {
             $prepared['url_address'] = $this->generateRandomUrlAddress();
         }
 

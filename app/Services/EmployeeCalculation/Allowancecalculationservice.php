@@ -164,10 +164,12 @@ class AllowanceCalculationService
 
         // ✅ تعديل تاريخ الاستحقاق بسبب الإجازات المؤثرة على العلاوة
         // مثال: سنة إجازة بدون راتب → يتأخر التاريخ سنة تقريباً
+        // ✅ تمرير startDate للبحث من النقطة الصحيحة
         $nextAllowanceDate = $this->leaveService->adjustDateForLeaves(
             $nextAllowanceDate,
             $employee,
-            'allowance'
+            'allowance',
+            $startDate  // ✅ تمرير تاريخ البداية
         );
 
         // ✅ تعديل إضافي بسبب الغيابات

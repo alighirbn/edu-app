@@ -67,25 +67,32 @@ class LeaveService
 
     /**
      * ✅ حساب التاريخ الفعلي مع احتساب الإجازات المؤثرة
-     * 
+     *
      * مثال: إذا كان تاريخ الاستحقاق 1-1-2024 وأخذ إجازة 6 أشهر
      * يصبح التاريخ الفعلي 1-7-2024
-     * 
+     *
      * @param Carbon $originalDate التاريخ الأصلي
      * @param Employee $employee
      * @param string $affectsType
+     * @param Carbon|null $startDate تاريخ البداية للحساب (إذا لم يحدد، يستخدم فترة طويلة)
      * @return Carbon التاريخ المعدل
      */
     public function adjustDateForLeaves(
         Carbon $originalDate,
         Employee $employee,
-        string $affectsType = 'both'
+        string $affectsType = 'both',
+        ?Carbon $startDate = null
     ): Carbon {
-        // حساب الأشهر المستثناة من تاريخ البداية حتى التاريخ الأصلي
+        // ✅ إذا لم يتم تحديد تاريخ البداية، نستخدم فترة طويلة للبحث
+        // استخدام 20 سنة للتأكد من التقاط جميع الإجازات
+        $searchStartDate = $startDate ?? $originalDate->copy()->subYears(20);
+
+        // ✅ حساب الأشهر المستثناة من تاريخ البداية حتى الآن
+        // استخدام now() بدلاً من $originalDate للتقاط الإجازات الجارية
         $excludedMonths = $this->calculateExcludedMonths(
             $employee,
-            $originalDate->copy()->subYears(10), // البحث في آخر 10 سنوات
-            $originalDate,
+            $searchStartDate,   // ✅ من تاريخ البداية الفعلي
+            now(),              // ✅ حتى الآن (لالتقاط الإجازات الجارية)
             $affectsType
         );
 

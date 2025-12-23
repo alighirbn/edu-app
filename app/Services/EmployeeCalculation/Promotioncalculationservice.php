@@ -76,10 +76,12 @@ class PromotionCalculationService
 
         $nextPromotionDate = $gradeStartDate->copy()->addMonths($totalRequiredMonths);
 
+        // ✅ تمرير gradeStartDate للبحث من النقطة الصحيحة
         $nextPromotionDate = $this->leaveService->adjustDateForLeaves(
             $nextPromotionDate,
             $employee,
-            'promotion'
+            'promotion',
+            $gradeStartDate  // ✅ تمرير تاريخ البداية
         );
 
         // ✅ تعديل إضافي بسبب الغيابات
@@ -384,10 +386,12 @@ class PromotionCalculationService
         $totalRequiredMonths = $requiredMonths - $advancementMonths + $delayMonths;
 
         $rawNextPromotionDate = $gradeStartDate->copy()->addMonths($totalRequiredMonths);
+        // ✅ تمرير gradeStartDate للبحث من النقطة الصحيحة
         $adjustedNextPromotionDate = $this->leaveService->adjustDateForLeaves(
             $rawNextPromotionDate,
             $employee,
-            'promotion'
+            'promotion',
+            $gradeStartDate  // ✅ تمرير تاريخ البداية
         );
 
         $leaveExcludedMonths = max(
