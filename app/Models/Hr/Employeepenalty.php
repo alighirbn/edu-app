@@ -15,6 +15,11 @@ class EmployeePenalty extends Model
     protected $fillable = [
         'employee_id',
         'penalty_type_id',
+
+        // ✅ حفظ الدرجة والمرحلة وقت العقوبة
+        'job_grade_id_at_penalty',
+        'career_stage_id_at_penalty',
+
         'penalty_date',
         'penalty_order_number',
         'penalty_order_date',
@@ -58,6 +63,22 @@ class EmployeePenalty extends Model
     public function penaltyType(): BelongsTo
     {
         return $this->belongsTo(PenaltyType::class);
+    }
+
+    /**
+     * ✅ الدرجة الوظيفية وقت العقوبة
+     */
+    public function jobGradeAtPenalty(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Basic\Employee\Job_Grade::class, 'job_grade_id_at_penalty');
+    }
+
+    /**
+     * ✅ المرحلة الوظيفية وقت العقوبة
+     */
+    public function careerStageAtPenalty(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Basic\Employee\Career_Stage::class, 'career_stage_id_at_penalty');
     }
 
     /**

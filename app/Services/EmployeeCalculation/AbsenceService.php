@@ -144,6 +144,11 @@ class AbsenceService
 
             $absence = EmployeeAbsence::create([
                 'employee_id' => $employee->id,
+
+                // ✅ حفظ الدرجة والمرحلة وقت الغياب
+                'job_grade_id_at_absence' => $employee->job_grade_id,
+                'career_stage_id_at_absence' => $employee->career_stage_id,
+
                 'start_date' => $startDate,
                 'end_date' => $endDate,
                 'excluded_dates' => $excludedDates,

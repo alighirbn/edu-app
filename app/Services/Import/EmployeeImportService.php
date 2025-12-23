@@ -1866,6 +1866,11 @@ class EmployeeImportService
                 'leave_type_id' => $leaveType->id,
                 'start_date' => $startDate,
                 'end_date' => $leaveData['end_date'] ?? null,
+
+                // ✅ حفظ الدرجة والمرحلة وقت الإجازة
+                'job_grade_id_at_leave' => $employee->job_grade_id,
+                'career_stage_id_at_leave' => $employee->career_stage_id,
+
                 'notes' => $leaveData['notes'] ?? 'تم الاستيراد من ملف Excel',
             ];
 
@@ -2179,6 +2184,11 @@ class EmployeeImportService
             EmployeePenalty::create([
                 'employee_id' => $employee->id,
                 'penalty_type_id' => $penaltyType->id,
+
+                // ✅ حفظ الدرجة والمرحلة وقت العقوبة
+                'job_grade_id_at_penalty' => $employee->job_grade_id,
+                'career_stage_id_at_penalty' => $employee->career_stage_id,
+
                 'penalty_date' => $penaltyData['penalty_date'],
                 'penalty_order_number' => $penaltyData['order_number'] ?? 'غير محدد',
                 'penalty_order_date' => $penaltyData['penalty_date'],

@@ -69,7 +69,10 @@
       "Bash(Get-Content \"c:\\\\xampp\\\\htdocs\\\\edu-app\\\\storage\\\\logs\\\\laravel.log\" -Tail 100)",
       "Bash(php test_import_parsing.php:*)",
       "Bash(mkdir:*)",
-      "Bash(php artisan view:clear:*)"
+      "Bash(php artisan view:clear:*)",
+      "Bash(php fix_columns.php:*)",
+      "Bash(php test_leave_with_grade.php:*)",
+      "Bash(ls:*)"
     ],
     "deny": [],
     "ask": []

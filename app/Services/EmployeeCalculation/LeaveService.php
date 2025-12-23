@@ -147,6 +147,11 @@ class LeaveService
                 'leave_type_id' => $leaveTypeId,
                 'start_date' => $startDate,
                 'end_date' => $endDate,
+
+                // ✅ حفظ الدرجة والمرحلة وقت الإجازة
+                'job_grade_id_at_leave' => $employee->job_grade_id,
+                'career_stage_id_at_leave' => $employee->career_stage_id,
+
                 'status' => 'active',
                 'leave_order_number' => $orderNumber,
                 'leave_order_date' => $orderDate,

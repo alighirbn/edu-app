@@ -18,6 +18,10 @@ class EmployeeLeave extends Model
         'start_date',
         'end_date',
 
+        // ✅ الدرجة والمرحلة وقت الإجازة
+        'job_grade_id_at_leave',
+        'career_stage_id_at_leave',
+
         // ✅ حقول الانفكاك
         'release_date',
         'release_order_number',

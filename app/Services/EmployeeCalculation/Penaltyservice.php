@@ -135,6 +135,11 @@ class PenaltyService
         $penalty = EmployeePenalty::create([
             'employee_id' => $employee->id,
             'penalty_type_id' => $penaltyTypeId,
+
+            // ✅ حفظ الدرجة والمرحلة وقت العقوبة
+            'job_grade_id_at_penalty' => $employee->job_grade_id,
+            'career_stage_id_at_penalty' => $employee->career_stage_id,
+
             'penalty_date' => $penaltyDate,
             'penalty_order_number' => $orderNumber,
             'penalty_order_date' => $params['penalty_order_date'] ?? $penaltyDate,

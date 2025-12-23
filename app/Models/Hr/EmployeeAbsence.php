@@ -11,6 +11,11 @@ class EmployeeAbsence extends Model
 {
     protected $fillable = [
         'employee_id',
+
+        // ✅ حفظ الدرجة والمرحلة وقت الغياب
+        'job_grade_id_at_absence',
+        'career_stage_id_at_absence',
+
         'start_date',
         'end_date',
         'excluded_dates',
@@ -43,6 +48,22 @@ class EmployeeAbsence extends Model
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    /**
+     * ✅ الدرجة الوظيفية وقت الغياب
+     */
+    public function jobGradeAtAbsence(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Basic\Employee\Job_Grade::class, 'job_grade_id_at_absence');
+    }
+
+    /**
+     * ✅ المرحلة الوظيفية وقت الغياب
+     */
+    public function careerStageAtAbsence(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Basic\Employee\Career_Stage::class, 'career_stage_id_at_absence');
     }
 
     // ========== دوال الحالة ==========
