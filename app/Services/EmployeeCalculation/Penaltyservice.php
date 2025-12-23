@@ -14,24 +14,34 @@ class PenaltyService
 {
     /**
      * ✅ حساب التأخير بالأشهر من العقوبات منذ تاريخ معين
-     * 
+     *
      * تطبيق المادة 9 ثانياً:
-     * "إذا عوقب الموظف بأكثر من عقوبة واحدة خلال الدرجة الوظيفية الواحدة 
+     * "إذا عوقب الموظف بأكثر من عقوبة واحدة خلال الدرجة الوظيفية الواحدة
      * تطبق بحقه العقوبة الأشد فيما يتعلق بتأخير الترفيع"
-     * 
+     *
      * @param Employee $employee
      * @param Carbon $fromDate تاريخ بداية البحث
      * @param string $affectsType 'allowance' أو 'promotion'
      * @param bool $applySeverestRule تطبيق قاعدة العقوبة الأشد (المادة 9 ثانياً)
+     * @param int|null $filterByJobGradeId فلترة بالدرجة (null = بدون فلترة)
+     * @param int|null $filterByCareerStageId فلترة بالمرحلة (null = بدون فلترة)
      * @return int عدد أشهر التأخير
      */
     public function calculateDelayMonths(
         Employee $employee,
         Carbon $fromDate,
         string $affectsType = 'allowance',
-        bool $applySeverestRule = true
+        bool $applySeverestRule = true,
+        ?int $filterByJobGradeId = null,
+        ?int $filterByCareerStageId = null
     ): int {
-        $penalties = $this->getActivePenalties($employee, $fromDate, $affectsType);
+        $penalties = $this->getActivePenalties(
+            $employee,
+            $fromDate,
+            $affectsType,
+            $filterByJobGradeId,
+            $filterByCareerStageId
+        );
 
         if ($penalties->isEmpty()) {
             return 0;
@@ -66,16 +76,20 @@ class PenaltyService
 
     /**
      * ✅ الحصول على العقوبات النافذة
-     * 
+     *
      * @param Employee $employee
      * @param Carbon $fromDate
      * @param string $affectsType 'allowance' أو 'promotion'
+     * @param int|null $filterByJobGradeId فلترة بالدرجة (null = بدون فلترة)
+     * @param int|null $filterByCareerStageId فلترة بالمرحلة (null = بدون فلترة)
      * @return Collection
      */
     public function getActivePenalties(
         Employee $employee,
         Carbon $fromDate,
-        string $affectsType = 'allowance'
+        string $affectsType = 'allowance',
+        ?int $filterByJobGradeId = null,
+        ?int $filterByCareerStageId = null
     ): Collection {
         $query = EmployeePenalty::with('penaltyType')
             ->where('employee_id', $employee->id)
@@ -85,6 +99,22 @@ class PenaltyService
                 $q->whereNull('end_date')
                     ->orWhere('end_date', '>=', $fromDate);
             });
+
+        // فلترة بالدرجة (مع شمل البيانات القديمة null للتوافق)
+        if ($filterByJobGradeId !== null) {
+            $query->where(function ($q) use ($filterByJobGradeId) {
+                $q->where('job_grade_id_at_penalty', $filterByJobGradeId)
+                  ->orWhereNull('job_grade_id_at_penalty');
+            });
+        }
+
+        // فلترة بالمرحلة (مع شمل البيانات القديمة null للتوافق)
+        if ($filterByCareerStageId !== null) {
+            $query->where(function ($q) use ($filterByCareerStageId) {
+                $q->where('career_stage_id_at_penalty', $filterByCareerStageId)
+                  ->orWhereNull('career_stage_id_at_penalty');
+            });
+        }
 
         // تصفية حسب نوع التأثير
         if ($affectsType === 'allowance') {

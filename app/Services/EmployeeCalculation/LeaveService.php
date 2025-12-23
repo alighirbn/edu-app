@@ -13,21 +13,25 @@ class LeaveService
 {
     /**
      * ✅ حساب عدد الأشهر المستثناة من الإجازات في فترة معينة
-     * 
+     *
      * الآن يستخدم تاريخ الانفكاك (release_date) كبداية التأثير
      * وليس start_date
-     * 
+     *
      * @param Employee $employee
      * @param Carbon $fromDate تاريخ البداية
      * @param Carbon $toDate تاريخ النهاية (افتراضياً الآن)
      * @param string $affectsType 'allowance', 'promotion', 'both'
+     * @param int|null $filterByJobGradeId فلترة بالدرجة (null = بدون فلترة)
+     * @param int|null $filterByCareerStageId فلترة بالمرحلة (null = بدون فلترة)
      * @return float عدد الأشهر المستثناة
      */
     public function calculateExcludedMonths(
         Employee $employee,
         Carbon $fromDate,
         ?Carbon $toDate = null,
-        string $affectsType = 'both'
+        string $affectsType = 'both',
+        ?int $filterByJobGradeId = null,
+        ?int $filterByCareerStageId = null
     ): float {
         $toDate = $toDate ?? now();
 
@@ -36,7 +40,9 @@ class LeaveService
             $employee->id,
             $fromDate,
             $toDate,
-            $affectsType
+            $affectsType,
+            $filterByJobGradeId,
+            $filterByCareerStageId
         );
 
         $totalExcludedMonths = 0;
@@ -75,25 +81,31 @@ class LeaveService
      * @param Employee $employee
      * @param string $affectsType
      * @param Carbon|null $startDate تاريخ البداية للحساب (إذا لم يحدد، يستخدم فترة طويلة)
+     * @param int|null $filterByJobGradeId فلترة بالدرجة (null = بدون فلترة)
+     * @param int|null $filterByCareerStageId فلترة بالمرحلة (null = بدون فلترة)
      * @return Carbon التاريخ المعدل
      */
     public function adjustDateForLeaves(
         Carbon $originalDate,
         Employee $employee,
         string $affectsType = 'both',
-        ?Carbon $startDate = null
+        ?Carbon $startDate = null,
+        ?int $filterByJobGradeId = null,
+        ?int $filterByCareerStageId = null
     ): Carbon {
         // ✅ إذا لم يتم تحديد تاريخ البداية، نستخدم فترة طويلة للبحث
         // استخدام 20 سنة للتأكد من التقاط جميع الإجازات
         $searchStartDate = $startDate ?? $originalDate->copy()->subYears(20);
 
-        // ✅ حساب الأشهر المستثناة من تاريخ البداية حتى الآن
-        // استخدام now() بدلاً من $originalDate للتقاط الإجازات الجارية
+        // ✅ حساب الأشهر المستثناة من تاريخ البداية حتى تاريخ بعيد
+        // استخدام تاريخ بعيد (100 سنة) للتقاط الإجازات الجارية والمستقبلية بناءً على end_date
         $excludedMonths = $this->calculateExcludedMonths(
             $employee,
-            $searchStartDate,   // ✅ من تاريخ البداية الفعلي
-            now(),              // ✅ حتى الآن (لالتقاط الإجازات الجارية)
-            $affectsType
+            $searchStartDate,           // ✅ من تاريخ البداية الفعلي
+            now()->copy()->addYears(100), // ✅ حتى تاريخ بعيد (للتقاط end_date للإجازات النشطة)
+            $affectsType,
+            $filterByJobGradeId,
+            $filterByCareerStageId
         );
 
         // إضافة الأشهر المستثناة للتاريخ الأصلي
@@ -292,12 +304,22 @@ class LeaveService
 
     /**
      * ✅ الحصول على تفاصيل تأثير الإجازات على فترة معينة
+     *
+     * @param Employee $employee
+     * @param Carbon $fromDate
+     * @param Carbon|null $toDate
+     * @param string $affectsType
+     * @param int|null $filterByJobGradeId فلترة بالدرجة (null = بدون فلترة)
+     * @param int|null $filterByCareerStageId فلترة بالمرحلة (null = بدون فلترة)
+     * @return array
      */
     public function getLeaveImpactDetails(
         Employee $employee,
         Carbon $fromDate,
         ?Carbon $toDate = null,
-        string $affectsType = 'both'
+        string $affectsType = 'both',
+        ?int $filterByJobGradeId = null,
+        ?int $filterByCareerStageId = null
     ): array {
         $toDate = $toDate ?? now();
 
@@ -305,7 +327,9 @@ class LeaveService
             $employee->id,
             $fromDate,
             $toDate,
-            $affectsType
+            $affectsType,
+            $filterByJobGradeId,
+            $filterByCareerStageId
         );
 
         $details = [];

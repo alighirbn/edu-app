@@ -148,12 +148,15 @@ class AllowanceCalculationService
             true          // ✅ التحقق من الاستخدام السابق
         );
 
-        // حساب التأخير من العقوبات
+        // حساب التأخير من العقوبات (مع فلترة بالدرجة والمرحلة الحالية)
         $penaltyService = new PenaltyService();
         $delayMonths = $penaltyService->calculateDelayMonths(
             $employee,
             $startDate,
-            'allowance'
+            'allowance',
+            true,                           // applySeverestRule
+            $employee->job_grade_id,        // فلترة بالدرجة الحالية
+            $employee->career_stage_id      // فلترة بالمرحلة الحالية
         );
 
         // ✅ المعادلة الصحيحة
@@ -164,19 +167,23 @@ class AllowanceCalculationService
 
         // ✅ تعديل تاريخ الاستحقاق بسبب الإجازات المؤثرة على العلاوة
         // مثال: سنة إجازة بدون راتب → يتأخر التاريخ سنة تقريباً
-        // ✅ تمرير startDate للبحث من النقطة الصحيحة
+        // ✅ تمرير startDate للبحث من النقطة الصحيحة + فلترة بالدرجة والمرحلة
         $nextAllowanceDate = $this->leaveService->adjustDateForLeaves(
             $nextAllowanceDate,
             $employee,
             'allowance',
-            $startDate  // ✅ تمرير تاريخ البداية
+            $startDate,                     // ✅ تمرير تاريخ البداية
+            $employee->job_grade_id,        // فلترة بالدرجة الحالية
+            $employee->career_stage_id      // فلترة بالمرحلة الحالية
         );
 
-        // ✅ تعديل إضافي بسبب الغيابات
+        // ✅ تعديل إضافي بسبب الغيابات (مع فلترة بالدرجة والمرحلة الحالية)
         // مثال: 30 يوم غياب → يتأخر التاريخ شهراً
         $nextAllowanceDate = $this->absenceService->adjustDateForAbsences(
             $nextAllowanceDate,
-            $employee
+            $employee,
+            $employee->job_grade_id,        // فلترة بالدرجة الحالية
+            $employee->career_stage_id      // فلترة بالمرحلة الحالية
         );
 
         return $nextAllowanceDate;
@@ -698,7 +705,14 @@ class AllowanceCalculationService
         );
 
         $penaltyService = new PenaltyService();
-        $delayMonths = $penaltyService->calculateDelayMonths($employee, $startDate, 'allowance');
+        $delayMonths = $penaltyService->calculateDelayMonths(
+            $employee,
+            $startDate,
+            'allowance',
+            true,                           // applySeverestRule
+            $employee->job_grade_id,        // فلترة بالدرجة الحالية
+            $employee->career_stage_id      // فلترة بالمرحلة الحالية
+        );
 
         $baseMonths = 12;
         $totalMonths = $baseMonths - $advancementMonths + $delayMonths;
@@ -706,11 +720,14 @@ class AllowanceCalculationService
         // التاريخ النظري بدون احتساب الإجازات
         $rawNextAllowanceDate = $startDate->copy()->addMonths($totalMonths);
 
-        // ✅ تطبيق تأثير الإجازات المؤثرة على العلاوة
+        // ✅ تطبيق تأثير الإجازات المؤثرة على العلاوة (مع فلترة بالدرجة والمرحلة الحالية)
         $adjustedNextAllowanceDate = $this->leaveService->adjustDateForLeaves(
             $rawNextAllowanceDate,
             $employee,
-            'allowance'
+            'allowance',
+            null,                           // startDate
+            $employee->job_grade_id,        // فلترة بالدرجة الحالية
+            $employee->career_stage_id      // فلترة بالمرحلة الحالية
         );
 
         // كم شهر تقريباً أضافته الإجازات؟

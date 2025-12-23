@@ -288,13 +288,21 @@ class EmployeeAbsence extends Model
 
     /**
      * الحصول على الغيابات المؤثرة في فترة معينة
+     *
+     * @param int $employeeId معرف الموظف
+     * @param Carbon $fromDate تاريخ البداية
+     * @param Carbon $toDate تاريخ النهاية
+     * @param int|null $jobGradeId فلترة بالدرجة (null = بدون فلترة)
+     * @param int|null $careerStageId فلترة بالمرحلة (null = بدون فلترة)
      */
     public static function getAffectingAbsencesBetween(
         int $employeeId,
         Carbon $fromDate,
-        Carbon $toDate
+        Carbon $toDate,
+        ?int $jobGradeId = null,
+        ?int $careerStageId = null
     ) {
-        return self::where('employee_id', $employeeId)
+        $query = self::where('employee_id', $employeeId)
             ->where(function ($q) use ($fromDate, $toDate) {
                 // الغياب يبدأ أو ينتهي في الفترة المطلوبة
                 $q->whereBetween('start_date', [$fromDate, $toDate])
@@ -306,8 +314,24 @@ class EmployeeAbsence extends Model
                     });
             })
             // الملغي لا يؤثر
-            ->whereIn('status', ['active', 'completed'])
-            ->orderBy('start_date', 'asc')
-            ->get();
+            ->whereIn('status', ['active', 'completed']);
+
+        // فلترة بالدرجة (مع شمل البيانات القديمة null للتوافق)
+        if ($jobGradeId !== null) {
+            $query->where(function ($q) use ($jobGradeId) {
+                $q->where('job_grade_id_at_absence', $jobGradeId)
+                  ->orWhereNull('job_grade_id_at_absence');
+            });
+        }
+
+        // فلترة بالمرحلة (مع شمل البيانات القديمة null للتوافق)
+        if ($careerStageId !== null) {
+            $query->where(function ($q) use ($careerStageId) {
+                $q->where('career_stage_id_at_absence', $careerStageId)
+                  ->orWhereNull('career_stage_id_at_absence');
+            });
+        }
+
+        return $query->orderBy('start_date', 'asc')->get();
     }
 }

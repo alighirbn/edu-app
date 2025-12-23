@@ -280,12 +280,21 @@ class EmployeeLeave extends Model
     /**
      * ✅ الحصول على الإجازات المؤثرة في فترة معينة
      * الآن يستخدم release_date بدلاً من start_date
+     *
+     * @param int $employeeId معرف الموظف
+     * @param Carbon $fromDate تاريخ البداية
+     * @param Carbon $toDate تاريخ النهاية
+     * @param string $affectsType نوع التأثير ('allowance', 'promotion', 'both')
+     * @param int|null $jobGradeId فلترة بالدرجة (null = بدون فلترة)
+     * @param int|null $careerStageId فلترة بالمرحلة (null = بدون فلترة)
      */
     public static function getAffectingLeavesBetween(
         int $employeeId,
         Carbon $fromDate,
         Carbon $toDate,
-        string $affectsType = 'both'
+        string $affectsType = 'both',
+        ?int $jobGradeId = null,
+        ?int $careerStageId = null
     ) {
         $query = self::where('employee_id', $employeeId)
             ->where(function ($q) use ($fromDate, $toDate) {
@@ -306,6 +315,22 @@ class EmployeeLeave extends Model
                 });
             })
             ->whereIn('status', ['active', 'completed']);
+
+        // فلترة بالدرجة (مع شمل البيانات القديمة null للتوافق)
+        if ($jobGradeId !== null) {
+            $query->where(function ($q) use ($jobGradeId) {
+                $q->where('job_grade_id_at_leave', $jobGradeId)
+                  ->orWhereNull('job_grade_id_at_leave');
+            });
+        }
+
+        // فلترة بالمرحلة (مع شمل البيانات القديمة null للتوافق)
+        if ($careerStageId !== null) {
+            $query->where(function ($q) use ($careerStageId) {
+                $q->where('career_stage_id_at_leave', $careerStageId)
+                  ->orWhereNull('career_stage_id_at_leave');
+            });
+        }
 
         if ($affectsType === 'allowance') {
             $query->affectingAllowance();

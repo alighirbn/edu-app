@@ -67,7 +67,10 @@ class PromotionCalculationService
         $delayMonths = $penaltyService->calculateDelayMonths(
             $employee,
             $gradeStartDate,
-            'promotion'
+            'promotion',
+            true,                           // applySeverestRule
+            $employee->job_grade_id,        // فلترة بالدرجة الحالية
+            null                            // بدون فلترة بالمرحلة (للترفيع)
         );
 
         $totalRequiredMonths = $requiredMonths
@@ -76,18 +79,22 @@ class PromotionCalculationService
 
         $nextPromotionDate = $gradeStartDate->copy()->addMonths($totalRequiredMonths);
 
-        // ✅ تمرير gradeStartDate للبحث من النقطة الصحيحة
+        // ✅ تمرير gradeStartDate للبحث من النقطة الصحيحة (مع فلترة بالدرجة فقط)
         $nextPromotionDate = $this->leaveService->adjustDateForLeaves(
             $nextPromotionDate,
             $employee,
             'promotion',
-            $gradeStartDate  // ✅ تمرير تاريخ البداية
+            $gradeStartDate,                // تمرير تاريخ البداية
+            $employee->job_grade_id,        // فلترة بالدرجة الحالية
+            null                            // بدون فلترة بالمرحلة (للترفيع)
         );
 
-        // ✅ تعديل إضافي بسبب الغيابات
+        // ✅ تعديل إضافي بسبب الغيابات (مع فلترة بالدرجة فقط)
         $nextPromotionDate = $this->absenceService->adjustDateForAbsences(
             $nextPromotionDate,
-            $employee
+            $employee,
+            $employee->job_grade_id,        // فلترة بالدرجة الحالية
+            null                            // بدون فلترة بالمرحلة (للترفيع)
         );
 
         return $nextPromotionDate;
@@ -381,17 +388,26 @@ class PromotionCalculationService
         );
 
         $penaltyService = new PenaltyService();
-        $delayMonths = $penaltyService->calculateDelayMonths($employee, $gradeStartDate, 'promotion');
+        $delayMonths = $penaltyService->calculateDelayMonths(
+            $employee,
+            $gradeStartDate,
+            'promotion',
+            true,                           // applySeverestRule
+            $employee->job_grade_id,        // فلترة بالدرجة الحالية
+            null                            // بدون فلترة بالمرحلة (للترفيع)
+        );
 
         $totalRequiredMonths = $requiredMonths - $advancementMonths + $delayMonths;
 
         $rawNextPromotionDate = $gradeStartDate->copy()->addMonths($totalRequiredMonths);
-        // ✅ تمرير gradeStartDate للبحث من النقطة الصحيحة
+        // ✅ تمرير gradeStartDate للبحث من النقطة الصحيحة (مع فلترة بالدرجة فقط)
         $adjustedNextPromotionDate = $this->leaveService->adjustDateForLeaves(
             $rawNextPromotionDate,
             $employee,
             'promotion',
-            $gradeStartDate  // ✅ تمرير تاريخ البداية
+            $gradeStartDate,                // تمرير تاريخ البداية
+            $employee->job_grade_id,        // فلترة بالدرجة الحالية
+            null                            // بدون فلترة بالمرحلة (للترفيع)
         );
 
         $leaveExcludedMonths = max(

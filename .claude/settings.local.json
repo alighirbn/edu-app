@@ -72,7 +72,10 @@
       "Bash(php artisan view:clear:*)",
       "Bash(php fix_columns.php:*)",
       "Bash(php test_leave_with_grade.php:*)",
-      "Bash(ls:*)"
+      "Bash(ls:*)",
+      "Bash(php temp_search_employee.php:*)",
+      "Bash(del temp_*.php)",
+      "Bash(php fix_afrah_leave.php:*)"
     ],
     "deny": [],
     "ask": []

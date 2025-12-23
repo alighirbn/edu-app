@@ -16,19 +16,25 @@ class AbsenceService
      * @param Employee $employee
      * @param Carbon $fromDate
      * @param Carbon|null $toDate
+     * @param int|null $filterByJobGradeId فلترة بالدرجة (null = بدون فلترة)
+     * @param int|null $filterByCareerStageId فلترة بالمرحلة (null = بدون فلترة)
      * @return float
      */
     public function calculateExcludedMonths(
         Employee $employee,
         Carbon $fromDate,
-        ?Carbon $toDate = null
+        ?Carbon $toDate = null,
+        ?int $filterByJobGradeId = null,
+        ?int $filterByCareerStageId = null
     ): float {
         $toDate = $toDate ?? now();
 
         $absences = EmployeeAbsence::getAffectingAbsencesBetween(
             $employee->id,
             $fromDate,
-            $toDate
+            $toDate,
+            $filterByJobGradeId,
+            $filterByCareerStageId
         );
 
         $totalExcludedMonths = 0;
@@ -93,17 +99,23 @@ class AbsenceService
      *
      * @param Carbon $originalDate
      * @param Employee $employee
+     * @param int|null $filterByJobGradeId فلترة بالدرجة (null = بدون فلترة)
+     * @param int|null $filterByCareerStageId فلترة بالمرحلة (null = بدون فلترة)
      * @return Carbon
      */
     public function adjustDateForAbsences(
         Carbon $originalDate,
-        Employee $employee
+        Employee $employee,
+        ?int $filterByJobGradeId = null,
+        ?int $filterByCareerStageId = null
     ): Carbon {
         // حساب الأشهر المستثناة من الغيابات (البحث في آخر 10 سنوات)
         $excludedMonths = $this->calculateExcludedMonths(
             $employee,
             $originalDate->copy()->subYears(10),
-            $originalDate
+            $originalDate,
+            $filterByJobGradeId,
+            $filterByCareerStageId
         );
 
         // إضافة الأشهر المستثناة للتاريخ الأصلي
@@ -317,19 +329,25 @@ class AbsenceService
      * @param Employee $employee
      * @param Carbon $fromDate
      * @param Carbon|null $toDate
+     * @param int|null $filterByJobGradeId فلترة بالدرجة (null = بدون فلترة)
+     * @param int|null $filterByCareerStageId فلترة بالمرحلة (null = بدون فلترة)
      * @return array
      */
     public function getAbsenceImpactDetails(
         Employee $employee,
         Carbon $fromDate,
-        ?Carbon $toDate = null
+        ?Carbon $toDate = null,
+        ?int $filterByJobGradeId = null,
+        ?int $filterByCareerStageId = null
     ): array {
         $toDate = $toDate ?? now();
 
         $absences = EmployeeAbsence::getAffectingAbsencesBetween(
             $employee->id,
             $fromDate,
-            $toDate
+            $toDate,
+            $filterByJobGradeId,
+            $filterByCareerStageId
         );
 
         $details = [];

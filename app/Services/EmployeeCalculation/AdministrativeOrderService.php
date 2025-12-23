@@ -1224,11 +1224,14 @@ class AdministrativeOrderService
             false // لا نتحقق من الاستخدام السابق لأنه للمستقبل
         );
 
-        // حساب التأخير من العقوبات
+        // حساب التأخير من العقوبات (مع فلترة بالدرجة والمرحلة الجديدة)
         $delayMonths = $this->penaltyService->calculateDelayMonths(
             $employee,
             $newCareerStageDate,
-            'allowance'
+            'allowance',
+            true,                           // applySeverestRule
+            $employee->job_grade_id,        // فلترة بالدرجة
+            $newCareerStageId               // فلترة بالمرحلة الجديدة
         );
 
         $totalMonths = $baseMonths - $advancementMonths + $delayMonths;
@@ -1236,9 +1239,16 @@ class AdministrativeOrderService
         // حساب التاريخ التالي
         $nextDate = $newCareerStageDate->copy()->addMonths($totalMonths);
 
-        // تعديل حسب الإجازات
+        // تعديل حسب الإجازات (مع فلترة بالدرجة والمرحلة الجديدة)
         $leaveService = new LeaveService();
-        $nextDate = $leaveService->adjustDateForLeaves($nextDate, $employee, 'allowance');
+        $nextDate = $leaveService->adjustDateForLeaves(
+            $nextDate,
+            $employee,
+            'allowance',
+            null,                           // startDate
+            $employee->job_grade_id,        // فلترة بالدرجة
+            $newCareerStageId               // فلترة بالمرحلة الجديدة
+        );
 
         return $nextDate;
     }
@@ -1280,11 +1290,14 @@ class AdministrativeOrderService
             false
         );
 
-        // حساب التأخير من العقوبات
+        // حساب التأخير من العقوبات (مع فلترة بالدرجة الجديدة فقط)
         $delayMonths = $this->penaltyService->calculateDelayMonths(
             $employee,
             $newJobGradeDate,
-            'promotion'
+            'promotion',
+            true,                           // applySeverestRule
+            $newJobGradeId,                 // فلترة بالدرجة الجديدة
+            null                            // بدون فلترة بالمرحلة (للترفيع)
         );
 
         $totalMonths = $requiredMonths - $advancementMonths + $delayMonths;
@@ -1292,9 +1305,16 @@ class AdministrativeOrderService
         // حساب التاريخ التالي
         $nextDate = $newJobGradeDate->copy()->addMonths($totalMonths);
 
-        // تعديل حسب الإجازات
+        // تعديل حسب الإجازات (مع فلترة بالدرجة الجديدة فقط)
         $leaveService = new LeaveService();
-        $nextDate = $leaveService->adjustDateForLeaves($nextDate, $employee, 'promotion');
+        $nextDate = $leaveService->adjustDateForLeaves(
+            $nextDate,
+            $employee,
+            'promotion',
+            null,                           // startDate
+            $newJobGradeId,                 // فلترة بالدرجة الجديدة
+            null                            // بدون فلترة بالمرحلة (للترفيع)
+        );
 
         return $nextDate;
     }
