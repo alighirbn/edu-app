@@ -295,57 +295,57 @@ class Salary_Scale_Seeder extends Seeder
             [
                 'job_grade_id' => 5,
                 'career_stage_id' => 1,
-                'salary' => 428000,
+                'salary' => 429000,
             ],
             [
                 'job_grade_id' => 5,
                 'career_stage_id' => 2,
-                'salary' => 434000,
+                'salary' => 435000,
             ],
             [
                 'job_grade_id' => 5,
                 'career_stage_id' => 3,
-                'salary' => 440000,
+                'salary' => 441000,
             ],
             [
                 'job_grade_id' => 5,
                 'career_stage_id' => 4,
-                'salary' => 446000,
+                'salary' => 447000,
             ],
             [
                 'job_grade_id' => 5,
                 'career_stage_id' => 5,
-                'salary' => 452000,
+                'salary' => 453000,
             ],
             [
                 'job_grade_id' => 5,
                 'career_stage_id' => 6,
-                'salary' => 458000,
+                'salary' => 459000,
             ],
             [
                 'job_grade_id' => 5,
                 'career_stage_id' => 7,
-                'salary' => 464000,
+                'salary' => 465000,
             ],
             [
                 'job_grade_id' => 5,
                 'career_stage_id' => 8,
-                'salary' => 470000,
+                'salary' => 471000,
             ],
             [
                 'job_grade_id' => 5,
                 'career_stage_id' => 9,
-                'salary' => 476000,
+                'salary' => 477000,
             ],
             [
                 'job_grade_id' => 5,
                 'career_stage_id' => 10,
-                'salary' => 482000,
+                'salary' => 483000,
             ],
             [
                 'job_grade_id' => 5,
                 'career_stage_id' => 11,
-                'salary' => 488000,
+                'salary' => 489000,
             ],
             // 4
             [
@@ -642,17 +642,17 @@ class Salary_Scale_Seeder extends Seeder
             ['job_grade_id' => 6, 'career_stage_id' => 21, 'salary' => 482000],
 
             // المراحل الإضافية للدرجة 5 (تأخذ علاوات الدرجة 4 = 8000)
-            ['job_grade_id' => 5, 'career_stage_id' => 12, 'salary' => 496000],
-            ['job_grade_id' => 5, 'career_stage_id' => 13, 'salary' => 504000],
-            ['job_grade_id' => 5, 'career_stage_id' => 14, 'salary' => 512000],
-            ['job_grade_id' => 5, 'career_stage_id' => 15, 'salary' => 520000],
-            ['job_grade_id' => 5, 'career_stage_id' => 16, 'salary' => 528000],
-            ['job_grade_id' => 5, 'career_stage_id' => 17, 'salary' => 536000],
-            ['job_grade_id' => 5, 'career_stage_id' => 18, 'salary' => 544000],
-            ['job_grade_id' => 5, 'career_stage_id' => 19, 'salary' => 552000],
-            ['job_grade_id' => 5, 'career_stage_id' => 20, 'salary' => 560000],
-            ['job_grade_id' => 5, 'career_stage_id' => 21, 'salary' => 568000],
-            ['job_grade_id' => 5, 'career_stage_id' => 22, 'salary' => 576000],
+            ['job_grade_id' => 5, 'career_stage_id' => 12, 'salary' => 497000],
+            ['job_grade_id' => 5, 'career_stage_id' => 13, 'salary' => 505000],
+            ['job_grade_id' => 5, 'career_stage_id' => 14, 'salary' => 513000],
+            ['job_grade_id' => 5, 'career_stage_id' => 15, 'salary' => 521000],
+            ['job_grade_id' => 5, 'career_stage_id' => 16, 'salary' => 529000],
+            ['job_grade_id' => 5, 'career_stage_id' => 17, 'salary' => 537000],
+            ['job_grade_id' => 5, 'career_stage_id' => 18, 'salary' => 545000],
+            ['job_grade_id' => 5, 'career_stage_id' => 19, 'salary' => 553000],
+            ['job_grade_id' => 5, 'career_stage_id' => 20, 'salary' => 561000],
+            ['job_grade_id' => 5, 'career_stage_id' => 21, 'salary' => 569000],
+            ['job_grade_id' => 5, 'career_stage_id' => 22, 'salary' => 577000],
 
             // المراحل الإضافية للدرجة 4 (تأخذ علاوات الدرجة 3 = 10000)
             ['job_grade_id' => 4, 'career_stage_id' => 12, 'salary' => 599000],

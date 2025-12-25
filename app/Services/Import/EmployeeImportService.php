@@ -26,9 +26,141 @@ class EmployeeImportService
     protected array $facilitiesCache = [];
     protected array $academicAchievementsCache = [];
 
+    // Cache إضافي للبيانات المرجعية (تحسين الأداء)
+    protected array $salaryScalesCache = [];
+    protected array $employeeStatusesCache = [];
+    protected array $leaveTypesCache = [];
+    protected array $penaltyTypesCache = [];
+    protected array $existingEmployeesCache = [];
+
+    // حجم الـ Chunk لمعالجة الصفوف
+    protected int $chunkSize = 100;
+
+    // علامة تحميل البيانات المرجعية
+    protected bool $referenceDataLoaded = false;
+
     public function __construct()
     {
         $this->recalculationService = new EmployeeRecalculationService();
+    }
+
+    /**
+     * تحميل جميع البيانات المرجعية مسبقاً لتسريع الاستيراد
+     * يتم استدعاؤها مرة واحدة في بداية عملية الاستيراد
+     */
+    protected function preloadReferenceData(): void
+    {
+        if ($this->referenceDataLoaded) {
+            return;
+        }
+
+        // تحميل الدرجات الوظيفية
+        $jobGrades = \App\Models\Basic\Employee\Job_Grade::all();
+        foreach ($jobGrades as $grade) {
+            $this->jobGradesCache[$grade->job_grade] = $grade->id;
+        }
+
+        // تحميل مراحل الراتب
+        $careerStages = \App\Models\Basic\Employee\Career_Stage::all();
+        foreach ($careerStages as $stage) {
+            $this->careerStagesCache[$stage->career_stage] = $stage->id;
+        }
+
+        // تحميل سلم الرواتب (للبحث عن الدرجة والمرحلة من الراتب)
+        $salaryScales = Salary_Scale::select('salary', 'job_grade_id', 'career_stage_id')->get();
+        foreach ($salaryScales as $scale) {
+            $this->salaryScalesCache[(string)$scale->salary] = [
+                'job_grade_id' => $scale->job_grade_id,
+                'career_stage_id' => $scale->career_stage_id,
+            ];
+        }
+
+        // تحميل حالات الموظفين
+        $statuses = \App\Models\Basic\Employee\Employee_Status::all();
+        foreach ($statuses as $status) {
+            $this->employeeStatusesCache[$status->employee_status] = $status->id;
+        }
+
+        // تحميل أنواع الإجازات
+        $leaveTypes = \App\Models\HR\LeaveType::all();
+        foreach ($leaveTypes as $type) {
+            $this->leaveTypesCache[$type->name] = $type;
+        }
+
+        // تحميل أنواع العقوبات
+        $penaltyTypes = \App\Models\HR\PenaltyType::all();
+        foreach ($penaltyTypes as $type) {
+            $this->penaltyTypesCache[$type->penalty_name] = $type;
+        }
+
+        // تحميل الشهادات الدراسية
+        $achievements = Academic_Achievement::all();
+        foreach ($achievements as $achievement) {
+            $this->academicAchievementsCache[$achievement->academic_achievement] = $achievement->id;
+        }
+
+        // تحميل المنشآت
+        $facilities = \App\Models\Basic\Facility\Facility::all();
+        foreach ($facilities as $facility) {
+            $this->facilitiesCache[$facility->name] = $facility->id;
+        }
+
+        // تحميل العناوين الوظيفية
+        $jobTitles = \App\Models\Basic\Employee\Job_Title::all();
+        foreach ($jobTitles as $title) {
+            $cacheKey = $title->job_title . '_' . ($title->job_grade_id ?? 'null');
+            $this->jobTitlesCache[$cacheKey] = $title->id;
+        }
+
+        $this->referenceDataLoaded = true;
+
+        Log::info('تم تحميل البيانات المرجعية بنجاح', [
+            'job_grades' => count($this->jobGradesCache),
+            'career_stages' => count($this->careerStagesCache),
+            'salary_scales' => count($this->salaryScalesCache),
+            'employee_statuses' => count($this->employeeStatusesCache),
+            'leave_types' => count($this->leaveTypesCache),
+            'penalty_types' => count($this->penaltyTypesCache),
+        ]);
+    }
+
+    /**
+     * تحميل الموظفين الموجودين مسبقاً للبحث السريع
+     * @param array $jobNumbers أرقام الموظفين للبحث عنها
+     * @param array $fullNames أسماء الموظفين للبحث عنها
+     */
+    protected function preloadExistingEmployees(array $jobNumbers, array $fullNames): void
+    {
+        // تنظيف القيم الفارغة
+        $jobNumbers = array_filter($jobNumbers);
+        $fullNames = array_filter($fullNames);
+
+        if (empty($jobNumbers) && empty($fullNames)) {
+            return;
+        }
+
+        // البحث عن الموظفين بالرقم الوظيفي أو الاسم
+        $employees = Employee::query()
+            ->when(!empty($jobNumbers), function ($query) use ($jobNumbers) {
+                $query->whereIn('job_number', $jobNumbers);
+            })
+            ->orWhere(function ($query) use ($fullNames) {
+                if (!empty($fullNames)) {
+                    $query->whereIn('full_name', $fullNames);
+                }
+            })
+            ->get();
+
+        foreach ($employees as $employee) {
+            if ($employee->job_number) {
+                $this->existingEmployeesCache['job_number_' . $employee->job_number] = $employee;
+            }
+            if ($employee->full_name) {
+                $this->existingEmployeesCache['full_name_' . $employee->full_name] = $employee;
+            }
+        }
+
+        Log::info('تم تحميل الموظفين الموجودين', ['count' => count($employees)]);
     }
 
     /**
@@ -191,83 +323,145 @@ class EmployeeImportService
      */
     public function processData(array $data, EmployeeImportLog $importLog, string $strategy): void
     {
+        // تحميل البيانات المرجعية مسبقاً (مرة واحدة فقط)
+        $this->preloadReferenceData();
+
+        // استخراج أرقام الموظفين والأسماء للتحميل المسبق
+        $jobNumbers = array_column($data, 'الرقم الوظيفي');
+        $fullNames = array_column($data, 'الاسم الثلاثي');
+        $this->preloadExistingEmployees($jobNumbers, $fullNames);
+
         $employeeIdsToRecalculate = [];
 
-        foreach ($data as $index => $row) {
-            $rowNumber = $index + 2; // +2 لأن الصف الأول هو العناوين والمصفوفة تبدأ من 0
+        // معالجة البيانات في مجموعات (chunks) لتحسين الأداء
+        $chunks = array_chunk($data, $this->chunkSize, true);
+        $globalIndex = 0;
 
+        foreach ($chunks as $chunk) {
             try {
                 DB::beginTransaction();
 
-                // تحويل صف Excel إلى بيانات موظف
-                $employeeData = $this->mapExcelRowToEmployee($row);
+                foreach ($chunk as $index => $row) {
+                    $rowNumber = $globalIndex + 2; // +2 لأن الصف الأول هو العناوين والمصفوفة تبدأ من 0
+                    $globalIndex++;
 
-                // البحث عن موظف موجود
-                $existingEmployee = $this->findExistingEmployee($employeeData);
+                    try {
+                        // تحويل صف Excel إلى بيانات موظف
+                        $employeeData = $this->mapExcelRowToEmployee($row);
 
-                if ($existingEmployee) {
-                    // الموظف موجود - تحديد الإجراء حسب الاستراتيجية
-                    $action = $this->handleExistingEmployee($existingEmployee, $employeeData, $strategy);
+                        // البحث عن موظف موجود (من الـ Cache)
+                        $existingEmployee = $this->findExistingEmployee($employeeData);
 
-                    if ($action === 'updated') {
-                        $importLog->incrementStats('updated');
-                        $this->logImportSource($existingEmployee, $importLog, $rowNumber);
-                        $employeeIdsToRecalculate[] = $existingEmployee->id;
+                        if ($existingEmployee) {
+                            // الموظف موجود - تحديد الإجراء حسب الاستراتيجية
+                            $action = $this->handleExistingEmployee($existingEmployee, $employeeData, $strategy);
 
-                        // معالجة كتب الشكر
-                        $this->processAppreciationLetters($existingEmployee, $employeeData);
+                            if ($action === 'updated') {
+                                $importLog->incrementStats('updated');
+                                $this->logImportSource($existingEmployee, $importLog, $rowNumber);
+                                $employeeIdsToRecalculate[] = $existingEmployee->id;
 
-                        // معالجة الإجازات
-                        $this->processLeaves($existingEmployee, $employeeData);
+                                // معالجة كتب الشكر
+                                $this->processAppreciationLetters($existingEmployee, $employeeData);
 
-                        // معالجة العقوبات
-                        $this->processPenalties($existingEmployee, $employeeData);
+                                // معالجة الإجازات
+                                $this->processLeaves($existingEmployee, $employeeData);
 
-                        // معالجة التسريع (قرار 103)
-                        $this->processAcceleration($existingEmployee, $employeeData);
-                    } else {
-                        $importLog->incrementStats('skipped');
-                    }
-                } else {
-                    // موظف جديد
-                    if (in_array($strategy, ['create-only', 'create-or-update', 'merge-smart'])) {
-                        $newEmployee = $this->createEmployee($employeeData);
-                        $importLog->incrementStats('new');
-                        $this->logImportSource($newEmployee, $importLog, $rowNumber);
-                        $employeeIdsToRecalculate[] = $newEmployee->id;
+                                // معالجة العقوبات
+                                $this->processPenalties($existingEmployee, $employeeData);
 
-                        // معالجة كتب الشكر
-                        $this->processAppreciationLetters($newEmployee, $employeeData);
+                                // معالجة التسريع (قرار 103)
+                                $this->processAcceleration($existingEmployee, $employeeData);
+                            } else {
+                                $importLog->incrementStats('skipped');
+                            }
+                        } else {
+                            // موظف جديد
+                            if (in_array($strategy, ['create-only', 'create-or-update', 'merge-smart'])) {
+                                $newEmployee = $this->createEmployee($employeeData);
+                                $importLog->incrementStats('new');
+                                $this->logImportSource($newEmployee, $importLog, $rowNumber);
+                                $employeeIdsToRecalculate[] = $newEmployee->id;
 
-                        // معالجة الإجازات
-                        $this->processLeaves($newEmployee, $employeeData);
+                                // إضافة الموظف الجديد للـ Cache
+                                if ($newEmployee->job_number) {
+                                    $this->existingEmployeesCache['job_number_' . $newEmployee->job_number] = $newEmployee;
+                                }
+                                if ($newEmployee->full_name) {
+                                    $this->existingEmployeesCache['full_name_' . $newEmployee->full_name] = $newEmployee;
+                                }
 
-                        // معالجة العقوبات
-                        $this->processPenalties($newEmployee, $employeeData);
+                                // معالجة كتب الشكر
+                                $this->processAppreciationLetters($newEmployee, $employeeData);
 
-                        // معالجة التسريع (قرار 103)
-                        $this->processAcceleration($newEmployee, $employeeData);
-                    } else {
-                        $importLog->incrementStats('skipped');
+                                // معالجة الإجازات
+                                $this->processLeaves($newEmployee, $employeeData);
+
+                                // معالجة العقوبات
+                                $this->processPenalties($newEmployee, $employeeData);
+
+                                // معالجة التسريع (قرار 103)
+                                $this->processAcceleration($newEmployee, $employeeData);
+                            } else {
+                                $importLog->incrementStats('skipped');
+                            }
+                        }
+                    } catch (\Exception $e) {
+                        // تسجيل الخطأ ومتابعة الصفوف الأخرى في نفس الـ chunk
+                        $importLog->incrementStats('failed');
+                        $importLog->addError($rowNumber, $e->getMessage(), $row);
+                        Log::error('خطأ في معالجة صف', [
+                            'row' => $rowNumber,
+                            'data' => $row,
+                            'error' => $e->getMessage(),
+                        ]);
                     }
                 }
 
                 DB::commit();
             } catch (\Exception $e) {
                 DB::rollBack();
-                $importLog->incrementStats('failed');
-                $importLog->addError($rowNumber, $e->getMessage(), $row);
-                Log::error('خطأ في معالجة صف', [
-                    'row' => $rowNumber,
-                    'data' => $row,
+                Log::error('خطأ في معالجة chunk', [
                     'error' => $e->getMessage(),
                 ]);
             }
         }
 
-        // إعادة حساب الموظفين المضافين/المحدثين
+        // إعادة حساب الموظفين المضافين/المحدثين بشكل مجمع
         if (!empty($employeeIdsToRecalculate)) {
-            $this->recalculateEmployees($employeeIdsToRecalculate);
+            $this->recalculateEmployeesBatch($employeeIdsToRecalculate);
+        }
+    }
+
+    /**
+     * إعادة حساب الموظفين بشكل مجمع (محسن للأداء)
+     *
+     * @param array $employeeIds
+     * @return void
+     */
+    protected function recalculateEmployeesBatch(array $employeeIds): void
+    {
+        try {
+            // معالجة الموظفين في مجموعات
+            $chunks = array_chunk($employeeIds, 50);
+
+            foreach ($chunks as $chunk) {
+                foreach ($chunk as $employeeId) {
+                    try {
+                        $this->recalculationService->recalculateSingleEmployee($employeeId);
+                    } catch (\Exception $e) {
+                        Log::error('خطأ في إعادة حساب موظف', [
+                            'employee_id' => $employeeId,
+                            'error' => $e->getMessage(),
+                        ]);
+                    }
+                }
+            }
+        } catch (\Exception $e) {
+            Log::error('خطأ في إعادة حساب الموظفين', [
+                'employee_ids_count' => count($employeeIds),
+                'error' => $e->getMessage(),
+            ]);
         }
     }
 
@@ -304,30 +498,58 @@ class EmployeeImportService
     }
 
     /**
-     * البحث عن موظف موجود
+     * البحث عن موظف موجود (محسن باستخدام Cache)
      *
      * @param array $data
      * @return Employee|null
      */
     protected function findExistingEmployee(array $data): ?Employee
     {
-        // البحث بالرقم الوظيفي أولاً
+        // البحث في الـ Cache أولاً (أسرع بكثير)
         if (!empty($data['job_number'])) {
-            $employee = Employee::where('job_number', $data['job_number'])->first();
-            if ($employee) {
-                return $employee;
+            $cacheKey = 'job_number_' . $data['job_number'];
+            if (isset($this->existingEmployeesCache[$cacheKey])) {
+                return $this->existingEmployeesCache[$cacheKey];
             }
         }
 
-        // البحث بالاسم الكامل كخيار بديل
         if (!empty($data['full_name'])) {
-            $employee = Employee::where('full_name', $data['full_name'])->first();
-            if ($employee) {
-                return $employee;
+            $cacheKey = 'full_name_' . $data['full_name'];
+            if (isset($this->existingEmployeesCache[$cacheKey])) {
+                return $this->existingEmployeesCache[$cacheKey];
             }
         }
 
-        return null;
+        // إذا لم يوجد في الـ Cache، نبحث في قاعدة البيانات (استعلام واحد فقط)
+        $employee = null;
+
+        if (!empty($data['job_number']) || !empty($data['full_name'])) {
+            $query = Employee::query();
+
+            if (!empty($data['job_number']) && !empty($data['full_name'])) {
+                // البحث بالرقم الوظيفي أو الاسم في استعلام واحد
+                $query->where('job_number', $data['job_number'])
+                      ->orWhere('full_name', $data['full_name']);
+            } elseif (!empty($data['job_number'])) {
+                $query->where('job_number', $data['job_number']);
+            } else {
+                $query->where('full_name', $data['full_name']);
+            }
+
+            $employee = $query->first();
+
+            // إضافة للـ Cache للاستخدام لاحقاً
+            if ($employee) {
+                if ($employee->job_number) {
+                    $this->existingEmployeesCache['job_number_' . $employee->job_number] = $employee;
+                }
+                if ($employee->full_name) {
+                    $this->existingEmployeesCache['full_name_' . $employee->full_name] = $employee;
+                }
+            }
+        }
+
+        return $employee;
     }
 
     /**
@@ -448,7 +670,9 @@ class EmployeeImportService
         // محاولة تحديد الدرجة والمرحلة من الراتب الاسمي الحالي (راتب قديم) أولاً
         $foundFromSalary = false;
         if (!empty($data['nominal_salary'])) {
-            $salaryMatch = $this->findJobGradeAndStageFromSalary($data['nominal_salary']);
+            // تمرير job_grade إذا كان موجوداً للبحث بدقة أكبر
+            $jobGrade = $data['job_grade'] ?? null;
+            $salaryMatch = $this->findJobGradeAndStageFromSalary($data['nominal_salary'], $jobGrade);
             if ($salaryMatch) {
                 $prepared['job_grade_id'] = $salaryMatch['job_grade_id'];
                 $prepared['career_stage_id'] = $salaryMatch['career_stage_id'];
@@ -603,26 +827,6 @@ class EmployeeImportService
     }
 
     /**
-     * إعادة حساب الموظفين
-     *
-     * @param array $employeeIds
-     * @return void
-     */
-    protected function recalculateEmployees(array $employeeIds): void
-    {
-        try {
-            foreach ($employeeIds as $employeeId) {
-                $this->recalculationService->recalculateSingleEmployee($employeeId);
-            }
-        } catch (\Exception $e) {
-            Log::error('خطأ في إعادة حساب الموظفين', [
-                'employee_ids' => $employeeIds,
-                'error' => $e->getMessage(),
-            ]);
-        }
-    }
-
-    /**
      * تحويل تاريخ Excel إلى تنسيق قاعدة البيانات
      *
      * @param mixed $excelDate
@@ -717,12 +921,13 @@ class EmployeeImportService
     }
 
     /**
-     * البحث عن الدرجة والمرحلة من خلال الراتب الاسمي الحالي
+     * البحث عن الدرجة والمرحلة من خلال الراتب الاسمي الحالي (محسن باستخدام Cache)
      *
      * @param float $salary الراتب الاسمي الحالي (راتب قديم من Excel)
+     * @param string|null $jobGrade اسم الدرجة الوظيفية (اختياري) - لتحسين دقة البحث
      * @return array|null ['job_grade_id' => int, 'career_stage_id' => int]
      */
-    protected function findJobGradeAndStageFromSalary($salary): ?array
+    protected function findJobGradeAndStageFromSalary($salary, $jobGrade = null): ?array
     {
         if (empty($salary)) {
             return null;
@@ -730,33 +935,71 @@ class EmployeeImportService
 
         // تحويل إلى float
         $salary = (float) $salary;
+        $salaryKey = (string) $salary;
 
-        // البحث في جدول سلم الرواتب عن تطابق دقيق
-        $salaryScale = Salary_Scale::where('salary', $salary)->first();
-
-        if ($salaryScale) {
-            return [
-                'job_grade_id' => $salaryScale->job_grade_id,
-                'career_stage_id' => $salaryScale->career_stage_id,
-            ];
+        // إذا تم تمرير job_grade، نحاول الحصول على job_grade_id
+        $jobGradeId = null;
+        if (!empty($jobGrade)) {
+            $jobGradeId = $this->findOrCreateJobGrade($jobGrade);
         }
 
-        // إذا لم نجد تطابق دقيق، نبحث عن أقرب راتب (ضمن هامش ±1000)
+        // البحث في الـ Cache أولاً (تطابق دقيق)
+        if (isset($this->salaryScalesCache[$salaryKey])) {
+            $cachedResult = $this->salaryScalesCache[$salaryKey];
+            // إذا كان job_grade_id محدد، نتأكد من التطابق
+            if ($jobGradeId === null || $cachedResult['job_grade_id'] == $jobGradeId) {
+                return $cachedResult;
+            }
+        }
+
+        // إذا لم نجد تطابق دقيق، نبحث عن أقرب راتب في الـ Cache (ضمن هامش ±1000)
         $tolerance = 1000;
-        $salaryScale = Salary_Scale::whereBetween('salary', [$salary - $tolerance, $salary + $tolerance])
-            ->orderByRaw('ABS(salary - ?)', [$salary])
-            ->first();
+        $closestMatch = null;
+        $closestDiff = PHP_INT_MAX;
+
+        foreach ($this->salaryScalesCache as $cachedSalary => $data) {
+            $cachedSalaryFloat = (float) $cachedSalary;
+            $diff = abs($cachedSalaryFloat - $salary);
+
+            // إذا كان job_grade_id محدد، نتأكد من التطابق
+            if ($jobGradeId !== null && $data['job_grade_id'] != $jobGradeId) {
+                continue;
+            }
+
+            if ($diff <= $tolerance && $diff < $closestDiff) {
+                $closestDiff = $diff;
+                $closestMatch = $data;
+            }
+        }
+
+        if ($closestMatch) {
+            return $closestMatch;
+        }
+
+        // إذا لم يوجد في الـ Cache، نبحث في قاعدة البيانات (حالة نادرة)
+        $query = Salary_Scale::where('salary', $salary);
+
+        // إضافة شرط job_grade_id إذا كان متاحاً
+        if ($jobGradeId !== null) {
+            $query->where('job_grade_id', $jobGradeId);
+        }
+
+        $salaryScale = $query->first();
 
         if ($salaryScale) {
-            return [
+            $result = [
                 'job_grade_id' => $salaryScale->job_grade_id,
                 'career_stage_id' => $salaryScale->career_stage_id,
             ];
+            $this->salaryScalesCache[$salaryKey] = $result;
+            return $result;
         }
 
         // لم نجد تطابق
         Log::warning('لم يتم العثور على راتب مطابق في سلم الرواتب', [
             'salary' => $salary,
+            'job_grade' => $jobGrade,
+            'job_grade_id' => $jobGradeId,
         ]);
 
         return null;
@@ -1177,7 +1420,7 @@ class EmployeeImportService
     }
 
     /**
-     * تحليل الملاحظات لتحديد حالة الموظف
+     * تحليل الملاحظات لتحديد حالة الموظف (محسن باستخدام Cache)
      *
      * @param string|null $notes
      * @return int|null
@@ -1193,10 +1436,7 @@ class EmployeeImportService
             $deceasedKeywords = ['متوفي', 'متوفى', 'وفاة', 'نعي', 'المرحوم', 'توفي'];
             foreach ($deceasedKeywords as $keyword) {
                 if (mb_stripos($notes, $keyword) !== false) {
-                    $status = \App\Models\Basic\Employee\Employee_Status::where('employee_status', 'متوفي')->first();
-                    if ($status) {
-                        return $status->id;
-                    }
+                    return $this->getEmployeeStatusIdFromCache('متوفي');
                 }
             }
 
@@ -1211,10 +1451,7 @@ class EmployeeImportService
             ];
             foreach ($leaveKeywords as $keyword) {
                 if (mb_stripos($notes, $keyword) !== false) {
-                    $status = \App\Models\Basic\Employee\Employee_Status::where('employee_status', 'مجاز')->first();
-                    if ($status) {
-                        return $status->id;
-                    }
+                    return $this->getEmployeeStatusIdFromCache('مجاز');
                 }
             }
 
@@ -1222,10 +1459,7 @@ class EmployeeImportService
             $retiredKeywords = ['متقاعد', 'تقاعد', 'احالة على التقاعد', 'إحالة على التقاعد'];
             foreach ($retiredKeywords as $keyword) {
                 if (mb_stripos($notes, $keyword) !== false) {
-                    $status = \App\Models\Basic\Employee\Employee_Status::where('employee_status', 'متقاعد')->first();
-                    if ($status) {
-                        return $status->id;
-                    }
+                    return $this->getEmployeeStatusIdFromCache('متقاعد');
                 }
             }
 
@@ -1245,18 +1479,83 @@ class EmployeeImportService
                 $transferToKeywords = ['منقول الى', 'منقول إلى', 'منقول لمحافظة', 'منقول ل', 'نقل الى', 'نقل إلى'];
                 foreach ($transferToKeywords as $keyword) {
                     if (mb_stripos($notes, $keyword) !== false) {
-                        $status = \App\Models\Basic\Employee\Employee_Status::where('employee_status', 'منقول')->first();
-                        if ($status) {
-                            return $status->id;
-                        }
+                        return $this->getEmployeeStatusIdFromCache('منقول');
                     }
                 }
             }
         }
 
         // إذا لم يتم العثور على حالة محددة، نرجع حالة "مستمر بالوظيفة" كحالة افتراضية
-        $defaultStatus = \App\Models\Basic\Employee\Employee_Status::where('employee_status', 'مستمر بالوظيفة')->first();
-        return $defaultStatus ? $defaultStatus->id : null;
+        return $this->getEmployeeStatusIdFromCache('مستمر بالوظيفة');
+    }
+
+    /**
+     * الحصول على معرف حالة الموظف من الـ Cache
+     *
+     * @param string $statusName
+     * @return int|null
+     */
+    protected function getEmployeeStatusIdFromCache(string $statusName): ?int
+    {
+        // البحث في الـ Cache أولاً
+        if (isset($this->employeeStatusesCache[$statusName])) {
+            return $this->employeeStatusesCache[$statusName];
+        }
+
+        // إذا لم يوجد في الـ Cache، نبحث في قاعدة البيانات (حالة نادرة)
+        $status = \App\Models\Basic\Employee\Employee_Status::where('employee_status', $statusName)->first();
+        if ($status) {
+            $this->employeeStatusesCache[$statusName] = $status->id;
+            return $status->id;
+        }
+
+        return null;
+    }
+
+    /**
+     * الحصول على نوع الإجازة من الـ Cache
+     *
+     * @param string $leaveTypeName
+     * @return object|null
+     */
+    protected function getLeaveTypeFromCache(string $leaveTypeName)
+    {
+        // البحث في الـ Cache أولاً
+        if (isset($this->leaveTypesCache[$leaveTypeName])) {
+            return $this->leaveTypesCache[$leaveTypeName];
+        }
+
+        // إذا لم يوجد في الـ Cache، نبحث في قاعدة البيانات (حالة نادرة)
+        $leaveType = \App\Models\HR\LeaveType::where('name', $leaveTypeName)->first();
+        if ($leaveType) {
+            $this->leaveTypesCache[$leaveTypeName] = $leaveType;
+            return $leaveType;
+        }
+
+        return null;
+    }
+
+    /**
+     * الحصول على نوع العقوبة من الـ Cache
+     *
+     * @param string $penaltyTypeName
+     * @return object|null
+     */
+    protected function getPenaltyTypeFromCache(string $penaltyTypeName)
+    {
+        // البحث في الـ Cache أولاً
+        if (isset($this->penaltyTypesCache[$penaltyTypeName])) {
+            return $this->penaltyTypesCache[$penaltyTypeName];
+        }
+
+        // إذا لم يوجد في الـ Cache، نبحث في قاعدة البيانات (حالة نادرة)
+        $penaltyType = \App\Models\HR\PenaltyType::where('penalty_name', $penaltyTypeName)->first();
+        if ($penaltyType) {
+            $this->penaltyTypesCache[$penaltyTypeName] = $penaltyType;
+            return $penaltyType;
+        }
+
+        return null;
     }
 
     /**
@@ -1859,7 +2158,7 @@ class EmployeeImportService
     }
 
     /**
-     * إنشاء أو تحديث إجازة للموظف
+     * إنشاء أو تحديث إجازة للموظف (محسن باستخدام Cache)
      * ✅ محدّث: تحديد الحالة بناءً على وجود تاريخ المباشرة وليس الانفكاك
      * ✅ محدّث: يستخدم تاريخ دخول المرحلة كبديل إذا لم يوجد تاريخ أمر أو انفكاك
      *
@@ -1870,8 +2169,8 @@ class EmployeeImportService
      */
     protected function createOrUpdateLeave(Employee $employee, array $leaveData, ?string $fallbackDate = null): void
     {
-        // البحث عن نوع الإجازة
-        $leaveType = \App\Models\HR\LeaveType::where('name', $leaveData['leave_type_name'])->first();
+        // البحث عن نوع الإجازة من الـ Cache
+        $leaveType = $this->getLeaveTypeFromCache($leaveData['leave_type_name']);
 
         if (!$leaveType) {
             Log::warning('نوع الإجازة غير موجود', [
@@ -2208,7 +2507,7 @@ class EmployeeImportService
     }
 
     /**
-     * إنشاء أو تحديث عقوبة للموظف
+     * إنشاء أو تحديث عقوبة للموظف (محسن باستخدام Cache)
      *
      * @param Employee $employee
      * @param array $penaltyData
@@ -2216,8 +2515,8 @@ class EmployeeImportService
      */
     protected function createOrUpdatePenalty(Employee $employee, array $penaltyData): void
     {
-        // البحث عن نوع العقوبة
-        $penaltyType = \App\Models\HR\PenaltyType::where('penalty_name', $penaltyData['penalty_type_name'])->first();
+        // البحث عن نوع العقوبة من الـ Cache
+        $penaltyType = $this->getPenaltyTypeFromCache($penaltyData['penalty_type_name']);
 
         if (!$penaltyType) {
             Log::warning('نوع العقوبة غير موجود', [
@@ -2449,6 +2748,20 @@ class EmployeeImportService
             ]);
         }
 
+        // حساب الدرجة والمرحلة المستهدفة من راتب الموظف الحالي
+        $targetJobGradeId = $employee->job_grade_id;
+        $targetCareerStageId = $employee->career_stage_id;
+
+        if ($oldSalary) {
+            // تمرير job_grade إذا كان موجوداً للبحث بدقة أكبر
+            $jobGrade = $data['job_grade'] ?? null;
+            $targetMatch = $this->findJobGradeAndStageFromSalary($oldSalary, $jobGrade);
+            if ($targetMatch) {
+                $targetJobGradeId = $targetMatch['job_grade_id'];
+                $targetCareerStageId = $targetMatch['career_stage_id'];
+            }
+        }
+
         $recordData = [
             'graduation_date' => $accelerationData['graduation_date'],
             'training_order_number' => $accelerationData['training_course']['order_number'] ?? null,
@@ -2459,9 +2772,9 @@ class EmployeeImportService
             // الدرجة والمرحلة الحالية (من العنوان الوظيفي المستخرج - نقطة البداية للتسريع)
             'current_job_grade_id' => $currentJobGradeId,
             'current_career_stage_id' => 1, // دائماً المرحلة الأولى
-            // الدرجة والمرحلة المستهدفة (من بيانات الموظف الحالية - نقطة النهاية للتسريع)
-            'target_job_grade_id' => $employee->job_grade_id,
-            'target_career_stage_id' => $employee->career_stage_id,
+            // الدرجة والمرحلة المستهدفة (محسوبة من راتب الموظف الحالي)
+            'target_job_grade_id' => $targetJobGradeId,
+            'target_career_stage_id' => $targetCareerStageId,
             'old_salary' => $oldSalary,
         ];
 
