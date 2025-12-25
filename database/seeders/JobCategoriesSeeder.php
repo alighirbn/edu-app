@@ -28,7 +28,6 @@ class JobCategoriesSeeder extends Seeder
             $this->createEngineeringCategory();
             $this->createAdministrativeCategory();
             $this->createFinancialCategory();
-            $this->createClerkCategory(); // كاتب
             $this->createAccountingClerkCategory(); // كاتب حسابات
             $this->createAccountantCategory(); // محاسب
             $this->createProgrammerCategory(); // مبرمج
@@ -137,13 +136,13 @@ class JobCategoriesSeeder extends Seeder
     {
         $category = JobCategory::create(['category_name' => 'إداري', 'category_name_en' => 'Administrative', 'sort_order' => 5, 'is_active' => true]);
         $titles = [
-            ['name' => 'كاتب', 'grade' => 7],
-            ['name' => 'موظف إداري', 'grade' => 6],
-            ['name' => 'موظف إداري أقدم', 'grade' => 5],
+            ['name' => 'كاتب', 'grade' => 8],
+            ['name' => 'معاون ملاحظ', 'grade' => 7],
+            ['name' => 'ملاحظ', 'grade' => 6],
+            ['name' => 'رئيس ملاحظين', 'grade' => 5],
             ['name' => 'معاون مدير', 'grade' => 4],
             ['name' => 'مدير', 'grade' => 3],
-            ['name' => 'مدير أقدم', 'grade' => 2],
-            ['name' => 'معاون مدير عام', 'grade' => 1],
+            ['name' => 'مدير اقدم', 'grade' => 2],
         ];
         $this->createTitlesAndRules($category, $titles);
     }
@@ -167,21 +166,7 @@ class JobCategoriesSeeder extends Seeder
     // الفئات الهيكلية الإضافية من الجدول
     // =================================================================
 
-    protected function createClerkCategory(): void
-    {
-        $category = JobCategory::create(['category_name' => 'كاتب', 'category_name_en' => 'Clerk', 'sort_order' => 7, 'is_active' => true]);
-        $titles = [
-            ['name' => 'كاتب', 'grade' => 8],
-            ['name' => 'م ملاحظ', 'grade' => 7],
-            ['name' => 'ملاحظ', 'grade' => 6],
-            ['name' => 'ملاحظين', 'grade' => 5],
-            ['name' => 'م مدير', 'grade' => 4],
-            ['name' => 'مدير', 'grade' => 3],
-            ['name' => 'مدير اقدم', 'grade' => 2],
-            ['name' => 'مدير اقدم اول', 'grade' => 1],
-        ];
-        $this->createTitlesAndRules($category, $titles);
-    }
+
 
     protected function createAccountingClerkCategory(): void
     {

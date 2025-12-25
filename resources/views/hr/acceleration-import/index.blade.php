@@ -91,7 +91,13 @@
                                         <div class="font-semibold text-gray-900">{{ $import->employee->full_name }}</div>
                                         <div class="text-xs text-gray-500">{{ $import->employee->job_number }}</div>
                                         <div class="text-xs text-gray-400">
-                                            الدرجة: {{ $import->employee->job_grade_id }} / المرحلة: {{ $import->employee->career_stage_id }}
+                                            @if($import->current_job_grade_id && $import->target_job_grade_id)
+                                                <span class="text-blue-600">التسريع:</span>
+                                                من ({{ $import->current_job_grade_id }}/{{ $import->current_career_stage_id ?? 1 }})
+                                                ← إلى ({{ $import->target_job_grade_id }}/{{ $import->target_career_stage_id }})
+                                            @else
+                                                الدرجة: {{ $import->employee->job_grade_id }} / المرحلة: {{ $import->employee->career_stage_id }}
+                                            @endif
                                         </div>
                                     @else
                                         <span class="text-red-500">موظف غير موجود</span>
@@ -132,7 +138,10 @@
                                                 if (!$import->hasGraduationDate()) $missing[] = 'تاريخ التخرج';
                                                 if (!$import->academic_achievement_id) $missing[] = 'الشهادة';
                                                 if (!$import->extracted_job_title_id) $missing[] = 'العنوان الوظيفي';
-                                                if (!$import->target_job_grade_id) $missing[] = 'الدرجة';
+                                                if (!$import->current_job_grade_id) $missing[] = 'الدرجة الحالية';
+                                                if (!$import->current_career_stage_id) $missing[] = 'المرحلة الحالية';
+                                                if (!$import->target_job_grade_id) $missing[] = 'الدرجة المستهدفة';
+                                                if (!$import->target_career_stage_id) $missing[] = 'المرحلة المستهدفة';
                                             @endphp
                                             @if(count($missing) > 0)
                                                 <div class="text-[10px] text-red-600">
@@ -160,6 +169,10 @@
                                                 'training_date' => $import->training_date?->format('Y-m-d'),
                                                 'notes' => $import->notes,
                                                 'old_salary' => $import->old_salary,
+                                                'current_job_grade_id' => $import->current_job_grade_id,
+                                                'current_career_stage_id' => $import->current_career_stage_id,
+                                                'target_job_grade_id' => $import->target_job_grade_id,
+                                                'target_career_stage_id' => $import->target_career_stage_id,
                                             ]) }})"
                                                     class="px-2 py-1 bg-blue-600 text-white rounded text-xs hover:bg-blue-700">
                                                 تعديل
@@ -233,13 +246,29 @@
                     </div>
                 </div>
 
-                {{-- الراتب القديم (النهائي) --}}
+                {{-- الراتب القديم (للمرجع فقط) --}}
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">الراتب القديم (النهائي)</label>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">الراتب القديم (للمرجع)</label>
                     <input type="number" id="editOldSalary" step="0.01"
                            class="w-full rounded-md border-gray-300 shadow-sm text-sm"
                            placeholder="مثال: 850000">
-                    <p class="text-xs text-gray-500 mt-1">يُستخدم لتحديد الدرجة والمرحلة النهائية</p>
+                    <p class="text-xs text-gray-500 mt-1">للمرجع فقط - يتم استخراج الدرجات تلقائياً</p>
+                </div>
+
+                {{-- معلومات التسريع (read-only) --}}
+                <div class="bg-blue-50 p-3 rounded-md border border-blue-200">
+                    <div class="text-sm font-medium text-blue-900 mb-2">معلومات التسريع (تلقائية)</div>
+                    <div class="grid grid-cols-2 gap-3 text-xs">
+                        <div>
+                            <span class="text-gray-600">من الدرجة/المرحلة:</span>
+                            <span class="font-semibold text-gray-900" id="displayCurrentGrade">-</span>
+                        </div>
+                        <div>
+                            <span class="text-gray-600">إلى الدرجة/المرحلة:</span>
+                            <span class="font-semibold text-gray-900" id="displayTargetGrade">-</span>
+                        </div>
+                    </div>
+                    <p class="text-xs text-blue-700 mt-2">يتم استخراج هذه البيانات تلقائياً من العنوان الوظيفي وبيانات الموظف</p>
                 </div>
 
                 {{-- الملاحظات --}}
@@ -275,6 +304,17 @@
             document.getElementById('editTrainingDate').value = data.training_date || '';
             document.getElementById('editOldSalary').value = data.old_salary || '';
             document.getElementById('editNotes').value = data.notes || '';
+
+            // عرض معلومات التسريع
+            const currentGrade = data.current_job_grade_id && data.current_career_stage_id
+                ? `${data.current_job_grade_id} / ${data.current_career_stage_id}`
+                : 'سيتم استخراجها تلقائياً';
+            const targetGrade = data.target_job_grade_id && data.target_career_stage_id
+                ? `${data.target_job_grade_id} / ${data.target_career_stage_id}`
+                : 'سيتم استخراجها تلقائياً';
+
+            document.getElementById('displayCurrentGrade').textContent = currentGrade;
+            document.getElementById('displayTargetGrade').textContent = targetGrade;
 
             document.getElementById('editModal').classList.remove('hidden');
             document.getElementById('editModal').classList.add('flex');

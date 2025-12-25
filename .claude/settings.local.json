@@ -75,7 +75,10 @@
       "Bash(ls:*)",
       "Bash(php temp_search_employee.php:*)",
       "Bash(del temp_*.php)",
-      "Bash(php fix_afrah_leave.php:*)"
+      "Bash(php fix_afrah_leave.php:*)",
+      "Bash(php drop_columns_temp.php:*)",
+      "Bash(php check_job_titles.php:*)",
+      "Bash(php fix_acceleration_grades.php:*)"
     ],
     "deny": [],
     "ask": []

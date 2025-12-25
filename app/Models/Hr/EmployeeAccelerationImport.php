@@ -34,6 +34,8 @@ class EmployeeAccelerationImport extends Model
         // حقول الاحتساب
         'academic_achievement_id',
         'extracted_job_title_id',
+        'current_job_grade_id',
+        'current_career_stage_id',
         'old_salary',
         'target_job_grade_id',
         'target_career_stage_id',
@@ -73,11 +75,43 @@ class EmployeeAccelerationImport extends Model
     }
 
     /**
-     * العنوان الوظيفي المستخرج (الدرجة الحالية)
+     * العنوان الوظيفي المستخرج
      */
     public function extractedJobTitle()
     {
         return $this->belongsTo(Job_Title::class, 'extracted_job_title_id');
+    }
+
+    /**
+     * الدرجة الوظيفية الحالية للموظف (قبل التسريع)
+     */
+    public function currentJobGrade()
+    {
+        return $this->belongsTo(\App\Models\Basic\Employee\Job_Grade::class, 'current_job_grade_id');
+    }
+
+    /**
+     * المرحلة الوظيفية الحالية للموظف (قبل التسريع)
+     */
+    public function currentCareerStage()
+    {
+        return $this->belongsTo(\App\Models\Basic\Employee\Career_Stage::class, 'current_career_stage_id');
+    }
+
+    /**
+     * الدرجة الوظيفية المستهدفة (بعد التسريع)
+     */
+    public function targetJobGrade()
+    {
+        return $this->belongsTo(\App\Models\Basic\Employee\Job_Grade::class, 'target_job_grade_id');
+    }
+
+    /**
+     * المرحلة الوظيفية المستهدفة (بعد التسريع)
+     */
+    public function targetCareerStage()
+    {
+        return $this->belongsTo(\App\Models\Basic\Employee\Career_Stage::class, 'target_career_stage_id');
     }
 
     /**
@@ -115,7 +149,10 @@ class EmployeeAccelerationImport extends Model
             ->whereNotNull('graduation_date')
             ->whereNotNull('academic_achievement_id')
             ->whereNotNull('extracted_job_title_id')
-            ->whereNotNull('target_job_grade_id');
+            ->whereNotNull('current_job_grade_id')
+            ->whereNotNull('current_career_stage_id')
+            ->whereNotNull('target_job_grade_id')
+            ->whereNotNull('target_career_stage_id');
     }
 
     // ========== Helper Methods ==========
@@ -234,6 +271,8 @@ class EmployeeAccelerationImport extends Model
         return $this->hasGraduationDate()
             && $this->academic_achievement_id !== null
             && $this->extracted_job_title_id !== null
+            && $this->current_job_grade_id !== null
+            && $this->current_career_stage_id !== null
             && $this->target_job_grade_id !== null
             && $this->isPending();
     }

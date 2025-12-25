@@ -34,10 +34,10 @@ class EmployeeImportService
      */
     public function importFile(string $filePath, string $strategy = 'create-or-update', ?int $userId = null): array
     {
-        // زيادة وقت التنفيذ لـ 10 دقائق (600 ثانية)
-        set_time_limit(600);
-        ini_set('max_execution_time', '600');
-        ini_set('memory_limit', '512M');
+        // زيادة وقت التنفيذ لـ 30 دقيقة (1800 ثانية)
+        set_time_limit(1800);
+        ini_set('max_execution_time', '1800');
+        ini_set('memory_limit', '1024M');
 
         // التحقق من وجود الملف
         if (!file_exists($filePath)) {
@@ -901,7 +901,11 @@ class EmployeeImportService
         }
 
         // 2. البحث عن تطابق جزئي (الاسم المدخل موجود ضمن العنوان)
-        $jobTitle = (clone $query)->where('job_title', 'LIKE', '%' . $titleName . '%')->first();
+        // نرتب النتائج حسب طول العنوان لإعطاء الأولوية للتطابق الأقصر (الأكثر دقة)
+        $jobTitle = (clone $query)
+            ->where('job_title', 'LIKE', '%' . $titleName . '%')
+            ->orderByRaw('LENGTH(job_title)')
+            ->first();
         if ($jobTitle) {
             return $jobTitle->id;
         }
@@ -928,11 +932,15 @@ class EmployeeImportService
 
         // 4. البحث في أي كلمة من العنوان
         // مثلاً: "مدير" يطابق "مدير مشروع" أو "نائب مدير"
+        // نرتب النتائج حسب طول العنوان لإعطاء الأولوية للتطابق الأقصر (الأكثر دقة)
         $words = explode(' ', $titleName);
         foreach ($words as $word) {
             $word = trim($word);
             if (strlen($word) >= 3) {
-                $jobTitle = (clone $query)->where('job_title', 'LIKE', '%' . $word . '%')->first();
+                $jobTitle = (clone $query)
+                    ->where('job_title', 'LIKE', '%' . $word . '%')
+                    ->orderByRaw('LENGTH(job_title)')
+                    ->first();
                 if ($jobTitle) {
                     return $jobTitle->id;
                 }
@@ -1950,17 +1958,6 @@ class EmployeeImportService
 
             // إنشاء إجازة جديدة
             $newLeave = EmployeeLeave::create($createData);
-
-            // ✅ تسجيل تفاصيل الإجازة للتشخيص
-            Log::info('تم إنشاء إجازة جديدة', [
-                'employee_id' => $employee->id,
-                'employee_name' => $employee->full_name,
-                'leave_type' => $leaveData['leave_type_name'],
-                'release_date' => $leaveData['release_date'] ?? null,
-                'resume_date' => $leaveData['resume_date'] ?? null,
-                'status' => $createData['status'],
-                'years' => $leaveData['years'] ?? null,
-            ]);
         }
     }
 
@@ -2367,15 +2364,6 @@ class EmployeeImportService
      */
     protected function createAccelerationRecord(Employee $employee, array $accelerationData, string $notes, array $data): void
     {
-        // تسجيل المعلومات للمراجعة
-        Log::info('تم اكتشاف تسريع قرار 103 من الملاحظات', [
-            'employee_id' => $employee->id,
-            'employee_name' => $employee->full_name,
-            'graduation_date' => $accelerationData['graduation_date'],
-            'training_course' => $accelerationData['training_course'],
-            'notes' => $notes,
-        ]);
-
         // استخراج معلومات الشهادة من حقل الشهادة باستخدام الدوال المحسنة
         $academicAchievementId = null;
         if (!empty($data['academic_achievement'])) {
@@ -2392,13 +2380,50 @@ class EmployeeImportService
         $existingAcceleration = \App\Models\HR\EmployeeAccelerationImport::where('employee_id', $employee->id)
             ->first();
 
+        // استخراج العنوان الوظيفي من حقل البيانات المستوردة (بدون مقارنة الدرجة)
+        $extractedJobTitleId = null;
+        $currentJobGradeId = null;
+
+        if (!empty($data['job_title_name'])) {
+            // البحث عن العنوان الوظيفي بدون تحديد الدرجة (استخدام آلية تحليل النص المتقدمة)
+            $extractedJobTitleId = $this->findOrCreateJobTitle($data['job_title_name'], null);
+
+            // استخراج الدرجة من العنوان الوظيفي المستخرج
+            if ($extractedJobTitleId) {
+                $jobTitle = \App\Models\Basic\Employee\Job_Title::find($extractedJobTitleId);
+                if ($jobTitle) {
+                    $currentJobGradeId = $jobTitle->job_grade_id;
+                } else {
+                    Log::warning('لم يتم العثور على العنوان الوظيفي المستخرج', [
+                        'employee_id' => $employee->id,
+                        'extracted_job_title_id' => $extractedJobTitleId,
+                    ]);
+                }
+            } else {
+                Log::warning('لم يتم العثور على عنوان وظيفي مطابق للتسريع', [
+                    'employee_id' => $employee->id,
+                    'search_term' => $data['job_title_name'],
+                ]);
+            }
+        } else {
+            Log::warning('حقل العنوان الوظيفي فارغ في بيانات التسريع', [
+                'employee_id' => $employee->id,
+            ]);
+        }
+
         $recordData = [
             'graduation_date' => $accelerationData['graduation_date'],
             'training_order_number' => $accelerationData['training_course']['order_number'] ?? null,
             'training_date' => $accelerationData['training_course']['date'] ?? null,
             'notes' => $notes,
             'academic_achievement_id' => $academicAchievementId,
-            'extracted_job_title_id' => $employee->job_title_id,
+            'extracted_job_title_id' => $extractedJobTitleId,
+            // الدرجة والمرحلة الحالية (من العنوان الوظيفي المستخرج - نقطة البداية للتسريع)
+            'current_job_grade_id' => $currentJobGradeId,
+            'current_career_stage_id' => 1, // دائماً المرحلة الأولى
+            // الدرجة والمرحلة المستهدفة (من بيانات الموظف الحالية - نقطة النهاية للتسريع)
+            'target_job_grade_id' => $employee->job_grade_id,
+            'target_career_stage_id' => $employee->career_stage_id,
             'old_salary' => $oldSalary,
         ];
 

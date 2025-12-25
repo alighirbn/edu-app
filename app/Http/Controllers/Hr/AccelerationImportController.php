@@ -69,6 +69,10 @@ class AccelerationImportController extends Controller
                 'notes' => 'nullable|string',
                 'old_salary' => 'nullable|numeric',
                 'academic_achievement_id' => 'nullable|exists:academic_achievements,id',
+                'current_job_grade_id' => 'nullable|exists:job_grade,id',
+                'current_career_stage_id' => 'nullable|exists:career_stage,id',
+                'target_job_grade_id' => 'nullable|exists:job_grade,id',
+                'target_career_stage_id' => 'nullable|exists:career_stage,id',
             ]);
 
             $import = EmployeeAccelerationImport::findOrFail($id);
@@ -90,18 +94,23 @@ class AccelerationImportController extends Controller
                 $updateData['extracted_job_title_id'] = $import->employee->job_title_id;
             }
 
+            // استخراج الدرجة والمرحلة الحالية (من العنوان الوظيفي)
+            if (!$import->current_job_grade_id && $import->employee?->jobTitle?->job_grade_id) {
+                $updateData['current_job_grade_id'] = $import->employee->jobTitle->job_grade_id;
+                $updateData['current_career_stage_id'] = 1; // دائماً المرحلة الأولى
+            }
+
+            // استخراج الدرجة والمرحلة المستهدفة (من بيانات الموظف الحالية)
+            if (!$import->target_job_grade_id && $import->employee) {
+                $updateData['target_job_grade_id'] = $import->employee->job_grade_id;
+                $updateData['target_career_stage_id'] = $import->employee->career_stage_id;
+            }
+
             // استخراج academic_achievement_id من الملاحظات إذا لم يتم تحديده مباشرة
             if (isset($validated['notes']) && !isset($validated['academic_achievement_id']) && !$import->academic_achievement_id) {
                 $achievementId = $import->extractAcademicAchievementFromNotes();
                 if ($achievementId) {
                     $updateData['academic_achievement_id'] = $achievementId;
-                }
-            }
-
-            if (isset($validated['old_salary']) || (isset($validated['notes']) && !$import->target_job_grade_id)) {
-                $target = $import->findTargetGradeFromSalary();
-                if ($target) {
-                    $updateData = array_merge($updateData, $target);
                 }
             }
 
@@ -176,9 +185,23 @@ class AccelerationImportController extends Controller
                 $needsUpdate = false;
                 $updateData = [];
 
-                // استخراج extracted_job_title_id إذا لم يكن موجود (من العنوان الوظيفي الحالي للموظف)
+                // استخراج extracted_job_title_id إذا لم يكن موجود
                 if (!$import->extracted_job_title_id && $import->employee) {
                     $updateData['extracted_job_title_id'] = $import->employee->job_title_id;
+                    $needsUpdate = true;
+                }
+
+                // استخراج الدرجة والمرحلة الحالية (من العنوان الوظيفي)
+                if (!$import->current_job_grade_id && $import->employee?->jobTitle?->job_grade_id) {
+                    $updateData['current_job_grade_id'] = $import->employee->jobTitle->job_grade_id;
+                    $updateData['current_career_stage_id'] = 1; // دائماً المرحلة الأولى
+                    $needsUpdate = true;
+                }
+
+                // استخراج الدرجة والمرحلة المستهدفة (من بيانات الموظف الحالية)
+                if (!$import->target_job_grade_id && $import->employee) {
+                    $updateData['target_job_grade_id'] = $import->employee->job_grade_id;
+                    $updateData['target_career_stage_id'] = $import->employee->career_stage_id;
                     $needsUpdate = true;
                 }
 
@@ -187,15 +210,6 @@ class AccelerationImportController extends Controller
                     $academicAchievementId = $import->extractAcademicAchievementFromNotes();
                     if ($academicAchievementId) {
                         $updateData['academic_achievement_id'] = $academicAchievementId;
-                        $needsUpdate = true;
-                    }
-                }
-
-                // استخراج target_grade من old_salary
-                if (!$import->target_job_grade_id && $import->old_salary) {
-                    $target = $import->findTargetGradeFromSalary();
-                    if ($target) {
-                        $updateData = array_merge($updateData, $target);
                         $needsUpdate = true;
                     }
                 }
@@ -215,7 +229,10 @@ class AccelerationImportController extends Controller
                     if (!$import->hasGraduationDate()) $missing[] = 'تاريخ التخرج';
                     if (!$import->academic_achievement_id) $missing[] = 'الشهادة';
                     if (!$import->extracted_job_title_id) $missing[] = 'العنوان الوظيفي';
+                    if (!$import->current_job_grade_id) $missing[] = 'الدرجة الحالية';
+                    if (!$import->current_career_stage_id) $missing[] = 'المرحلة الحالية';
                     if (!$import->target_job_grade_id) $missing[] = 'الدرجة المستهدفة';
+                    if (!$import->target_career_stage_id) $missing[] = 'المرحلة المستهدفة';
 
                     return [
                         'employee' => $import->employee->full_name ?? 'غير معروف',
