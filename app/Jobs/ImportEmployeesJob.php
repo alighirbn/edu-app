@@ -47,6 +47,12 @@ class ImportEmployeesJob implements ShouldQueue
      */
     public function handle(EmployeeImportService $importService): void
     {
+        // إزالة حد وقت التنفيذ لمعالجة ملفات كبيرة
+        set_time_limit(0);
+
+        // زيادة حد الذاكرة المسموح به
+        ini_set('memory_limit', '512M');
+
         try {
             // تحديث حالة السجل إلى "قيد المعالجة"
             $importLog = EmployeeImportLog::find($this->importLogId);

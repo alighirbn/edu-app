@@ -19,6 +19,13 @@ class EmployeeImportService
 {
     protected EmployeeRecalculationService $recalculationService;
 
+    // Cache للبيانات المتكررة لتسريع الاستيراد
+    protected array $jobGradesCache = [];
+    protected array $careerStagesCache = [];
+    protected array $jobTitlesCache = [];
+    protected array $facilitiesCache = [];
+    protected array $academicAchievementsCache = [];
+
     public function __construct()
     {
         $this->recalculationService = new EmployeeRecalculationService();
@@ -187,11 +194,6 @@ class EmployeeImportService
         $employeeIdsToRecalculate = [];
 
         foreach ($data as $index => $row) {
-            // إعادة تعيين الوقت لكل 10 صفوف لتجنب timeout
-            if ($index % 10 === 0) {
-                set_time_limit(60);
-            }
-
             $rowNumber = $index + 2; // +2 لأن الصف الأول هو العناوين والمصفوفة تبدأ من 0
 
             try {
@@ -288,8 +290,6 @@ class EmployeeImportService
             'job_grade' => $row['الدرجة الوظيفية'] ?? null,
             'new_salary' => $row['راتب جديد'] ?? null, // راتب جديد محتمل (للمعلومات فقط)
             'career_stage' => $row['مرحلة الراتب'] ?? null,
-            'next_allowance_date' => $this->parseExcelDate($row['أستحقاق جديد'] ?? null),
-            'next_promotion_date' => $this->parseExcelDate($row['أستحقاق الترفيع'] ?? null),
             'appreciation_letters' => $row['ارقام كتب الشكر'] ?? null,
             'penalties' => $row['العقوبات'] ?? null,
             'notes' => $row['الملاحظات'] ?? null,
@@ -810,7 +810,7 @@ class EmployeeImportService
     }
 
     /**
-     * البحث عن أو إنشاء درجة وظيفية
+     * البحث عن أو إنشاء درجة وظيفية (مع cache)
      */
     protected function findOrCreateJobGrade($gradeNumber): ?int
     {
@@ -818,10 +818,16 @@ class EmployeeImportService
             return null;
         }
 
+        // التحقق من الـ cache أولاً
+        if (isset($this->jobGradesCache[$gradeNumber])) {
+            return $this->jobGradesCache[$gradeNumber];
+        }
+
         // البحث عن الدرجة
         $jobGrade = \App\Models\Basic\Employee\Job_Grade::where('job_grade', $gradeNumber)->first();
 
         if ($jobGrade) {
+            $this->jobGradesCache[$gradeNumber] = $jobGrade->id;
             return $jobGrade->id;
         }
 
@@ -831,6 +837,7 @@ class EmployeeImportService
                 'job_grade' => $gradeNumber,
             ]);
 
+            $this->jobGradesCache[$gradeNumber] = $newJobGrade->id;
             return $newJobGrade->id;
         } catch (\Exception $e) {
             Log::error('خطأ في إنشاء درجة وظيفية', [
@@ -842,7 +849,7 @@ class EmployeeImportService
     }
 
     /**
-     * البحث عن أو إنشاء مرحلة راتب
+     * البحث عن أو إنشاء مرحلة راتب (مع cache)
      */
     protected function findOrCreateCareerStage($stageNumber): ?int
     {
@@ -850,10 +857,16 @@ class EmployeeImportService
             return null;
         }
 
+        // التحقق من الـ cache أولاً
+        if (isset($this->careerStagesCache[$stageNumber])) {
+            return $this->careerStagesCache[$stageNumber];
+        }
+
         // البحث عن المرحلة
         $careerStage = \App\Models\Basic\Employee\Career_Stage::where('career_stage', $stageNumber)->first();
 
         if ($careerStage) {
+            $this->careerStagesCache[$stageNumber] = $careerStage->id;
             return $careerStage->id;
         }
 
@@ -863,6 +876,7 @@ class EmployeeImportService
                 'career_stage' => $stageNumber,
             ]);
 
+            $this->careerStagesCache[$stageNumber] = $newCareerStage->id;
             return $newCareerStage->id;
         } catch (\Exception $e) {
             Log::error('خطأ في إنشاء مرحلة راتب', [
@@ -874,7 +888,7 @@ class EmployeeImportService
     }
 
     /**
-     * البحث الذكي عن عنوان وظيفي موجود
+     * البحث الذكي عن عنوان وظيفي موجود (مع cache)
      * يبحث بناءً على الدرجة الوظيفية والاختصارات
      */
     protected function findOrCreateJobTitle(string $titleName, ?int $jobGradeId = null): ?int
@@ -885,6 +899,12 @@ class EmployeeImportService
 
         // تنظيف النص
         $titleName = trim($titleName);
+
+        // التحقق من الـ cache أولاً
+        $cacheKey = $titleName . '_' . ($jobGradeId ?? 'null');
+        if (isset($this->jobTitlesCache[$cacheKey])) {
+            return $this->jobTitlesCache[$cacheKey];
+        }
 
         // بناء الاستعلام الأساسي
         $query = \App\Models\Basic\Employee\Job_Title::query();
@@ -897,6 +917,7 @@ class EmployeeImportService
         // 1. البحث الدقيق
         $jobTitle = (clone $query)->where('job_title', $titleName)->first();
         if ($jobTitle) {
+            $this->jobTitlesCache[$cacheKey] = $jobTitle->id;
             return $jobTitle->id;
         }
 
@@ -907,6 +928,7 @@ class EmployeeImportService
             ->orderByRaw('LENGTH(job_title)')
             ->first();
         if ($jobTitle) {
+            $this->jobTitlesCache[$cacheKey] = $jobTitle->id;
             return $jobTitle->id;
         }
 
@@ -925,6 +947,7 @@ class EmployeeImportService
                 // مقارنة الاختصار (مع وبدون مسافات)
                 $titleNameNoSpaces = str_replace(' ', '', $titleName);
                 if ($initials === $titleNameNoSpaces || str_replace(' ', '', $titleName) === $initials) {
+                    $this->jobTitlesCache[$cacheKey] = $title->id;
                     return $title->id;
                 }
             }
@@ -942,6 +965,7 @@ class EmployeeImportService
                     ->orderByRaw('LENGTH(job_title)')
                     ->first();
                 if ($jobTitle) {
+                    $this->jobTitlesCache[$cacheKey] = $jobTitle->id;
                     return $jobTitle->id;
                 }
             }
@@ -962,7 +986,7 @@ class EmployeeImportService
     }
 
     /**
-     * البحث عن أو إنشاء منشأة
+     * البحث عن أو إنشاء منشأة (مع cache)
      */
     protected function findOrCreateFacility(string $facilityName): ?int
     {
@@ -973,10 +997,16 @@ class EmployeeImportService
         // تنظيف النص
         $facilityName = trim($facilityName);
 
+        // التحقق من الـ cache أولاً
+        if (isset($this->facilitiesCache[$facilityName])) {
+            return $this->facilitiesCache[$facilityName];
+        }
+
         // البحث عن المنشأة (بحث دقيق)
         $facility = \App\Models\Basic\Facility\Facility::where('name', $facilityName)->first();
 
         if ($facility) {
+            $this->facilitiesCache[$facilityName] = $facility->id;
             return $facility->id;
         }
 
@@ -986,6 +1016,7 @@ class EmployeeImportService
             ->first();
 
         if ($facility) {
+            $this->facilitiesCache[$facilityName] = $facility->id;
             return $facility->id;
         }
 
@@ -996,6 +1027,7 @@ class EmployeeImportService
                 'url_address' => Str::slug($facilityName) . '-' . time(),
             ]);
 
+            $this->facilitiesCache[$facilityName] = $newFacility->id;
             return $newFacility->id;
         } catch (\Exception $e) {
             Log::error('خطأ في إنشاء منشأة', [
@@ -1252,7 +1284,7 @@ class EmployeeImportService
     }
 
     /**
-     * البحث عن شهادة دراسية موجودة
+     * البحث عن شهادة دراسية موجودة (مع cache)
      *
      * @param string $achievementName
      * @return int|null
@@ -1270,10 +1302,16 @@ class EmployeeImportService
             return null;
         }
 
+        // التحقق من الـ cache أولاً
+        if (isset($this->academicAchievementsCache[$normalizedName])) {
+            return $this->academicAchievementsCache[$normalizedName];
+        }
+
         // البحث عن الشهادة (بحث دقيق)
         $achievement = Academic_Achievement::where('academic_achievement', $normalizedName)->first();
 
         if ($achievement) {
+            $this->academicAchievementsCache[$normalizedName] = $achievement->id;
             return $achievement->id;
         }
 
