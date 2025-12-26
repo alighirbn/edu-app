@@ -2586,6 +2586,16 @@ class EmployeeImportService
                 ]);
             }
         }
+
+        // استخراج وإنشاء سجلات الدورات التدريبية للموظف
+        try {
+            $this->createTrainingCoursesForEmployee($employee, $combinedNotes);
+        } catch (\Exception $e) {
+            Log::error('خطأ في إنشاء سجلات الدورات التدريبية', [
+                'employee_id' => $employee->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     /**
@@ -2787,6 +2797,154 @@ class EmployeeImportService
                 'employee_id' => $employee->id,
                 'status' => 'pending',
             ]));
+        }
+    }
+
+    /**
+     * استخراج جميع الدورات التدريبية من الملاحظات
+     *
+     * @param string $notes
+     * @return array
+     */
+    protected function extractTrainingCoursesFromNotes(string $notes): array
+    {
+        $notes = trim($notes);
+
+        if (empty($notes)) {
+            return [];
+        }
+
+        // التحقق من وجود "استثناء من الدورة التدريبية"
+        if (preg_match('/استثناء\s+من\s+الدورة\s+التدريبية/ui', $notes)) {
+            return [];
+        }
+
+        // التحقق من وجود "غير داخل دورة"
+        if (preg_match('/غير\s+داخل\s+دورة/ui', $notes)) {
+            return [];
+        }
+
+        $courses = [];
+
+        // استخراج جميع الدورات التدريبية
+        // النمط الأول: دورة تدريبية (30) يوم بالامر XXXX في YYYY/MM/DD
+        $pattern30Days = '/دورة\s*تدريبية\s*\(?\s*30\s*\)?\s*يوم\s*بالامر\s*(\d+)\s*(?:في|:)\s*(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/ui';
+        if (preg_match_all($pattern30Days, $notes, $matches30, PREG_SET_ORDER)) {
+            foreach ($matches30 as $match) {
+                $courses[] = [
+                    'course_name' => 'دورة 30 يوم',
+                    'duration_days' => 30,
+                    'order_number' => $match[1],
+                    'date' => "{$match[2]}-" . str_pad($match[3], 2, '0', STR_PAD_LEFT) . "-" . str_pad($match[4], 2, '0', STR_PAD_LEFT),
+                ];
+            }
+        }
+
+        // النمط الثاني: دورة تدريبية بالامر XXXX في YYYY/MM/DD (بدون ذكر المدة - افتراضياً 14 يوم)
+        $pattern14Days = '/دورة\s*تدريبية\s*بالامر\s*(\d+)\s*(?:في|:)\s*(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/ui';
+        if (preg_match_all($pattern14Days, $notes, $matches14, PREG_SET_ORDER)) {
+            foreach ($matches14 as $match) {
+                // التحقق من أن هذه الدورة ليست من دورات 30 يوم
+                $orderNumber = $match[1];
+                $date = "{$match[2]}-" . str_pad($match[3], 2, '0', STR_PAD_LEFT) . "-" . str_pad($match[4], 2, '0', STR_PAD_LEFT);
+
+                // البحث في دورات 30 يوم للتأكد من عدم التكرار
+                $isDuplicate = false;
+                foreach ($courses as $existingCourse) {
+                    if ($existingCourse['order_number'] === $orderNumber && $existingCourse['date'] === $date) {
+                        $isDuplicate = true;
+                        break;
+                    }
+                }
+
+                if (!$isDuplicate) {
+                    $courses[] = [
+                        'course_name' => 'دورة 14 يوم',
+                        'duration_days' => 14,
+                        'order_number' => $orderNumber,
+                        'date' => $date,
+                    ];
+                }
+            }
+        }
+
+        // النمط الثالث: اجتياز دورة بالامر XXXX في YYYY/MM/DD (افتراضياً 14 يوم)
+        $patternPassed = '/اجتياز\s*دورة\s*بالامر\s*(\d+)\s*(?:في|:)\s*(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/ui';
+        if (preg_match_all($patternPassed, $notes, $matchesPassed, PREG_SET_ORDER)) {
+            foreach ($matchesPassed as $match) {
+                $orderNumber = $match[1];
+                $date = "{$match[2]}-" . str_pad($match[3], 2, '0', STR_PAD_LEFT) . "-" . str_pad($match[4], 2, '0', STR_PAD_LEFT);
+
+                // التحقق من عدم التكرار
+                $isDuplicate = false;
+                foreach ($courses as $existingCourse) {
+                    if ($existingCourse['order_number'] === $orderNumber && $existingCourse['date'] === $date) {
+                        $isDuplicate = true;
+                        break;
+                    }
+                }
+
+                if (!$isDuplicate) {
+                    $courses[] = [
+                        'course_name' => 'دورة 14 يوم',
+                        'duration_days' => 14,
+                        'order_number' => $orderNumber,
+                        'date' => $date,
+                    ];
+                }
+            }
+        }
+
+        return $courses;
+    }
+
+    /**
+     * إنشاء سجلات الدورات التدريبية للموظف
+     *
+     * @param Employee $employee
+     * @param string $notes
+     * @return void
+     */
+    protected function createTrainingCoursesForEmployee(Employee $employee, string $notes): void
+    {
+        $courses = $this->extractTrainingCoursesFromNotes($notes);
+
+        if (empty($courses)) {
+            return;
+        }
+
+        foreach ($courses as $courseData) {
+            try {
+                // البحث عن الدورة أو إنشائها
+                $course = \App\Models\Hr\TrainingCourse::firstOrCreate(
+                    [
+                        'course_code' => "ORDER-{$courseData['order_number']}",
+                    ],
+                    [
+                        'course_name' => $courseData['course_name'],
+                        'description' => "دورة تدريبية للترفيع - الأمر رقم {$courseData['order_number']}",
+                        'duration_hours' => $courseData['duration_days'] * 8, // تحويل الأيام إلى ساعات (8 ساعات/يوم)
+                        'provider' => 'غير محدد',
+                        'start_date' => $courseData['date'],
+                        'end_date' => date('Y-m-d', strtotime($courseData['date'] . " + {$courseData['duration_days']} days")),
+                        'status' => 'completed',
+                    ]
+                );
+
+                // ربط الموظف بالدورة (إذا لم يكن مرتبطاً بها مسبقاً)
+                $employee->trainingCourses()->syncWithoutDetaching([
+                    $course->id => [
+                        'completion_date' => $courseData['date'],
+                    ]
+                ]);
+
+            } catch (\Exception $e) {
+                Log::error('خطأ في إنشاء سجل الدورة التدريبية', [
+                    'employee_id' => $employee->id,
+                    'course_data' => $courseData,
+                    'error' => $e->getMessage(),
+                ]);
+            }
         }
     }
 

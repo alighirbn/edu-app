@@ -11,7 +11,12 @@
             <div class="bg-white rounded-lg shadow mb-6 p-4">
                 <div class="flex items-center gap-2">
                     <x-hr-dashboard-button />
-                    <span class="text-sm font-medium text-gray-700">عرض:</span>
+                    <a href="{{ route('hr.acceleration-import.index') }}"
+                       class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md text-sm font-medium flex items-center gap-2">
+                        <i class="fas fa-file-import"></i>
+                        <span>استيراد التسريع</span>
+                    </a>
+                    <span class="text-sm font-medium text-gray-700 mr-auto">عرض:</span>
                     <a href="?status=all"
                        class="px-4 py-2 rounded-md text-sm {{ $status === 'all' ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-700' }}">
                         الكل
