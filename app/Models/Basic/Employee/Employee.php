@@ -5,9 +5,11 @@ namespace App\Models\Basic\Employee;
 use App\Models\Basic\Facility\Facility;
 use App\Models\Financial\Payroll;
 use App\Models\Financial\Payroll_Last_Values;
+use App\Models\Hr\TrainingCourse;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Employee extends Model
 {
@@ -426,5 +428,29 @@ class Employee extends Model
     public function activeAccelerations()
     {
         return $this->accelerations()->whereIn('status', ['pending', 'eligible']);
+    }
+
+    /**
+     * الدورات التدريبية التي شارك فيها الموظف
+     */
+    public function trainingCourses(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            TrainingCourse::class,
+            'employee_training_course',
+            'employee_id',
+            'training_course_id'
+        )
+        ->withPivot('completion_date')
+        ->withTimestamps();
+    }
+
+    /**
+     * الدورات المكتملة للموظف
+     */
+    public function completedTrainingCourses(): BelongsToMany
+    {
+        return $this->trainingCourses()
+            ->whereNotNull('employee_training_course.completion_date');
     }
 }

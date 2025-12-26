@@ -2,8 +2,10 @@
 
 namespace App\Models\Hr;
 
+use App\Models\Basic\Employee\Employee;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class TrainingCourse extends Model
 {
@@ -80,5 +82,29 @@ class TrainingCourse extends Model
         return $this->accelerations()
                     ->where('training_course_completed', true)
                     ->count();
+    }
+
+    /**
+     * العلاقة مع الموظفين المسجلين في الدورة
+     */
+    public function employees(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            Employee::class,
+            'employee_training_course',
+            'training_course_id',
+            'employee_id'
+        )
+        ->withPivot('completion_date')
+        ->withTimestamps();
+    }
+
+    /**
+     * الموظفون الذين أكملوا الدورة
+     */
+    public function completedEmployees(): BelongsToMany
+    {
+        return $this->employees()
+            ->whereNotNull('employee_training_course.completion_date');
     }
 }

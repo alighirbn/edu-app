@@ -119,6 +119,30 @@ class PromotionCalculationService
     }
 
     /**
+     * التحقق من إكمال دورة تدريبية خلال الدرجة الحالية
+     *
+     * @param Employee $employee
+     * @return bool
+     */
+    protected function hasCompletedTrainingInCurrentGrade(Employee $employee): bool
+    {
+        // استثناء: حملة الماجستير (ID=9) والدكتوراه (ID=10)
+        if (in_array($employee->academic_achievement_id, [9, 10])) {
+            return true; // معفيون من شرط الدورة
+        }
+
+        // تحديد تاريخ بداية الدرجة الحالية
+        $gradeStartDate = $this->determineGradeStartDate($employee);
+
+        // البحث عن دورة تدريبية مكتملة خلال الدرجة الحالية
+        $hasTraining = $employee->completedTrainingCourses()
+            ->where('employee_training_course.completion_date', '>=', $gradeStartDate)
+            ->exists();
+
+        return $hasTraining;
+    }
+
+    /**
      * ✅ التحقق من أهلية الموظف للترفيع
      */
     public function isEligibleForPromotion(Employee $employee): bool
@@ -143,6 +167,11 @@ class PromotionCalculationService
 
         // ✅ منع الترفيع أثناء وجود غياب نشط
         if ($this->absenceService->hasActiveAbsence($employee)) {
+            return false;
+        }
+
+        // ✅ التحقق من إكمال دورة تدريبية
+        if (!$this->hasCompletedTrainingInCurrentGrade($employee)) {
             return false;
         }
 

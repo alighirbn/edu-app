@@ -121,8 +121,16 @@
                                     <span id="filter-indicator-count" class="font-bold"></span>
                                 </div>
 
-                                <button type="submit"
-                                    class="w-full inline-flex items-center justify-center px-4 py-3 bg-green-600 border border-transparent rounded-md font-semibold text-sm text-white tracking-widest hover:bg-green-700 active:bg-green-800 focus:outline-none focus:ring ring-green-300 transition">
+                                {{-- ✅ تحذير عند وجود موظفين يفتقدون للدورات --}}
+                                <div id="training-warning" class="hidden mb-3 p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-800">
+                                    <i class="fas fa-exclamation-triangle ml-1"></i>
+                                    <strong>تنبيه:</strong> لا يمكن إنشاء قائمة تحتوي على موظفين يفتقدون للدورات التدريبية.
+                                    <br>
+                                    <span class="text-xs">الرجاء استخدام فلتر "مستوفي الشروط" لإنشاء القائمة.</span>
+                                </div>
+
+                                <button type="submit" id="submit-btn"
+                                    class="w-full inline-flex items-center justify-center px-4 py-3 bg-green-600 border border-transparent rounded-md font-semibold text-sm text-white tracking-widest hover:bg-green-700 active:bg-green-800 focus:outline-none focus:ring ring-green-300 transition disabled:opacity-50 disabled:cursor-not-allowed">
                                     <i class="fas fa-check-circle ml-2"></i>
                                     إنشاء القائمة
                                 </button>
@@ -161,6 +169,30 @@
                                         <strong>عدد المستحقين:</strong>
                                         <span id="eligible-count" class="font-bold text-green-700">0</span> موظف
                                         <span id="filtered-count" class="text-gray-600 mr-2"></span>
+                                        <br>
+                                        <span id="training-stats" class="text-xs text-gray-600 mt-1"></span>
+                                    </div>
+
+                                    {{-- ✅ فلتر حالة الدورات التدريبية --}}
+                                    <div class="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-md">
+                                        <label class="block text-sm font-medium text-gray-700 mb-2">
+                                            <i class="fas fa-graduation-cap ml-1"></i>
+                                            فلترة حسب حالة الدورات التدريبية:
+                                        </label>
+                                        <div class="flex flex-wrap gap-2">
+                                            <button type="button" data-training-filter="all"
+                                                class="training-filter-btn active px-3 py-1 text-sm rounded-full bg-blue-600 text-white hover:bg-blue-700 transition">
+                                                الكل
+                                            </button>
+                                            <button type="button" data-training-filter="completed"
+                                                class="training-filter-btn px-3 py-1 text-sm rounded-full bg-gray-200 text-gray-700 hover:bg-gray-300 transition">
+                                                مستوفي الشروط
+                                            </button>
+                                            <button type="button" data-training-filter="missing"
+                                                class="training-filter-btn px-3 py-1 text-sm rounded-full bg-gray-200 text-gray-700 hover:bg-gray-300 transition">
+                                                يفتقد للدورات
+                                            </button>
+                                        </div>
                                     </div>
 
                                     {{-- ✅ فلتر كتب الشكر --}}
@@ -214,6 +246,9 @@
                                                         الدرجة الجديدة</th>
                                                     <th
                                                         class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                                        حالة الدورات</th>
+                                                    <th
+                                                        class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">
                                                         كتب الشكر</th>
                                                     <th
                                                         class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">
@@ -255,6 +290,8 @@
         $(document).ready(function() {
             // ✅ متغير لحفظ جميع الموظفين
             let allEmployees = [];
+            let withTrainingCount = 0;
+            let withoutTrainingCount = 0;
 
             // تحميل قائمة الموظفين المستحقين للترفيع
             loadEligibleEmployees();
@@ -269,7 +306,16 @@
                     success: function(response) {
                         if (response.success && response.employees_count > 0) {
                             allEmployees = response.employees; // ✅ حفظ جميع الموظفين
+                            withTrainingCount = response.with_training_count || 0;
+                            withoutTrainingCount = response.without_training_count || 0;
+
                             displayEligibleEmployees(response.employees, response.message);
+
+                            // ✅ عرض إحصائيات الدورات
+                            updateTrainingStats();
+
+                            // ✅ تحديث حالة زر الإنشاء عند التحميل الأولي
+                            updateSubmitButton(response.employees);
 
                             // ✅ تحديث الحقول المخفية بجميع IDs عند التحميل الأولي
                             let allIds = response.employees.map(emp => emp.id);
@@ -282,6 +328,11 @@
                         showError('حدث خطأ في تحميل القائمة');
                     }
                 });
+            }
+
+            function updateTrainingStats() {
+                let statsText = `🟢 مستوفي الشروط: ${withTrainingCount} | 🔴 يفتقد للدورات: ${withoutTrainingCount}`;
+                $('#training-stats').text(statsText);
             }
 
             function displayEligibleEmployees(employees, message) {
@@ -318,14 +369,35 @@
                         badgeClass = 'bg-yellow-100 text-yellow-700';
                     }
 
+                    // ✅ تحديد لون وأيقونة حالة الدورات
+                    let trainingBadge = '';
+                    let rowClass = '';
+                    if (emp.has_training_requirement) {
+                        if (emp.training_status === 'exempt') {
+                            trainingBadge = '<span class="px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-700"><i class="fas fa-star ml-1"></i>معفى</span>';
+                            rowClass = 'bg-purple-50';
+                        } else {
+                            trainingBadge = '<span class="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700"><i class="fas fa-check-circle ml-1"></i>مكتمل</span>';
+                            rowClass = 'bg-green-50';
+                        }
+                    } else {
+                        trainingBadge = '<span class="px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-700"><i class="fas fa-exclamation-triangle ml-1"></i>ناقص</span>';
+                        rowClass = 'bg-red-50';
+                    }
+
                     html += `
-                        <tr data-appreciation="${emp.appreciation_count || 0}">
+                        <tr data-appreciation="${emp.appreciation_count || 0}"
+                            data-training-status="${emp.training_status || 'unknown'}"
+                            class="${rowClass}">
                             <td class="px-3 py-2 whitespace-nowrap">${index + 1}</td>
                             <td class="px-3 py-2 whitespace-nowrap">${emp.full_name}</td>
                             <td class="px-3 py-2 whitespace-nowrap">${emp.job_number}</td>
                             <td class="px-3 py-2 whitespace-nowrap">درجة ${emp.job_grade_id}</td>
                             <td class="px-3 py-2 whitespace-nowrap">
                                 <span class="font-semibold text-green-700">درجة ${emp.new_grade}</span>
+                            </td>
+                            <td class="px-3 py-2 whitespace-nowrap">
+                                ${trainingBadge}
                             </td>
                             <td class="px-3 py-2 whitespace-nowrap">
                                 <span class="px-2 py-1 rounded-full text-xs font-medium ${badgeClass}">
@@ -342,6 +414,18 @@
                 $('#eligible-employees-content').show();
             }
 
+            // ✅ فلترة الموظفين حسب حالة الدورات التدريبية
+            $(document).on('click', '.training-filter-btn', function() {
+                let trainingFilter = $(this).data('training-filter');
+
+                // تحديث الأزرار
+                $('.training-filter-btn').removeClass('active bg-blue-600 text-white').addClass('bg-gray-200 text-gray-700');
+                $(this).removeClass('bg-gray-200 text-gray-700').addClass('active bg-blue-600 text-white');
+
+                // تطبيق الفلترة
+                applyFilters();
+            });
+
             // ✅ فلترة الموظفين حسب عدد كتب الشكر
             $(document).on('click', '.filter-btn', function() {
                 let filter = $(this).data('filter');
@@ -350,61 +434,116 @@
                 $('.filter-btn').removeClass('active bg-green-600 text-white').addClass('bg-gray-200 text-gray-700');
                 $(this).removeClass('bg-gray-200 text-gray-700').addClass('active bg-green-600 text-white');
 
-                // فلترة الموظفين
-                let filteredEmployees = [];
+                // تطبيق الفلترة
+                applyFilters();
+            });
 
-                if (filter === 'all') {
-                    filteredEmployees = allEmployees;
-                } else if (filter === '0' || filter === 0) {
-                    filteredEmployees = allEmployees.filter(emp => parseInt(emp.appreciation_count || 0) === 0);
-                } else if (filter === '1' || filter === 1) {
-                    filteredEmployees = allEmployees.filter(emp => parseInt(emp.appreciation_count || 0) === 1);
-                } else if (filter === '2' || filter === 2) {
-                    filteredEmployees = allEmployees.filter(emp => parseInt(emp.appreciation_count || 0) === 2);
-                } else if (filter === '3+') {
-                    filteredEmployees = allEmployees.filter(emp => parseInt(emp.appreciation_count || 0) >= 3);
+            // ✅ دالة موحدة لتطبيق جميع الفلاتر
+            function applyFilters() {
+                let appreciationFilter = $('.filter-btn.active').data('filter');
+                let trainingFilter = $('.training-filter-btn.active').data('training-filter');
+
+                let filteredEmployees = allEmployees;
+
+                // فلترة حسب حالة الدورات
+                if (trainingFilter === 'completed') {
+                    filteredEmployees = filteredEmployees.filter(emp => emp.has_training_requirement === true);
+                } else if (trainingFilter === 'missing') {
+                    filteredEmployees = filteredEmployees.filter(emp => emp.has_training_requirement === false);
+                }
+
+                // فلترة حسب كتب الشكر
+                if (appreciationFilter !== 'all') {
+                    if (appreciationFilter === '0' || appreciationFilter === 0) {
+                        filteredEmployees = filteredEmployees.filter(emp => parseInt(emp.appreciation_count || 0) === 0);
+                    } else if (appreciationFilter === '1' || appreciationFilter === 1) {
+                        filteredEmployees = filteredEmployees.filter(emp => parseInt(emp.appreciation_count || 0) === 1);
+                    } else if (appreciationFilter === '2' || appreciationFilter === 2) {
+                        filteredEmployees = filteredEmployees.filter(emp => parseInt(emp.appreciation_count || 0) === 2);
+                    } else if (appreciationFilter === '3+') {
+                        filteredEmployees = filteredEmployees.filter(emp => parseInt(emp.appreciation_count || 0) >= 3);
+                    }
                 }
 
                 // ✅ تحديث الحقول المخفية
-                $('#appreciation_filter').val(filter);
+                $('#appreciation_filter').val(appreciationFilter);
 
                 // ✅ تخزين IDs الموظفين المفلترين
                 let filteredIds = filteredEmployees.map(emp => emp.id);
                 $('#filtered_employee_ids').val(filteredIds.join(','));
 
                 // ✅ تحديث مؤشر الفلتر
-                updateFilterIndicator(filter, filteredEmployees.length, allEmployees.length);
+                updateFilterIndicator(appreciationFilter, trainingFilter, filteredEmployees.length, allEmployees.length);
+
+                // ✅ تحديث حالة زر الإنشاء
+                updateSubmitButton(filteredEmployees);
 
                 // إعادة عرض الجدول
                 displayEligibleEmployees(filteredEmployees, null);
-            });
+            }
+
+            // ✅ دالة لتحديث حالة زر إنشاء القائمة
+            function updateSubmitButton(filteredEmployees) {
+                let submitBtn = $('#submit-btn');
+                let warningDiv = $('#training-warning');
+
+                // التحقق من وجود موظفين يفتقدون للدورات في القائمة المعروضة
+                let hasEmployeesWithoutTraining = filteredEmployees.some(emp => emp.has_training_requirement === false);
+
+                if (hasEmployeesWithoutTraining) {
+                    // تعطيل الزر وعرض التحذير
+                    submitBtn.prop('disabled', true);
+                    submitBtn.removeClass('bg-green-600 hover:bg-green-700 active:bg-green-800');
+                    submitBtn.addClass('bg-gray-400 cursor-not-allowed');
+                    warningDiv.removeClass('hidden');
+                } else {
+                    // تفعيل الزر وإخفاء التحذير
+                    submitBtn.prop('disabled', false);
+                    submitBtn.removeClass('bg-gray-400 cursor-not-allowed');
+                    submitBtn.addClass('bg-green-600 hover:bg-green-700 active:bg-green-800');
+                    warningDiv.addClass('hidden');
+                }
+            }
 
             // ✅ دالة لتحديث مؤشر الفلتر
-            function updateFilterIndicator(filter, filteredCount, totalCount) {
+            function updateFilterIndicator(appreciationFilter, trainingFilter, filteredCount, totalCount) {
                 let indicator = $('#filter-indicator');
                 let text = $('#filter-indicator-text');
                 let count = $('#filter-indicator-count');
 
-                if (filter === 'all') {
+                if (appreciationFilter === 'all' && trainingFilter === 'all') {
                     indicator.addClass('hidden');
                 } else {
-                    let filterName = '';
-                    switch (filter) {
-                        case '0':
-                            filterName = 'بدون كتب شكر';
-                            break;
-                        case '1':
-                            filterName = 'كتاب شكر واحد';
-                            break;
-                        case '2':
-                            filterName = 'كتابان شكر';
-                            break;
-                        case '3+':
-                            filterName = 'ثلاثة كتب شكر أو أكثر';
-                            break;
+                    let filters = [];
+
+                    // إضافة فلتر الدورات
+                    if (trainingFilter === 'completed') {
+                        filters.push('مستوفي شرط الدورات');
+                    } else if (trainingFilter === 'missing') {
+                        filters.push('يفتقد للدورات');
                     }
 
-                    text.text('سيتم إنشاء القائمة للموظفين الذين لديهم: ' + filterName);
+                    // إضافة فلتر كتب الشكر
+                    if (appreciationFilter !== 'all') {
+                        let filterName = '';
+                        switch (appreciationFilter) {
+                            case '0':
+                                filterName = 'بدون كتب شكر';
+                                break;
+                            case '1':
+                                filterName = 'كتاب شكر واحد';
+                                break;
+                            case '2':
+                                filterName = 'كتابان شكر';
+                                break;
+                            case '3+':
+                                filterName = 'ثلاثة كتب شكر أو أكثر';
+                                break;
+                        }
+                        filters.push(filterName);
+                    }
+
+                    text.text('سيتم إنشاء القائمة للموظفين: ' + filters.join(' و '));
                     count.text('عدد الموظفين: ' + filteredCount + ' من أصل ' + totalCount);
                     indicator.removeClass('hidden');
                 }

@@ -550,6 +550,36 @@ class AdministrativeOrderService
                 ];
             }
 
+            // ✅ فلترة الموظفين المستوفين لشرط الدورات فقط
+            $eligibleWithTraining = $eligibleEmployees->filter(function ($employee) {
+                return $employee->has_training_requirement === true;
+            });
+
+            // ✅ تحقق من وجود موظفين يفتقدون للدورات
+            $withoutTraining = $eligibleEmployees->filter(function ($employee) {
+                return $employee->has_training_requirement === false;
+            });
+
+            if ($eligibleWithTraining->isEmpty()) {
+                $message = 'لا يوجد موظفين مستحقين مستوفين لشرط الدورات التدريبية.';
+                if ($withoutTraining->isNotEmpty()) {
+                    $message .= ' يوجد ' . $withoutTraining->count() . ' موظف يفتقد للدورات التدريبية.';
+                }
+                return [
+                    'success' => false,
+                    'message' => $message,
+                ];
+            }
+
+            // ✅ تحذير إذا كان هناك موظفين تم استبعادهم
+            $warningMessage = '';
+            if ($withoutTraining->isNotEmpty()) {
+                $warningMessage = ' (تم استبعاد ' . $withoutTraining->count() . ' موظف يفتقد للدورات التدريبية)';
+            }
+
+            // ✅ استخدام الموظفين المستوفين فقط
+            $eligibleEmployees = $eligibleWithTraining;
+
             $order = AdministrativeOrder::create([
                 'order_type'   => 'promotion',
                 'status'       => 'draft',
@@ -634,7 +664,7 @@ class AdministrativeOrderService
                 'success'          => true,
                 'order_id'         => $order->id,
                 'employees_count'  => $detailsAdded,
-                'message'          => "تم إنشاء قائمة الترفيعات بنجاح ({$detailsAdded} موظف)",
+                'message'          => "تم إنشاء قائمة الترفيعات بنجاح ({$detailsAdded} موظف)" . $warningMessage,
             ];
         } catch (\Exception $e) {
             DB::rollBack();
@@ -708,7 +738,7 @@ class AdministrativeOrderService
      *
      * @param array|null $employeeIds تحديد موظفين معينين (اختياري)
      * @param int|null $limit عدد النتائج للعرض (null = الكل)
-     * @return array ['employees' => Collection, 'total_count' => int]
+     * @return array ['employees' => Collection, 'total_count' => int, 'with_training_count' => int, 'without_training_count' => int]
      */
     public function getEligibleEmployeesForPromotion(?array $employeeIds = null, ?int $limit = null): array
     {
@@ -732,12 +762,36 @@ class AdministrativeOrderService
         // ✅ جلب المرشحين
         $candidates = $query->get();
 
-        // ✅ التصفية في الذاكرة
+        // ✅ إضافة حقل has_training_requirement لكل موظف
         $eligibleEmployees = collect();
         $totalEligible = 0;
+        $withTraining = 0;
+        $withoutTraining = 0;
 
         foreach ($candidates as $employee) {
-            // ✅ الموظف مستحق (اجتاز جميع الفحوصات في Database)
+            // ✅ التحقق من شرط الدورات التدريبية أو الإعفاء منها
+            $hasTraining = $this->hasCompletedTrainingInCurrentGrade($employee);
+
+            // ✅ إضافة حقل جديد للموظف
+            $employee->has_training_requirement = $hasTraining;
+
+            // ✅ تحديد سبب الإعفاء أو النقص
+            if ($hasTraining) {
+                if (in_array($employee->academic_achievement_id, [9, 10])) {
+                    $employee->training_status = 'exempt'; // معفى
+                    $employee->training_status_text = 'معفى (حامل شهادة عليا)';
+                } else {
+                    $employee->training_status = 'completed'; // مكتمل
+                    $employee->training_status_text = 'أكمل الدورات المطلوبة';
+                }
+                $withTraining++;
+            } else {
+                $employee->training_status = 'missing'; // ناقص
+                $employee->training_status_text = 'يفتقد للدورات التدريبية';
+                $withoutTraining++;
+            }
+
+            // ✅ إضافة جميع الموظفين (مع وبدون دورات)
             $totalEligible++;
 
             if (!$limit || $eligibleEmployees->count() < $limit) {
@@ -747,8 +801,34 @@ class AdministrativeOrderService
 
         return [
             'employees' => $eligibleEmployees,
-            'total_count' => $totalEligible
+            'total_count' => $totalEligible,
+            'with_training_count' => $withTraining,
+            'without_training_count' => $withoutTraining,
         ];
+    }
+
+    /**
+     * التحقق من إكمال دورة تدريبية خلال الدرجة الحالية
+     *
+     * @param Employee $employee
+     * @return bool
+     */
+    protected function hasCompletedTrainingInCurrentGrade(Employee $employee): bool
+    {
+        // استثناء: حملة الماجستير (ID=9) والدكتوراه (ID=10)
+        if (in_array($employee->academic_achievement_id, [9, 10])) {
+            return true; // معفيون من شرط الدورة
+        }
+
+        // تحديد تاريخ بداية الدرجة الحالية
+        $gradeStartDate = $this->determineGradeStartDate($employee);
+
+        // البحث عن دورة تدريبية مكتملة خلال الدرجة الحالية
+        $hasTraining = $employee->completedTrainingCourses()
+            ->where('employee_training_course.completion_date', '>=', $gradeStartDate)
+            ->exists();
+
+        return $hasTraining;
     }
 
     /**

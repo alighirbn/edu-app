@@ -132,6 +132,61 @@
                         </div>
                     </div>
 
+                    {{-- الموظفون المشاركون --}}
+                    <div class="mb-6">
+                        <label for="employee_search" class="block text-sm font-medium text-gray-700 mb-2">
+                            الموظفون المشاركون
+                        </label>
+
+                        <div class="mb-4">
+                            <div class="relative">
+                                <input type="text" id="employee_search"
+                                    class="w-full border-gray-300 focus:border-blue-500 focus:ring-blue-500 rounded-md shadow-sm"
+                                    placeholder="ابحث بالاسم أو الرقم الوظيفي..."
+                                    autocomplete="off">
+                                <div id="search_loading" class="hidden absolute left-3 top-1/2 transform -translate-y-1/2">
+                                    <svg class="animate-spin h-5 w-5 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                    </svg>
+                                </div>
+                            </div>
+                            <div id="search_results"
+                                class="mt-2 border border-gray-200 rounded-md max-h-60 overflow-y-auto hidden bg-white shadow-lg">
+                            </div>
+                        </div>
+
+                        <div id="selected_employees" class="space-y-2">
+                            <p class="text-sm text-gray-500">لم يتم اختيار أي موظف بعد</p>
+                        </div>
+
+                        <p class="text-xs text-gray-500 mt-2">
+                            عدد الموظفين الحاليين: <strong id="employees_count">{{ $course->employees->count() }}</strong>
+                        </p>
+
+                        @error('employee_ids')
+                            <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    {{-- تاريخ إتمام الدورة --}}
+                    <div class="mb-6">
+                        <label for="completion_date" class="block text-sm font-medium text-gray-700 mb-2">
+                            تاريخ إتمام الدورة
+                        </label>
+                        <input type="date"
+                               name="completion_date"
+                               id="completion_date"
+                               value="{{ old('completion_date', optional($course->employees->first())->pivot?->completion_date) }}"
+                               class="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                        <p class="text-xs text-gray-500 mt-1">
+                            <strong>ملاحظة:</strong> تغيير هذا التاريخ سيؤثر على جميع الموظفين المسجلين.
+                        </p>
+                        @error('completion_date')
+                            <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+
                     {{-- حالة الدورة --}}
                     <div class="mb-6">
                         <label for="status" class="block text-sm font-medium text-gray-700 mb-2">
@@ -148,13 +203,6 @@
                         @error('status')
                             <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
                         @enderror
-                    </div>
-
-                    {{-- معلومات إضافية --}}
-                    <div class="bg-blue-50 border border-blue-200 rounded-md p-4 mb-6">
-                        <div class="text-sm text-blue-800">
-                            <strong>عدد الموظفين المسجلين:</strong> {{ $course->enrolled_count }} موظف
-                        </div>
                     </div>
 
                     {{-- أزرار الحفظ --}}
@@ -174,5 +222,228 @@
 
         </div>
     </div>
+
+<script>
+    let selectedEmployees = [];
+    let searchTimeout = null;
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const searchInput = document.getElementById('employee_search');
+        const searchResults = document.getElementById('search_results');
+        const searchLoading = document.getElementById('search_loading');
+
+        // تحميل الموظفين الحاليين
+        @foreach($course->employees as $employee)
+            selectedEmployees.push({
+                id: {{ $employee->id }},
+                name: '{{ $employee->full_name }}',
+                jobNumber: '{{ $employee->job_number }}',
+                jobTitle: '{{ $employee->job_title ?? "غير محدد" }}'
+            });
+        @endforeach
+        updateSelectedEmployees();
+
+        // البحث التلقائي أثناء الكتابة
+        searchInput.addEventListener('input', function() {
+            const query = searchInput.value.trim();
+
+            // إلغاء البحث السابق
+            if (searchTimeout) {
+                clearTimeout(searchTimeout);
+            }
+
+            // إخفاء النتائج إذا كان النص أقل من حرفين
+            if (query.length < 2) {
+                searchResults.classList.add('hidden');
+                searchLoading.classList.add('hidden');
+                return;
+            }
+
+            // إظهار مؤشر التحميل
+            searchLoading.classList.remove('hidden');
+
+            // الانتظار 500ms قبل البحث (debounce)
+            searchTimeout = setTimeout(() => {
+                performSearch(query);
+            }, 500);
+        });
+
+        // إخفاء النتائج عند النقر خارج منطقة البحث
+        document.addEventListener('click', function(e) {
+            if (!searchInput.contains(e.target) && !searchResults.contains(e.target)) {
+                searchResults.classList.add('hidden');
+            }
+        });
+
+        // إظهار النتائج عند التركيز على حقل البحث إذا كان هناك نص
+        searchInput.addEventListener('focus', function() {
+            if (searchInput.value.trim().length >= 2 && searchResults.innerHTML.trim() !== '') {
+                searchResults.classList.remove('hidden');
+            }
+        });
+
+        function performSearch(query) {
+            fetch(`{{ route('hr.employees.search') }}?q=${encodeURIComponent(query)}`)
+                .then(response => response.json())
+                .then(data => {
+                    searchLoading.classList.add('hidden');
+                    window.lastSearchResults = data; // حفظ نتائج البحث الأخيرة
+                    displaySearchResults(data);
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    searchLoading.classList.add('hidden');
+                    searchResults.innerHTML = '<p class="p-4 text-red-500">حدث خطأ في البحث</p>';
+                    searchResults.classList.remove('hidden');
+                });
+        }
+    });
+
+    function displaySearchResults(employees) {
+        const resultsDiv = document.getElementById('search_results');
+
+        if (employees.length === 0) {
+            resultsDiv.innerHTML = '<p class="p-4 text-gray-500">لا توجد نتائج</p>';
+            resultsDiv.classList.remove('hidden');
+            return;
+        }
+
+        resultsDiv.innerHTML = '';
+        const container = document.createElement('div');
+        container.className = 'divide-y divide-gray-200';
+
+        employees.forEach(emp => {
+            const isSelected = selectedEmployees.some(e => e.id === emp.id);
+
+            const empDiv = document.createElement('div');
+            empDiv.className = 'p-3 hover:bg-gray-50 cursor-pointer flex justify-between items-center';
+
+            const infoDiv = document.createElement('div');
+
+            const nameDiv = document.createElement('div');
+            nameDiv.className = 'font-medium';
+            nameDiv.textContent = emp.full_name || emp.name || 'غير محدد';
+
+            const detailsDiv = document.createElement('div');
+            detailsDiv.className = 'text-sm text-gray-500';
+            detailsDiv.textContent = `${emp.job_number || 'غير محدد'} - ${emp.job_title || 'غير محدد'}`;
+
+            infoDiv.appendChild(nameDiv);
+            infoDiv.appendChild(detailsDiv);
+            empDiv.appendChild(infoDiv);
+
+            if (isSelected) {
+                const selectedSpan = document.createElement('span');
+                selectedSpan.className = 'text-green-600 text-sm';
+                selectedSpan.textContent = '✓ محدد';
+                empDiv.appendChild(selectedSpan);
+            }
+
+            empDiv.addEventListener('click', function() {
+                addEmployee(emp);
+            });
+
+            container.appendChild(empDiv);
+        });
+
+        resultsDiv.appendChild(container);
+        resultsDiv.classList.remove('hidden');
+    }
+
+    function addEmployee(emp) {
+        if (selectedEmployees.some(e => e.id === emp.id)) {
+            alert('هذا الموظف محدد مسبقاً');
+            return;
+        }
+
+        // إضافة الموظف في بداية القائمة (آخر موظف مضاف يظهر أولاً)
+        selectedEmployees.unshift({
+            id: emp.id,
+            name: emp.full_name || emp.name || 'غير محدد',
+            jobNumber: emp.job_number || 'غير محدد',
+            jobTitle: emp.job_title || 'غير محدد'
+        });
+        updateSelectedEmployees();
+
+        // مسح حقل البحث وإخفاء النتائج
+        const searchInput = document.getElementById('employee_search');
+        const searchResults = document.getElementById('search_results');
+        searchInput.value = '';
+        searchResults.classList.add('hidden');
+    }
+
+    function removeEmployee(id) {
+        selectedEmployees = selectedEmployees.filter(e => e.id !== id);
+        updateSelectedEmployees();
+
+        // تحديث نتائج البحث لإزالة علامة التحديد
+        const searchInput = document.getElementById('employee_search');
+        if (searchInput.value.trim().length >= 2 && window.lastSearchResults) {
+            displaySearchResults(window.lastSearchResults);
+        }
+    }
+
+    function updateSelectedEmployees() {
+        const container = document.getElementById('selected_employees');
+        const countElement = document.getElementById('employees_count');
+
+        // تحديث العداد
+        if (countElement) {
+            countElement.textContent = selectedEmployees.length;
+        }
+
+        if (selectedEmployees.length === 0) {
+            container.innerHTML = '<p class="text-sm text-gray-500">لم يتم اختيار أي موظف بعد</p>';
+            return;
+        }
+
+        container.innerHTML = '';
+        const wrapper = document.createElement('div');
+        wrapper.className = 'space-y-2';
+
+        selectedEmployees.forEach(emp => {
+            const empCard = document.createElement('div');
+            empCard.className = 'flex items-center justify-between p-3 bg-gray-50 rounded-lg';
+
+            const infoDiv = document.createElement('div');
+
+            const nameDiv = document.createElement('div');
+            nameDiv.className = 'font-medium';
+            nameDiv.textContent = emp.name;
+
+            const detailsDiv = document.createElement('div');
+            detailsDiv.className = 'text-sm text-gray-500';
+            detailsDiv.textContent = `${emp.jobNumber} - ${emp.jobTitle}`;
+
+            infoDiv.appendChild(nameDiv);
+            infoDiv.appendChild(detailsDiv);
+
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'text-red-600 hover:text-red-900';
+            removeBtn.innerHTML = `
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                </svg>
+            `;
+            removeBtn.addEventListener('click', function() {
+                removeEmployee(emp.id);
+            });
+
+            const hiddenInput = document.createElement('input');
+            hiddenInput.type = 'hidden';
+            hiddenInput.name = 'employee_ids[]';
+            hiddenInput.value = emp.id;
+
+            empCard.appendChild(infoDiv);
+            empCard.appendChild(removeBtn);
+            empCard.appendChild(hiddenInput);
+
+            wrapper.appendChild(empCard);
+        });
+
+        container.appendChild(wrapper);
+    }
+</script>
 
 </x-app-layout>

@@ -584,11 +584,15 @@ class AdministrativeOrderController extends Controller
             $result = $this->service->getEligibleEmployeesForPromotion($employeeIds, $limit);
             $eligibleEmployees = $result['employees'];
             $totalCount = $result['total_count'];
+            $withTrainingCount = $result['with_training_count'];
+            $withoutTrainingCount = $result['without_training_count'];
 
             // 📌 Log — عدد الموظفين المستحقين
             Log::info('Promotion Check: Eligible employees count', [
                 'showing' => $eligibleEmployees->count(),
                 'total' => $totalCount,
+                'with_training' => $withTrainingCount,
+                'without_training' => $withoutTrainingCount,
             ]);
 
             // ⚡⚡⚡ تحسين الأداء: جلب عدد كتب الشكر دفعة واحدة لكل الموظفين (بدلاً من N+1 Query)
@@ -606,6 +610,10 @@ class AdministrativeOrderController extends Controller
                     'old_salary' => $employee->nominal_salary,
                     'new_grade' => $employee->job_grade_id - 1,
                     'appreciation_count' => $appreciationCounts[$employee->id] ?? 0, // ✅ من البيانات المحسوبة مسبقاً
+                    // ✅ معلومات الدورات التدريبية
+                    'has_training_requirement' => $employee->has_training_requirement ?? false,
+                    'training_status' => $employee->training_status ?? 'unknown',
+                    'training_status_text' => $employee->training_status_text ?? '',
                 ];
             });
 
@@ -614,6 +622,8 @@ class AdministrativeOrderController extends Controller
                 'employees' => $employees,
                 'employees_count' => $employees->count(),
                 'total_count' => $totalCount, // العدد الإجمالي
+                'with_training_count' => $withTrainingCount, // ✅ عدد المستوفين للدورات
+                'without_training_count' => $withoutTrainingCount, // ✅ عدد الذين يفتقدون للدورات
                 'showing' => $employees->count(), // العدد المعروض
                 'message' => $totalCount > $employees->count()
                     ? "يتم عرض {$employees->count()} من أصل {$totalCount} موظف مستحق"

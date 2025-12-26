@@ -61,6 +61,9 @@ class TrainingCourseController extends Controller
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date|after_or_equal:start_date',
             'status' => 'required|in:active,inactive,completed',
+            'employee_ids' => 'nullable|array',
+            'employee_ids.*' => 'exists:employees,id',
+            'completion_date' => 'nullable|date',
         ], [
             'course_name.required' => 'اسم الدورة مطلوب',
             'course_code.required' => 'رمز الدورة مطلوب',
@@ -68,9 +71,23 @@ class TrainingCourseController extends Controller
             'duration_hours.min' => 'مدة الدورة يجب أن تكون على الأقل ساعة واحدة',
             'end_date.after_or_equal' => 'تاريخ الانتهاء يجب أن يكون بعد أو يساوي تاريخ البدء',
             'status.required' => 'حالة الدورة مطلوبة',
+            'employee_ids.array' => 'صيغة قائمة الموظفين غير صحيحة',
+            'employee_ids.*.exists' => 'أحد الموظفين المختارين غير موجود',
         ]);
 
-        TrainingCourse::create($validated);
+        $course = TrainingCourse::create($validated);
+
+        // ربط الموظفين بالدورة
+        if (!empty($validated['employee_ids'])) {
+            $syncData = [];
+            $completionDate = $validated['completion_date'] ?? null;
+
+            foreach ($validated['employee_ids'] as $employeeId) {
+                $syncData[$employeeId] = ['completion_date' => $completionDate];
+            }
+
+            $course->employees()->sync($syncData);
+        }
 
         return redirect()->route('hr.training-courses.index')
             ->with('success', 'تم إضافة الدورة التدريبية بنجاح');
@@ -91,7 +108,7 @@ class TrainingCourseController extends Controller
      */
     public function edit($id)
     {
-        $course = TrainingCourse::findOrFail($id);
+        $course = TrainingCourse::with('employees')->findOrFail($id);
 
         return view('hr.training-courses.edit', compact('course'));
     }
@@ -112,6 +129,9 @@ class TrainingCourseController extends Controller
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date|after_or_equal:start_date',
             'status' => 'required|in:active,inactive,completed',
+            'employee_ids' => 'nullable|array',
+            'employee_ids.*' => 'exists:employees,id',
+            'completion_date' => 'nullable|date',
         ], [
             'course_name.required' => 'اسم الدورة مطلوب',
             'course_code.required' => 'رمز الدورة مطلوب',
@@ -119,9 +139,25 @@ class TrainingCourseController extends Controller
             'duration_hours.min' => 'مدة الدورة يجب أن تكون على الأقل ساعة واحدة',
             'end_date.after_or_equal' => 'تاريخ الانتهاء يجب أن يكون بعد أو يساوي تاريخ البدء',
             'status.required' => 'حالة الدورة مطلوبة',
+            'employee_ids.array' => 'صيغة قائمة الموظفين غير صحيحة',
+            'employee_ids.*.exists' => 'أحد الموظفين المختارين غير موجود',
         ]);
 
         $course->update($validated);
+
+        // تحديث الموظفين المرتبطين
+        if (isset($validated['employee_ids'])) {
+            $syncData = [];
+            $completionDate = $validated['completion_date'] ?? null;
+
+            foreach ($validated['employee_ids'] as $employeeId) {
+                $syncData[$employeeId] = ['completion_date' => $completionDate];
+            }
+
+            $course->employees()->sync($syncData);
+        } else {
+            $course->employees()->sync([]);
+        }
 
         return redirect()->route('hr.training-courses.index')
             ->with('success', 'تم تحديث الدورة التدريبية بنجاح');
