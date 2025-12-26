@@ -124,7 +124,7 @@ class PromotionCalculationService
      * @param Employee $employee
      * @return bool
      */
-    protected function hasCompletedTrainingInCurrentGrade(Employee $employee): bool
+    public function hasCompletedTrainingInCurrentGrade(Employee $employee): bool
     {
         // استثناء: حملة الماجستير (ID=9) والدكتوراه (ID=10)
         if (in_array($employee->academic_achievement_id, [9, 10])) {

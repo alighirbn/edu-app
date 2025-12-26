@@ -6,7 +6,7 @@
     </x-slot>
 
     <div class="py-12" dir="rtl">
-        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
+        <div class="max-w-full mx-auto px-4 sm:px-6 lg:px-8">
 
             {{-- العنوان + المسار --}}
             <div class="mb-4">
@@ -51,7 +51,7 @@
             <form action="{{ route('hr.administrative-orders.promotions.store') }}" method="POST">
                 @csrf
 
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
                     {{-- معلومات القائمة --}}
                     <div class="md:col-span-1 space-y-4">
 
@@ -145,7 +145,7 @@
                     </div>
 
                     {{-- معاينة الموظفين المستحقين للترفيع --}}
-                    <div class="md:col-span-2">
+                    <div class="md:col-span-3">
                         <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                             <div class="px-6 py-4 border-b bg-gray-800">
                                 <h5 class="mb-0 text-white font-semibold flex items-center">
@@ -238,6 +238,12 @@
                                                     <th
                                                         class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">
                                                         رقم الموظف</th>
+                                                    <th
+                                                        class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                                        العنوان الوظيفي</th>
+                                                    <th
+                                                        class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                                        الشهادة</th>
                                                     <th
                                                         class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">
                                                         الدرجة الحالية</th>
@@ -358,6 +364,13 @@
 
                 let html = '';
                 employees.forEach(function(emp, index) {
+                    // 🔍 Debug: عرض بيانات أول موظف للتحقق
+                    if (index === 0) {
+                        console.log('Employee data:', emp);
+                        console.log('Job Title:', emp.job_title);
+                        console.log('Academic Achievement:', emp.academic_achievement);
+                    }
+
                     // ✅ تحديد لون badge كتب الشكر
                     let count = parseInt(emp.appreciation_count || 0);
                     let badgeClass = 'bg-gray-100 text-gray-700';
@@ -392,6 +405,8 @@
                             <td class="px-3 py-2 whitespace-nowrap">${index + 1}</td>
                             <td class="px-3 py-2 whitespace-nowrap">${emp.full_name}</td>
                             <td class="px-3 py-2 whitespace-nowrap">${emp.job_number}</td>
+                            <td class="px-3 py-2 whitespace-nowrap text-xs">${emp.job_title || '-'}</td>
+                            <td class="px-3 py-2 whitespace-nowrap text-xs">${emp.academic_achievement || '-'}</td>
                             <td class="px-3 py-2 whitespace-nowrap">درجة ${emp.job_grade_id}</td>
                             <td class="px-3 py-2 whitespace-nowrap">
                                 <span class="font-semibold text-green-700">درجة ${emp.new_grade}</span>

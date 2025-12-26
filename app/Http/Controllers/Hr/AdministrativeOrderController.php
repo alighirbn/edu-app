@@ -600,6 +600,21 @@ class AdministrativeOrderController extends Controller
             $appreciationCounts = $appreciationService->getUnusedLettersCountBatch($eligibleEmployees, 'promotion');
 
             $employees = $eligibleEmployees->map(function ($employee) use ($appreciationCounts) {
+                // 🔍 Debug للموظف الأول
+                static $debugged = false;
+                if (!$debugged) {
+                    Log::info('Employee Debug', [
+                        'id' => $employee->id,
+                        'job_title_id' => $employee->job_title_id,
+                        'academic_achievement_id' => $employee->academic_achievement_id,
+                        'jobTitle_relation' => $employee->jobTitle ? 'exists' : 'null',
+                        'jobTitle_name' => optional($employee->jobTitle)->job_title,
+                        'academic_relation' => $employee->get_academic_achievement ? 'exists' : 'null',
+                        'academic_name' => optional($employee->get_academic_achievement)->academic_achievement,
+                    ]);
+                    $debugged = true;
+                }
+
                 return [
                     'id' => $employee->id,
                     'full_name' => $employee->full_name,
@@ -614,6 +629,9 @@ class AdministrativeOrderController extends Controller
                     'has_training_requirement' => $employee->has_training_requirement ?? false,
                     'training_status' => $employee->training_status ?? 'unknown',
                     'training_status_text' => $employee->training_status_text ?? '',
+                    // ✅ الشهادة والعنوان الوظيفي
+                    'academic_achievement' => optional($employee->get_academic_achievement)->academic_achievement ?? '-',
+                    'job_title' => optional($employee->jobTitle)->job_title ?? '-',
                 ];
             });
 

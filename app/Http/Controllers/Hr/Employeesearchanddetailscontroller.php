@@ -97,6 +97,28 @@ class EmployeeSearchAndDetailsController extends Controller
         $allowanceDetails = $this->allowanceService->getAllowanceCalculationDetails($employee);
         $promotionDetails = $this->promotionService->getPromotionCalculationDetails($employee);
 
+        // ✅ إضافة معلومات الدورة التدريبية للترفيع
+        if (!isset($promotionDetails['has_missing_data']) || !$promotionDetails['has_missing_data']) {
+            // التحقق من إكمال الدورة التدريبية
+            $hasTraining = $this->promotionService->hasCompletedTrainingInCurrentGrade($employee);
+
+            // تحديد حالة الدورة والنص التوضيحي
+            if (in_array($employee->academic_achievement_id, [9, 10])) {
+                $trainingStatus = 'exempt'; // معفى
+                $trainingStatusText = 'معفى (حامل شهادة عليا)';
+            } elseif ($hasTraining) {
+                $trainingStatus = 'completed'; // مكتمل
+                $trainingStatusText = 'أكمل الدورات المطلوبة';
+            } else {
+                $trainingStatus = 'missing'; // ناقص
+                $trainingStatusText = 'يفتقد للدورات التدريبية';
+            }
+
+            $promotionDetails['has_training_requirement'] = $hasTraining;
+            $promotionDetails['training_status'] = $trainingStatus;
+            $promotionDetails['training_status_text'] = $trainingStatusText;
+        }
+
         // السجلات التاريخية
         $allowanceHistory = AllowanceHistory::where('employee_id', $employee->id)
             ->orderBy('allowance_date', 'desc')

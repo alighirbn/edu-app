@@ -20,7 +20,7 @@
     </x-slot>
 
     <div class="py-12" dir="rtl">
-        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
+        <div class="max-w-full mx-auto px-4 sm:px-6 lg:px-8">
 
             {{-- العنوان + المسار --}}
             <div class="mb-4">
@@ -65,7 +65,7 @@
             <form action="{{ route('hr.administrative-orders.allowances.store') }}" method="POST">
                 @csrf
 
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
                     {{-- معلومات القائمة --}}
                     <div class="md:col-span-1 space-y-4">
 
@@ -150,7 +150,7 @@
                     </div>
 
                     {{-- معاينة الموظفين المستحقين --}}
-                    <div class="md:col-span-2">
+                    <div class="md:col-span-3">
                         <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                             <div class="px-6 py-4 border-b bg-gray-800">
                                 <h5 class="mb-0 text-white font-semibold flex items-center">

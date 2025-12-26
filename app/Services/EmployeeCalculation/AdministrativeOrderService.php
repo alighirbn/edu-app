@@ -744,6 +744,7 @@ class AdministrativeOrderService
     {
         // ✅ التصفية الأولية بالـ Database
         $query = Employee::query()
+            ->with(['jobTitle', 'get_academic_achievement']) // ✅ تحميل العلاقات لتجنب N+1
             ->whereNotNull('next_promotion_date')
             ->whereDate('next_promotion_date', '<=', now())
             ->where('job_grade_id', '>', 1) // لا ترفيع من الدرجة 1

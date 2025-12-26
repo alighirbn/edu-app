@@ -362,6 +362,41 @@
                                         </div>
                                     </div>
                                 @endif
+
+                                {{-- ✅ حالة الدورة التدريبية --}}
+                                @if(isset($promotionDetails['has_training_requirement']))
+                                    <div class="mt-3 p-2 rounded-lg border text-xs
+                                        @if($promotionDetails['training_status'] === 'exempt')
+                                            bg-purple-100 border-purple-300
+                                        @elseif($promotionDetails['has_training_requirement'])
+                                            bg-green-100 border-green-300
+                                        @else
+                                            bg-red-100 border-red-300
+                                        @endif">
+                                        <div class="flex items-center justify-between">
+                                            <span class="font-medium text-gray-700">
+                                                <i class="fas fa-graduation-cap ml-1"></i>
+                                                الدورة التدريبية
+                                            </span>
+                                            <span class="font-semibold
+                                                @if($promotionDetails['training_status'] === 'exempt')
+                                                    text-purple-700
+                                                @elseif($promotionDetails['has_training_requirement'])
+                                                    text-green-700
+                                                @else
+                                                    text-red-700
+                                                @endif">
+                                                @if($promotionDetails['training_status'] === 'exempt')
+                                                    <i class="fas fa-star ml-1"></i> معفى
+                                                @elseif($promotionDetails['has_training_requirement'])
+                                                    <i class="fas fa-check-circle ml-1"></i> مكتملة
+                                                @else
+                                                    <i class="fas fa-times-circle ml-1"></i> ناقصة
+                                                @endif
+                                            </span>
+                                        </div>
+                                    </div>
+                                @endif
                             </div>
                         @else
                             <div class="text-sm text-red-700">
@@ -885,6 +920,50 @@
                             <p><span class="text-gray-600">الأشهر المتبقية:</span>
                                 <span class="font-semibold">{{ $promotionDetails['months_remaining'] ?? 'غير محدد' }}</span>
                             </p>
+
+                            {{-- ✅ حالة الدورة التدريبية --}}
+                            @if(isset($promotionDetails['has_training_requirement']))
+                                <div class="mt-3 p-3 rounded-lg border
+                                    @if($promotionDetails['training_status'] === 'exempt')
+                                        bg-purple-50 border-purple-300
+                                    @elseif($promotionDetails['has_training_requirement'])
+                                        bg-green-50 border-green-300
+                                    @else
+                                        bg-red-50 border-red-300
+                                    @endif">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-gray-700 font-medium">الدورة التدريبية:</span>
+                                        <span class="px-2 py-1 rounded-full text-xs font-semibold
+                                            @if($promotionDetails['training_status'] === 'exempt')
+                                                bg-purple-600 text-white
+                                            @elseif($promotionDetails['has_training_requirement'])
+                                                bg-green-600 text-white
+                                            @else
+                                                bg-red-600 text-white
+                                            @endif">
+                                            @if($promotionDetails['training_status'] === 'exempt')
+                                                <i class="fas fa-star ml-1"></i>
+                                            @elseif($promotionDetails['has_training_requirement'])
+                                                <i class="fas fa-check-circle ml-1"></i>
+                                            @else
+                                                <i class="fas fa-exclamation-triangle ml-1"></i>
+                                            @endif
+                                            {{ $promotionDetails['training_status_text'] }}
+                                        </span>
+                                    </div>
+                                    @if($promotionDetails['training_status'] === 'missing')
+                                        <p class="mt-2 text-xs text-red-700">
+                                            <i class="fas fa-info-circle ml-1"></i>
+                                            يجب إكمال دورة تدريبية واحدة على الأقل خلال الدرجة الحالية للاستحقاق
+                                        </p>
+                                    @elseif($promotionDetails['training_status'] === 'exempt')
+                                        <p class="mt-2 text-xs text-purple-700">
+                                            <i class="fas fa-info-circle ml-1"></i>
+                                            حملة الماجستير والدكتوراه معفيون من شرط الدورة التدريبية
+                                        </p>
+                                    @endif
+                                </div>
+                            @endif
 
                             {{-- تفاصيل الحساب --}}
                             @if(isset($promotionDetails['grade_start_date']))
