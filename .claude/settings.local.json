@@ -78,7 +78,8 @@
       "Bash(php fix_afrah_leave.php:*)",
       "Bash(php drop_columns_temp.php:*)",
       "Bash(php check_job_titles.php:*)",
-      "Bash(php fix_acceleration_grades.php:*)"
+      "Bash(php fix_acceleration_grades.php:*)",
+      "Bash(ls \"c:\\\\xampp\\\\htdocs\\\\edu-app\\\\database\\\\migrations\"\" | grep -i \"grade|stage \")"
     ],
     "deny": [],
     "ask": []

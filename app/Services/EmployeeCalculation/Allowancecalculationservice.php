@@ -85,8 +85,29 @@ class AllowanceCalculationService
             $canPromote = $this->canEmployeeBePromoted($employee);
 
             if ($canPromote) {
-                // يمكن ترفيعه → لا علاوة، يحتاج ترفيع
-                return null;
+                // ✅ حساب تاريخ الترفيع القادم
+                $promotionService = new PromotionCalculationService();
+                $nextPromotionDate = $promotionService->calculateNextPromotionDate($employee);
+
+                if ($nextPromotionDate) {
+                    // ✅ حساب المدة المتبقية للترفيع بالأشهر
+                    $monthsUntilPromotion = now()->diffInMonths($nextPromotionDate, false);
+
+                    // ✅ الحد الأدنى للأشهر المتبقية قبل منع العلاوات (افتراضياً 12 شهر)
+                    $minMonthsBeforePromotion = config('hr.allowances.min_months_before_promotion_to_stop_allowances', 12);
+
+                    // ✅ إذا كان الترفيع بعيداً ويسمح بعلاوات بعد الحد الأقصى
+                    if ($monthsUntilPromotion >= $minMonthsBeforePromotion && $allowAfterMaxGrade) {
+                        // ✅ السماح بعلاوات إضافية حتى موعد الترفيع
+                        // نستمر في حساب العلاوة
+                    } else {
+                        // الترفيع قريب (خلال أقل من الحد الأدنى) → لا علاوة، يحتاج ترفيع
+                        return null;
+                    }
+                } else {
+                    // لا يوجد تاريخ ترفيع محدد → لا علاوة
+                    return null;
+                }
             } elseif ($allowAfterMaxGrade) {
                 // ✅ لا يمكن ترفيعه (آخر درجة) لكن يسمح بالعلاوة
                 // نستمر في حساب العلاوة
@@ -112,8 +133,26 @@ class AllowanceCalculationService
                 $canPromote = $this->canEmployeeBePromoted($employee);
 
                 if ($canPromote) {
-                    // يمكن ترفيعه → لا علاوة، يحتاج ترفيع
-                    return null;
+                    // ✅ حساب تاريخ الترفيع القادم
+                    $promotionService = new PromotionCalculationService();
+                    $nextPromotionDate = $promotionService->calculateNextPromotionDate($employee);
+
+                    if ($nextPromotionDate) {
+                        $monthsUntilPromotion = now()->diffInMonths($nextPromotionDate, false);
+                        $minMonthsBeforePromotion = config('hr.allowances.min_months_before_promotion_to_stop_allowances', 12);
+
+                        // ✅ إذا كان الترفيع بعيداً ويسمح بعلاوات بعد الحد الأقصى
+                        if ($monthsUntilPromotion >= $minMonthsBeforePromotion && $allowAfterMaxGrade) {
+                            // ✅ السماح بعلاوات إضافية حتى موعد الترفيع
+                            // نستمر في حساب العلاوة
+                        } else {
+                            // الترفيع قريب → لا علاوة، يحتاج ترفيع
+                            return null;
+                        }
+                    } else {
+                        // لا يوجد تاريخ ترفيع محدد → لا علاوة
+                        return null;
+                    }
                 } elseif (!$allowAfterMaxGrade) {
                     // لا يمكن ترفيعه ولا يسمح بالعلاوة بعد آخر درجة
                     return null;
@@ -126,7 +165,26 @@ class AllowanceCalculationService
                 $canPromote = $this->canEmployeeBePromoted($employee);
 
                 if ($canPromote) {
-                    return null;
+                    // ✅ حساب تاريخ الترفيع القادم
+                    $promotionService = new PromotionCalculationService();
+                    $nextPromotionDate = $promotionService->calculateNextPromotionDate($employee);
+
+                    if ($nextPromotionDate) {
+                        $monthsUntilPromotion = now()->diffInMonths($nextPromotionDate, false);
+                        $minMonthsBeforePromotion = config('hr.allowances.min_months_before_promotion_to_stop_allowances', 12);
+
+                        // ✅ إذا كان الترفيع بعيداً ويسمح بعلاوات بعد الحد الأقصى
+                        if ($monthsUntilPromotion >= $minMonthsBeforePromotion && $allowAfterMaxGrade) {
+                            // ✅ السماح بعلاوات إضافية حتى موعد الترفيع
+                            // نستمر في حساب العلاوة
+                        } else {
+                            // الترفيع قريب → لا علاوة
+                            return null;
+                        }
+                    } else {
+                        // لا يوجد تاريخ ترفيع محدد → لا علاوة
+                        return null;
+                    }
                 } elseif (!$allowAfterMaxGrade) {
                     return null;
                 }
@@ -257,19 +315,19 @@ class AllowanceCalculationService
     }
 
     /**
-     * ✅ الحصول على المرحلة التي بدأ بها الموظف في الدرجة الحالية (جديد)
+     * ✅ الحصول على المرحلة التي بدأ بها الموظف في الدرجة الحالية (محدّث)
      *
      * يأخذ بعين الاعتبار:
      * 1. آخر ترفيع إلى الدرجة الحالية
-     * 2. التسريع (بداية من مرحلة متقدمة)
-     * 3. التعيين المباشر في مرحلة متقدمة
+     * 2. الفرق الزمني بين job_grade_date و career_stage_date (للبيانات المستوردة)
+     * 3. التسريع (بداية من مرحلة متقدمة)
      *
      * @param Employee $employee
      * @return int المرحلة التي بدأ بها (1-11)
      */
     public function getStartingStageInCurrentGrade(Employee $employee): int
     {
-        // البحث عن آخر ترفيع للدرجة الحالية
+        // 1. البحث عن آخر ترفيع للدرجة الحالية
         $lastPromotion = \App\Models\HR\PromotionHistory::where('employee_id', $employee->id)
             ->where('to_job_grade', $employee->job_grade_id)
             ->orderBy('promotion_date', 'desc')
@@ -280,7 +338,7 @@ class AllowanceCalculationService
             return $lastPromotion->to_career_stage;
         }
 
-        // لا يوجد ترفيع - حساب المرحلة البدائية من العلاوات
+        // 2. لا يوجد ترفيع - حساب المرحلة البدائية من العلاوات
         $allowanceCount = AllowanceHistory::where('employee_id', $employee->id)
             ->where('job_grade_id', $employee->job_grade_id)
             ->count();
@@ -290,9 +348,31 @@ class AllowanceCalculationService
             return max(1, $employee->career_stage_id - $allowanceCount);
         }
 
-        // لم يحصل على أي علاوة بعد في الدرجة الحالية
-        // إذا كان في مرحلة > 1، معناه قفز مباشرة (تسريع/تعيين مباشر)
-        // إذا كان في المرحلة 1، بدأ من 1 عادياً
+        // 3. ✅ لا يوجد سجل تاريخي - استخدام الفرق الزمني (للبيانات المستوردة)
+        if ($employee->job_grade_date && $employee->career_stage_date) {
+            $jobGradeDate = Carbon::parse($employee->job_grade_date);
+            $careerStageDate = Carbon::parse($employee->career_stage_date);
+
+            // الفرق بالأشهر
+            $monthsDiff = $jobGradeDate->diffInMonths($careerStageDate);
+
+            // ✅ إذا الفرق أقل من 6 أشهر → دخل الدرجة والمرحلة معاً (تسكين)
+            if ($monthsDiff <= 6) {
+                return $employee->career_stage_id;
+            }
+
+            // ✅ إذا الفرق أكبر → نحسب عدد العلاوات من الفرق الزمني
+            $estimatedYears = floor($monthsDiff / 12);
+            $estimatedAllowances = min(
+                $estimatedYears,
+                $employee->career_stage_id - 1 // لا يمكن أكثر من المرحلة - 1
+            );
+
+            // المرحلة البدائية = المرحلة الحالية - عدد العلاوات
+            return max(1, $employee->career_stage_id - $estimatedAllowances);
+        }
+
+        // 4. الملاذ الأخير: افتراض بداية من المرحلة الحالية (للموظفين الجدد)
         return $employee->career_stage_id;
     }
 
