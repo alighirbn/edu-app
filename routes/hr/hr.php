@@ -832,4 +832,32 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 Route::delete('/{id}', [\App\Http\Controllers\HR\EmployeeImportController::class, 'destroy'])
                         ->name('destroy');
         });
+
+        // ========== تصحيح بيانات الموظفين - Employee Data Correction ==========
+        Route::prefix('employee-data-correction')->name('employee-data-correction.')->group(function () {
+                // القائمة الرئيسية
+                Route::get('/', [\App\Http\Controllers\HR\EmployeeDataCorrectionController::class, 'index'])
+                        ->middleware('permission:hr-employee-data-correction-index')
+                        ->name('index');
+
+                // تحديث حقل واحد (AJAX)
+                Route::patch('/{employee}', [\App\Http\Controllers\HR\EmployeeDataCorrectionController::class, 'update'])
+                        ->middleware('permission:hr-employee-data-correction-update')
+                        ->name('update');
+
+                // سجل التغييرات لموظف
+                Route::get('/{employee}/history', [\App\Http\Controllers\HR\EmployeeDataCorrectionController::class, 'history'])
+                        ->middleware('permission:hr-employee-data-correction-history')
+                        ->name('history');
+
+                // تصدير Excel
+                Route::get('/export', [\App\Http\Controllers\HR\EmployeeDataCorrectionController::class, 'export'])
+                        ->middleware('permission:hr-employee-data-correction-export')
+                        ->name('export');
+
+                // API: الحصول على العناوين الوظيفية حسب الدرجة
+                Route::get('/job-titles-by-grade', [\App\Http\Controllers\HR\EmployeeDataCorrectionController::class, 'getJobTitlesByGrade'])
+                        ->middleware('permission:hr-employee-data-correction-index')
+                        ->name('job-titles-by-grade');
+        });
 });

@@ -78,6 +78,13 @@
     </a>
 @endcan
 
+{{-- تصحيح بيانات الموظفين --}}
+@can('hr-employee-data-correction-index')
+    <a href="{{ route('hr.employee-data-correction.index') }}" class="mx-2">
+        تصحيح البيانات
+    </a>
+@endcan
+
 {{-- مراقبة Jobs وإعادة الحساب --}}
 @can('hr-monitor-recalculation')
     <a href="{{ route('hr.monitor.recalculation') }}" class="mx-2">

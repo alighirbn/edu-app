@@ -80,7 +80,9 @@
       "Bash(php check_job_titles.php:*)",
       "Bash(php fix_acceleration_grades.php:*)",
       "Bash(ls \"c:\\\\xampp\\\\htdocs\\\\edu-app\\\\database\\\\migrations\"\" | grep -i \"grade|stage \")",
-      "Bash(del \"c:\\\\xampp\\\\htdocs\\\\edu-app\\\\database\\\\migrations\\\\basic\\\\2025_12_27_add_extra_career_stages.php\")"
+      "Bash(del \"c:\\\\xampp\\\\htdocs\\\\edu-app\\\\database\\\\migrations\\\\basic\\\\2025_12_27_add_extra_career_stages.php\")",
+      "Bash(grep:*)",
+      "Bash(del \"c:\\\\xampp\\\\htdocs\\\\edu-app\\\\app\\\\DataTables\\\\EmployeeDataCorrectionDataTable.php\")"
     ],
     "deny": [],
     "ask": []

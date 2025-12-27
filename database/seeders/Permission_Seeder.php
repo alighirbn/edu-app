@@ -269,6 +269,13 @@ class Permission_Seeder extends Seeder
             'hr-training-courses-update-status',
 
 
+            // ************************ HR - Employee Data Correction ************************
+            'hr-employee-data-correction-index',
+            'hr-employee-data-correction-update',
+            'hr-employee-data-correction-history',
+            'hr-employee-data-correction-export',
+
+
             // ************************ Users ************************
             'user-list',
             'user-show',
