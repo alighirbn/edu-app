@@ -395,6 +395,12 @@
                                                 @endif
                                             </span>
                                         </div>
+                                        @if($promotionDetails['training_status'] === 'completed' && isset($promotionDetails['training_course_code']))
+                                            <div class="mt-1 pt-1 border-t border-green-200 text-green-700">
+                                                <span><i class="fas fa-hashtag ml-1"></i> {{ $promotionDetails['training_course_code'] }}</span>
+                                                <span class="mr-2"><i class="fas fa-calendar-check ml-1"></i> {{ \Carbon\Carbon::parse($promotionDetails['training_completion_date'])->format('Y-m-d') }}</span>
+                                            </div>
+                                        @endif
                                     </div>
                                 @endif
                             </div>
@@ -961,6 +967,19 @@
                                             <i class="fas fa-info-circle ml-1"></i>
                                             حملة الماجستير والدكتوراه معفيون من شرط الدورة التدريبية
                                         </p>
+                                    @elseif($promotionDetails['training_status'] === 'completed' && isset($promotionDetails['training_course_code']))
+                                        <div class="mt-2 text-xs text-green-700 space-y-1">
+                                            <p>
+                                                <i class="fas fa-hashtag ml-1"></i>
+                                                <span class="font-medium">العدد:</span>
+                                                {{ $promotionDetails['training_course_code'] }}
+                                            </p>
+                                            <p>
+                                                <i class="fas fa-calendar-check ml-1"></i>
+                                                <span class="font-medium">تاريخ الإكمال:</span>
+                                                {{ \Carbon\Carbon::parse($promotionDetails['training_completion_date'])->format('Y-m-d') }}
+                                            </p>
+                                        </div>
                                     @endif
                                 </div>
                             @endif
@@ -1206,6 +1225,130 @@
                     <p class="text-gray-500 text-center py-4 text-sm">لا توجد إجازات</p>
                 @endif
             </div>
+
+            {{-- المسار المستقبلي للموظف --}}
+            @if(isset($futureCareerPath) && count($futureCareerPath['steps']) > 0)
+            <div class="bg-white shadow-lg rounded-lg p-6">
+                <h3 class="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+                    <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path>
+                    </svg>
+                    المسار الوظيفي المستقبلي
+                </h3>
+
+                {{-- ملخص المسار --}}
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                    <div class="bg-blue-50 rounded-lg p-4 text-center">
+                        <div class="text-2xl font-bold text-blue-600">{{ $futureCareerPath['current_position']['grade_name'] }}</div>
+                        <div class="text-xs text-gray-600">الدرجة الحالية</div>
+                    </div>
+                    <div class="bg-purple-50 rounded-lg p-4 text-center">
+                        <div class="text-2xl font-bold text-purple-600">{{ $futureCareerPath['max_promotion_grade_name'] ?? 'بلا حد' }}</div>
+                        <div class="text-xs text-gray-600">الحد الأقصى للترفيع</div>
+                    </div>
+                    <div class="bg-green-50 rounded-lg p-4 text-center">
+                        <div class="text-2xl font-bold text-green-600">{{ $futureCareerPath['total_steps'] }}</div>
+                        <div class="text-xs text-gray-600">خطوة مستقبلية</div>
+                    </div>
+                    <div class="bg-yellow-50 rounded-lg p-4 text-center">
+                        <div class="text-lg font-bold text-yellow-700">
+                            @if($futureCareerPath['has_salary_limit'])
+                                {{ number_format($futureCareerPath['absolute_max_salary']) }}
+                            @else
+                                ∞
+                            @endif
+                        </div>
+                        <div class="text-xs text-gray-600">الراتب الأقصى</div>
+                    </div>
+                </div>
+
+                {{-- تفاصيل حدود الترفيع --}}
+                @if(isset($promotionDetails['promotion_limit']) && $promotionDetails['promotion_limit']['max_job_grade'])
+                <div class="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                    <div class="flex items-center gap-2 text-amber-800">
+                        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path>
+                        </svg>
+                        <span class="font-semibold">حد الترفيع: {{ $promotionDetails['promotion_limit']['reason'] }}</span>
+                    </div>
+                </div>
+                @endif
+
+                {{-- جدول الخطوات المستقبلية --}}
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="bg-gray-100">
+                            <tr>
+                                <th class="px-3 py-2 text-right">#</th>
+                                <th class="px-3 py-2 text-right">النوع</th>
+                                <th class="px-3 py-2 text-right">الدرجة</th>
+                                <th class="px-3 py-2 text-right">المرحلة</th>
+                                <th class="px-3 py-2 text-right">الراتب</th>
+                                <th class="px-3 py-2 text-right">الزيادة</th>
+                                <th class="px-3 py-2 text-right">ملاحظات</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200">
+                            @foreach($futureCareerPath['steps'] as $step)
+                            <tr class="{{ $step['type'] == 'promotion' ? 'bg-green-50' : ($step['type'] == 'allowance_after_limit' ? 'bg-purple-50' : 'bg-blue-50') }}">
+                                <td class="px-3 py-2 font-semibold">{{ $step['step'] }}</td>
+                                <td class="px-3 py-2">
+                                    @if($step['type'] == 'promotion')
+                                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-200 text-green-800">
+                                            ↑ ترفيع
+                                        </span>
+                                    @elseif($step['type'] == 'allowance_after_limit')
+                                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-200 text-purple-800">
+                                            + علاوة
+                                        </span>
+                                    @else
+                                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-200 text-blue-800">
+                                            + علاوة
+                                        </span>
+                                    @endif
+                                </td>
+                                <td class="px-3 py-2 font-semibold">{{ $step['grade_name'] }}</td>
+                                <td class="px-3 py-2">{{ $step['stage'] }}</td>
+                                <td class="px-3 py-2 font-mono">{{ number_format($step['salary']) }}</td>
+                                <td class="px-3 py-2 text-green-600 font-mono">+{{ number_format($step['salary_increase']) }}</td>
+                                <td class="px-3 py-2 text-xs">
+                                    @if($step['note'])
+                                        <span class="{{ str_contains($step['note'], '⛔') ? 'text-red-600 font-semibold' : (str_contains($step['note'], '∞') ? 'text-purple-600 font-semibold' : 'text-gray-600') }}">
+                                            {{ $step['note'] }}
+                                        </span>
+                                    @endif
+                                    @if(isset($step['allowance_source_grade_name']))
+                                        <span class="text-gray-500">(من {{ $step['allowance_source_grade_name'] }})</span>
+                                    @endif
+                                </td>
+                            </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                {{-- ملخص نهائي --}}
+                @if($futureCareerPath['final_position'])
+                <div class="mt-4 p-4 bg-gradient-to-r from-purple-100 to-blue-100 rounded-lg">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <span class="text-gray-600">النهاية المتوقعة:</span>
+                            <span class="font-bold text-purple-800">
+                                الدرجة {{ $futureCareerPath['final_position']['grade_name'] }} - المرحلة {{ $futureCareerPath['final_position']['stage'] }}
+                            </span>
+                        </div>
+                        <div class="text-left">
+                            <span class="text-gray-600">الراتب:</span>
+                            <span class="font-bold text-green-700 text-lg">{{ number_format($futureCareerPath['final_position']['salary']) }} دينار</span>
+                            @if(!$futureCareerPath['has_salary_limit'])
+                                <span class="text-purple-600 text-sm">(يستمر ∞)</span>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+                @endif
+            </div>
+            @endif
 
             {{-- السجل التاريخي للعلاوات والترفيعات والتسريعات --}}
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6">

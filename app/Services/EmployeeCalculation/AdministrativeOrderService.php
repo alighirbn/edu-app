@@ -22,6 +22,7 @@ class AdministrativeOrderService
     protected PromotionCalculationService $promotionService;
     protected AppreciationService $appreciationService;
     protected PenaltyService $penaltyService;
+    protected PromotionLimitService $promotionLimitService;
 
     public function __construct()
     {
@@ -29,6 +30,7 @@ class AdministrativeOrderService
         $this->promotionService    = new PromotionCalculationService();
         $this->appreciationService = new AppreciationService();
         $this->penaltyService      = new PenaltyService();
+        $this->promotionLimitService = new PromotionLimitService();
     }
 
     /**
@@ -719,7 +721,12 @@ class AdministrativeOrderService
         $totalEligible = 0;
 
         foreach ($candidates as $employee) {
-            // ✅ الموظف مستحق (اجتاز جميع الفحوصات في Database)
+            // ✅ التحقق من الحد الأقصى المطلق للراتب (جديد)
+            if ($this->promotionLimitService->hasReachedAbsoluteMaxSalary($employee)) {
+                continue; // تخطي الموظفين الذين وصلوا للحد الأقصى للراتب
+            }
+
+            // ✅ الموظف مستحق (اجتاز جميع الفحوصات)
             $totalEligible++;
 
             if (!$limit || $eligibleEmployees->count() < $limit) {
@@ -770,6 +777,11 @@ class AdministrativeOrderService
         $withoutTraining = 0;
 
         foreach ($candidates as $employee) {
+            // ✅ التحقق من حدود الترفيع حسب الشهادة (جديد)
+            if ($this->promotionLimitService->hasReachedMaxGrade($employee)) {
+                continue; // تخطي الموظفين الذين وصلوا للحد الأقصى
+            }
+
             // ✅ التحقق من شرط الدورات التدريبية أو الإعفاء منها
             $hasTraining = $this->hasCompletedTrainingInCurrentGrade($employee);
 

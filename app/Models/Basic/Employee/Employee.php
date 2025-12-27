@@ -332,6 +332,8 @@ class Employee extends Model
 
         // last_certificate_info
         'academic_achievement_id',
+        'is_certificate_matching',      // هل الشهادة مطابقة للعنوان الوظيفي
+        'experience_years',             // سنوات الخبرة (الخدمة الفعلية)
 
         'last_certificate_obtained',
         'last_year_of_graduation',
@@ -370,6 +372,20 @@ class Employee extends Model
         'political_dismissal_ministerial_reappointment_number',
         'political_dismissal_ministerial_reappointment_date',
 
+    ];
+
+    /**
+     * تحويل أنواع البيانات
+     */
+    protected $casts = [
+        'is_certificate_matching' => 'boolean',
+        'experience_years' => 'decimal:2',
+        'date_of_birth' => 'date',
+        'appointment_date' => 'date',
+        'job_grade_date' => 'date',
+        'career_stage_date' => 'date',
+        'next_allowance_date' => 'date',
+        'next_promotion_date' => 'date',
     ];
 
     // ========== العلاقات ==========

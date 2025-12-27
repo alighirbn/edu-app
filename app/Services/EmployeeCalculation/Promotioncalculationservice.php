@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Log;
 use App\Services\EmployeeCalculation\LeaveService;
 use App\Services\EmployeeCalculation\AbsenceService;
 use App\Services\EmployeeCalculation\AccelerationService;
+use App\Services\EmployeeCalculation\PromotionLimitService;
 
 class PromotionCalculationService
 {
@@ -23,6 +24,7 @@ class PromotionCalculationService
     protected AbsenceService $absenceService;
     protected AllowanceCalculationService $allowanceService;
     protected AccelerationService $accelerationService;
+    protected PromotionLimitService $promotionLimitService;
 
     public function __construct()
     {
@@ -30,6 +32,7 @@ class PromotionCalculationService
         $this->absenceService = new AbsenceService();
         $this->allowanceService = new AllowanceCalculationService();
         $this->accelerationService = new AccelerationService();
+        $this->promotionLimitService = new PromotionLimitService();
     }
 
     /**
@@ -100,7 +103,7 @@ class PromotionCalculationService
         return $nextPromotionDate;
     }
 
-    protected function determineGradeStartDate(Employee $employee): Carbon
+    public function determineGradeStartDate(Employee $employee): Carbon
     {
         $lastPromotion = PromotionHistory::where('employee_id', $employee->id)
             ->where('to_job_grade', $employee->job_grade_id)
@@ -144,10 +147,17 @@ class PromotionCalculationService
 
     /**
      * ✅ التحقق من أهلية الموظف للترفيع
+     *
+     * محدّث ليتحقق من حدود الترفيع حسب الشهادة
      */
     public function isEligibleForPromotion(Employee $employee): bool
     {
         if ($employee->job_grade_id <= 1) {
+            return false;
+        }
+
+        // ✅ التحقق من حدود الترفيع حسب الشهادة (جديد)
+        if ($this->promotionLimitService->hasReachedMaxGrade($employee)) {
             return false;
         }
 
@@ -453,6 +463,9 @@ class PromotionCalculationService
         // ✅ استخدام الدالة المحدثة التي تحسب العلاوات الافتراضية من التسريع
         $allowancesInGrade = $this->allowanceService->countAllowancesInCurrentGrade($employee);
 
+        // ✅ الحصول على تفاصيل حدود الترفيع حسب الشهادة (جديد)
+        $promotionLimitDetails = $this->promotionLimitService->getPromotionLimitDetails($employee);
+
         return [
             'has_missing_data' => false,
             'grade_start_date' => $gradeStartDate->format('Y-m-d'),
@@ -471,6 +484,8 @@ class PromotionCalculationService
             'allowances_remaining' => max(0, $gradeRule->max_allowances - $allowancesInGrade),
             'is_eligible' => $this->isEligibleForPromotion($employee),
             'calculation_formula' => "{$requiredMonths} - {$advancementMonths} + {$delayMonths} = {$totalRequiredMonths} شهر (قبل احتساب الإجازات)",
+            // ✅ تفاصيل حدود الترفيع حسب الشهادة (جديد)
+            'promotion_limit' => $promotionLimitDetails,
         ];
     }
 

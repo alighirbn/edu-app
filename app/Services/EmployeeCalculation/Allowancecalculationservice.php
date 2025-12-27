@@ -11,9 +11,10 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
-use App\Services\EmployeeCalculation\LeaveService; // ✅ إضافة
-use App\Services\EmployeeCalculation\AbsenceService; // ✅ إضافة الغيابات
-use App\Services\EmployeeCalculation\AccelerationService; // ✅ إضافة خدمة التسريع
+use App\Services\EmployeeCalculation\LeaveService;
+use App\Services\EmployeeCalculation\AbsenceService;
+use App\Services\EmployeeCalculation\AccelerationService;
+use App\Services\EmployeeCalculation\PromotionLimitService;
 
 class AllowanceCalculationService
 {
@@ -32,11 +33,17 @@ class AllowanceCalculationService
      */
     protected AccelerationService $accelerationService;
 
+    /**
+     * ✅ خدمة حدود الترفيع
+     */
+    protected PromotionLimitService $promotionLimitService;
+
     public function __construct()
     {
         $this->leaveService = new LeaveService();
         $this->absenceService = new AbsenceService();
         $this->accelerationService = new AccelerationService();
+        $this->promotionLimitService = new PromotionLimitService();
     }
 
     /**
@@ -502,8 +509,8 @@ class AllowanceCalculationService
                 }
             }
 
-            // ✅ حساب الراتب الجديد
-            $newSalary = $this->calculateNewSalary($employee->job_grade_id, $newCareerStage, $oldSalary);
+            // ✅ حساب الراتب الجديد (مع تمرير الموظف لاستخدام مسار العلاوات الجديد)
+            $newSalary = $this->calculateNewSalary($employee->job_grade_id, $newCareerStage, $oldSalary, $employee);
 
             if ($newSalary == 0) {
                 throw new \Exception('لم يتم العثور على راتب في سلم الرواتب.');
@@ -574,16 +581,19 @@ class AllowanceCalculationService
     /**
      * ✅ حساب الراتب الجديد للمرحلة المحددة
      *
+     * محدّث ليستخدم مسار العلاوات حسب الشهادة
+     *
      * المنطق:
      * 1. إذا كانت المرحلة موجودة في سلم الرواتب → نستخدمها مباشرة
-     * 2. إذا كانت المرحلة أعلى من الحد (مثلاً 12، 13، ...) → نحسب الفرق ونضيفه
+     * 2. إذا كانت المرحلة أعلى من الحد (مثلاً 12، 13، ...) → نحسب من مسار العلاوات
      *
      * @param int $jobGradeId الدرجة الوظيفية
      * @param int $newCareerStage المرحلة الجديدة
      * @param float $currentSalary الراتب الحالي (للمراحل الإضافية)
+     * @param Employee|null $employee الموظف (اختياري - لاستخدام مسار العلاوات الجديد)
      * @return float
      */
-    protected function calculateNewSalary(int $jobGradeId, int $newCareerStage, float $currentSalary): float
+    protected function calculateNewSalary(int $jobGradeId, int $newCareerStage, float $currentSalary, ?Employee $employee = null): float
     {
         $maxCareerStage = config('hr.allowances.max_career_stage', 11);
 
@@ -594,7 +604,18 @@ class AllowanceCalculationService
         }
 
         // الحالة 2: المرحلة أعلى من الحد الأقصى (12، 13، ...)
-        // ✅ حساب مقدار العلاوة حسب الإعدادات
+
+        // ✅ التحقق من وجود مسار علاوات خاص حسب الشهادة (جديد)
+        if ($employee !== null) {
+            $allowancePath = $this->promotionLimitService->getAllowancePathAfterLimit($employee);
+
+            if ($allowancePath !== null) {
+                // استخدام المسار الخاص بالشهادة
+                return $this->calculateSalaryFromAllowancePath($employee, $currentSalary);
+            }
+        }
+
+        // ✅ المنطق الافتراضي (للموظفين بدون مسار خاص)
         $calculationMethod = config('hr.allowances.allowance_calculation_method', 'higher_grade');
 
         // تحديد الدرجة المستخدمة للحساب
@@ -647,6 +668,40 @@ class AllowanceCalculationService
 
         // الملاذ الأخير: نرجع الراتب الحالي بدون تغيير (لن يحدث عملياً)
         return $currentSalary;
+    }
+
+    /**
+     * ✅ حساب الراتب الجديد من مسار العلاوات (جديد)
+     *
+     * يستخدم مسار العلاوات المحدد حسب الشهادة لحساب الراتب الجديد
+     *
+     * @param Employee $employee
+     * @param float $currentSalary
+     * @return float
+     */
+    protected function calculateSalaryFromAllowancePath(Employee $employee, float $currentSalary): float
+    {
+        // الحصول على الدرجة المناسبة لحساب العلاوة
+        $sourceGrade = $this->promotionLimitService->getAllowanceSourceGrade($employee, $currentSalary);
+
+        // حساب قيمة العلاوة من الدرجة المحددة
+        $allowanceAmount = $this->promotionLimitService->calculateAllowanceAmount($sourceGrade);
+
+        if ($allowanceAmount <= 0) {
+            // fallback: استخدام الدرجة الأعلى
+            $allowanceAmount = $this->promotionLimitService->calculateAllowanceAmount(max(1, $sourceGrade - 1));
+        }
+
+        $newSalary = $currentSalary + $allowanceAmount;
+
+        // ✅ التحقق من الحد الأقصى المطلق
+        $absoluteMaxSalary = $this->promotionLimitService->getAbsoluteMaxSalary($employee);
+
+        if ($absoluteMaxSalary !== null && $newSalary > $absoluteMaxSalary) {
+            return $absoluteMaxSalary;
+        }
+
+        return $newSalary;
     }
 
     /**
@@ -864,13 +919,20 @@ class AllowanceCalculationService
     /**
      * ✅ التحقق من وصول الموظف للحد الأقصى للراتب في درجته
      *
-     * عند استخدام 'higher_grade'، يتحقق من وصوله لراتب المرحلة 11 في الدرجة الأعلى
+     * محدّث ليتحقق من:
+     * 1. الحد الأقصى المطلق حسب الشهادة (جديد)
+     * 2. الحد الأقصى حسب طريقة 'higher_grade'
      *
      * @param Employee $employee
      * @return bool
      */
     protected function hasReachedMaxSalaryForGrade(Employee $employee): bool
     {
+        // ✅ التحقق أولاً من الحد الأقصى المطلق حسب الشهادة (جديد)
+        if ($this->promotionLimitService->hasReachedAbsoluteMaxSalary($employee)) {
+            return true;
+        }
+
         $calculationMethod = config('hr.allowances.allowance_calculation_method', 'higher_grade');
 
         if ($calculationMethod !== 'higher_grade') {
@@ -897,6 +959,8 @@ class AllowanceCalculationService
     /**
      * ✅ التحقق من إمكانية ترفيع الموظف
      *
+     * محدّث ليتحقق من حدود الترفيع حسب الشهادة
+     *
      * @param Employee $employee
      * @return bool
      */
@@ -904,6 +968,11 @@ class AllowanceCalculationService
     {
         // الدرجة الأولى (أعلى درجة) - لا يمكن ترفيعه
         if ($employee->job_grade_id <= 1) {
+            return false;
+        }
+
+        // ✅ التحقق من حدود الترفيع حسب الشهادة (جديد)
+        if ($this->promotionLimitService->hasReachedMaxGrade($employee)) {
             return false;
         }
 

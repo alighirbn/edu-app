@@ -14,6 +14,7 @@ use App\Services\EmployeeCalculation\PromotionCalculationService;
 use App\Services\EmployeeCalculation\AppreciationService;
 use App\Services\EmployeeCalculation\PenaltyService;
 use App\Services\EmployeeCalculation\AccelerationService;
+use App\Services\EmployeeCalculation\PromotionLimitService;
 use Illuminate\Http\Request;
 
 class EmployeeSearchAndDetailsController extends Controller
@@ -23,6 +24,7 @@ class EmployeeSearchAndDetailsController extends Controller
     protected $appreciationService;
     protected $penaltyService;
     protected $accelerationService;
+    protected $promotionLimitService;
 
     public function __construct()
     {
@@ -31,6 +33,7 @@ class EmployeeSearchAndDetailsController extends Controller
         $this->appreciationService = new AppreciationService();
         $this->penaltyService = new PenaltyService();
         $this->accelerationService = new AccelerationService();
+        $this->promotionLimitService = new PromotionLimitService();
     }
 
     /**
@@ -117,6 +120,21 @@ class EmployeeSearchAndDetailsController extends Controller
             $promotionDetails['has_training_requirement'] = $hasTraining;
             $promotionDetails['training_status'] = $trainingStatus;
             $promotionDetails['training_status_text'] = $trainingStatusText;
+
+            // ✅ جلب تفاصيل الدورة التدريبية (العدد والتاريخ) إذا كانت مكتملة
+            if ($trainingStatus === 'completed') {
+                $gradeStartDate = $this->promotionService->determineGradeStartDate($employee);
+                $trainingCourse = $employee->completedTrainingCourses()
+                    ->where('employee_training_course.completion_date', '>=', $gradeStartDate)
+                    ->orderBy('employee_training_course.completion_date', 'desc')
+                    ->first();
+
+                if ($trainingCourse) {
+                    $promotionDetails['training_course_code'] = $trainingCourse->course_code;
+                    $promotionDetails['training_course_name'] = $trainingCourse->course_name;
+                    $promotionDetails['training_completion_date'] = $trainingCourse->pivot->completion_date;
+                }
+            }
         }
 
         // السجلات التاريخية
@@ -202,6 +220,9 @@ class EmployeeSearchAndDetailsController extends Controller
         // ✅ جلب جميع مراحل التسريع للموظف
         $accelerationSteps = $this->accelerationService->getEmployeeAccelerationStatus($employee->id);
 
+        // ✅ المسار المستقبلي للموظف (الترفيعات والعلاوات المتوقعة)
+        $futureCareerPath = $this->promotionLimitService->calculateFutureCareerPath($employee, 30);
+
         return view('hr.employee_search.show', compact(
             'employee',
             'allowanceEligibility',
@@ -219,7 +240,8 @@ class EmployeeSearchAndDetailsController extends Controller
             'recentActivities',
             'accelerationInfo',
             'hasActiveAcceleration',
-            'accelerationSteps'
+            'accelerationSteps',
+            'futureCareerPath'
         ));
     }
 
@@ -529,192 +551,5 @@ class EmployeeSearchAndDetailsController extends Controller
         ];
 
         return response()->json($data);
-    }
-
-    /**
-     * تصدير بيانات الموظف إلى Excel
-     */
-    public function exportExcel($employeeId)
-    {
-        $employee = Employee::with([
-            'get_job_title',
-            'get_job_grade',
-            'get_career_stage',
-            'get_facility',
-            'get_academic_achievement',
-        ])->findOrFail($employeeId);
-
-        $allowanceDetails = $this->allowanceService->getAllowanceCalculationDetails($employee);
-        $promotionDetails = $this->promotionService->getPromotionCalculationDetails($employee);
-        $allowanceHistory = AllowanceHistory::where('employee_id', $employee->id)->orderBy('allowance_date', 'desc')->get();
-        $promotionHistory = PromotionHistory::where('employee_id', $employee->id)->orderBy('promotion_date', 'desc')->get();
-        $appreciationLetters = $this->appreciationService->getEmployeeAppreciationLetters($employee);
-        $penalties = $this->penaltyService->getEmployeePenalties($employee);
-        $leaves = EmployeeLeave::with('leaveType')->where('employee_id', $employee->id)->orderBy('start_date', 'desc')->get();
-        $accelerationSteps = $this->accelerationService->getEmployeeAccelerationStatus($employee->id);
-
-        // إنشاء ملف Excel
-        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
-        $sheet = $spreadsheet->getActiveSheet();
-
-        // تنسيق العنوان
-        $sheet->mergeCells('A1:E1');
-        $sheet->setCellValue('A1', 'تقرير موظف - ' . $employee->full_name);
-        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(16);
-        $sheet->getStyle('A1')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-
-        $row = 3;
-
-        // المعلومات الأساسية
-        $sheet->setCellValue('A' . $row, 'المعلومات الأساسية');
-        $sheet->getStyle('A' . $row)->getFont()->setBold(true);
-        $row++;
-        $sheet->setCellValue('A' . $row, 'الاسم الكامل:')->setCellValue('B' . $row, $employee->full_name);
-        $row++;
-        $sheet->setCellValue('A' . $row, 'الرقم الوظيفي:')->setCellValue('B' . $row, $employee->job_number);
-        $row++;
-        $sheet->setCellValue('A' . $row, 'الدرجة الحالية:')->setCellValue('B' . $row, $employee->get_job_grade?->job_grade ?? 'غير محدد');
-        $row++;
-        $sheet->setCellValue('A' . $row, 'المرحلة الحالية:')->setCellValue('B' . $row, $employee->get_career_stage?->career_stage ?? 'غير محدد');
-        $row += 2;
-
-        // سجل العلاوات
-        if ($allowanceHistory->count() > 0) {
-            $sheet->setCellValue('A' . $row, 'سجل العلاوات');
-            $sheet->getStyle('A' . $row)->getFont()->setBold(true);
-            $row++;
-            $sheet->setCellValue('A' . $row, 'التاريخ')
-                ->setCellValue('B' . $row, 'من مرحلة')
-                ->setCellValue('C' . $row, 'إلى مرحلة')
-                ->setCellValue('D' . $row, 'الراتب القديم')
-                ->setCellValue('E' . $row, 'الراتب الجديد');
-            $sheet->getStyle('A' . $row . ':E' . $row)->getFont()->setBold(true);
-            $row++;
-
-            foreach ($allowanceHistory as $record) {
-                $sheet->setCellValue('A' . $row, $record->allowance_date)
-                    ->setCellValue('B' . $row, $record->from_career_stage)
-                    ->setCellValue('C' . $row, $record->to_career_stage)
-                    ->setCellValue('D' . $row, number_format($record->old_salary))
-                    ->setCellValue('E' . $row, number_format($record->new_salary));
-                $row++;
-            }
-            $row++;
-        }
-
-        // سجل الترفيعات
-        if ($promotionHistory->count() > 0) {
-            $sheet->setCellValue('A' . $row, 'سجل الترفيعات');
-            $sheet->getStyle('A' . $row)->getFont()->setBold(true);
-            $row++;
-            $sheet->setCellValue('A' . $row, 'التاريخ')
-                ->setCellValue('B' . $row, 'من درجة')
-                ->setCellValue('C' . $row, 'إلى درجة')
-                ->setCellValue('D' . $row, 'رقم الأمر')
-                ->setCellValue('E' . $row, 'الراتب الجديد');
-            $sheet->getStyle('A' . $row . ':E' . $row)->getFont()->setBold(true);
-            $row++;
-
-            foreach ($promotionHistory as $record) {
-                $sheet->setCellValue('A' . $row, $record->promotion_date)
-                    ->setCellValue('B' . $row, $record->from_job_grade)
-                    ->setCellValue('C' . $row, $record->to_job_grade)
-                    ->setCellValue('D' . $row, $record->order_number ?? '-')
-                    ->setCellValue('E' . $row, number_format($record->new_salary));
-                $row++;
-            }
-            $row++;
-        }
-
-        // سجل التسريعات
-        if (isset($accelerationSteps) && $accelerationSteps['has_acceleration'] && count($accelerationSteps['accelerations']) > 0) {
-            $sheet->setCellValue('A' . $row, 'سجل التسريعات (القرار 103)');
-            $sheet->getStyle('A' . $row)->getFont()->setBold(true);
-            $row++;
-            $sheet->setCellValue('A' . $row, 'رقم الخطوة')
-                ->setCellValue('B' . $row, 'تاريخ الاستحقاق')
-                ->setCellValue('C' . $row, 'من درجة')
-                ->setCellValue('D' . $row, 'إلى درجة')
-                ->setCellValue('E' . $row, 'الحالة');
-            $sheet->getStyle('A' . $row . ':E' . $row)->getFont()->setBold(true);
-            $row++;
-
-            foreach ($accelerationSteps['accelerations'] as $record) {
-                $statusText = match ($record->status) {
-                    'executed' => 'تم التنفيذ',
-                    'eligible' => 'مستحق',
-                    'pending' => 'قيد الانتظار',
-                    'cancelled' => 'ملغي',
-                    default => 'غير معروف'
-                };
-
-                $sheet->setCellValue('A' . $row, 'الخطوة ' . $record->acceleration_step)
-                    ->setCellValue('B' . $row, \Carbon\Carbon::parse($record->eligibility_date)->format('Y-m-d'))
-                    ->setCellValue('C' . $row, $record->from_job_grade)
-                    ->setCellValue('D' . $row, $record->to_job_grade)
-                    ->setCellValue('E' . $row, $statusText);
-                $row++;
-            }
-        }
-
-        // ضبط عرض الأعمدة
-        foreach (range('A', 'E') as $col) {
-            $sheet->getColumnDimension($col)->setAutoSize(true);
-        }
-
-        // تصدير الملف
-        $fileName = 'employee_report_' . $employee->job_number . '_' . date('Y-m-d') . '.xlsx';
-        $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
-
-        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        header('Content-Disposition: attachment;filename="' . $fileName . '"');
-        header('Cache-Control: max-age=0');
-
-        $writer->save('php://output');
-        exit;
-    }
-
-    /**
-     * تصدير بيانات الموظف إلى PDF
-     */
-    public function exportPdf($employeeId)
-    {
-        $employee = Employee::with([
-            'get_job_title',
-            'get_job_grade',
-            'get_career_stage',
-            'get_facility',
-            'get_academic_achievement',
-        ])->findOrFail($employeeId);
-
-        $allowanceDetails = $this->allowanceService->getAllowanceCalculationDetails($employee);
-        $promotionDetails = $this->promotionService->getPromotionCalculationDetails($employee);
-        $allowanceHistory = AllowanceHistory::where('employee_id', $employee->id)->orderBy('allowance_date', 'desc')->get();
-        $promotionHistory = PromotionHistory::where('employee_id', $employee->id)->orderBy('promotion_date', 'desc')->get();
-        $appreciationLetters = $this->appreciationService->getEmployeeAppreciationLetters($employee);
-        $penalties = $this->penaltyService->getEmployeePenalties($employee);
-        $leaves = EmployeeLeave::with('leaveType')->where('employee_id', $employee->id)->orderBy('start_date', 'desc')->get();
-        $accelerationInfo = $this->accelerationService->getActiveAccelerationDetails($employee);
-        $hasActiveAcceleration = $this->accelerationService->hasActiveAcceleration($employee);
-        $accelerationSteps = $this->accelerationService->getEmployeeAccelerationStatus($employee->id);
-
-        // استخدام نفس view الطباعة
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('hr.employee_search.print', compact(
-            'employee',
-            'allowanceDetails',
-            'promotionDetails',
-            'allowanceHistory',
-            'promotionHistory',
-            'appreciationLetters',
-            'penalties',
-            'leaves',
-            'accelerationInfo',
-            'hasActiveAcceleration',
-            'accelerationSteps'
-        ));
-
-        $fileName = 'employee_report_' . $employee->job_number . '_' . date('Y-m-d') . '.pdf';
-
-        return $pdf->download($fileName);
     }
 }
