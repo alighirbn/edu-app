@@ -276,6 +276,30 @@
             }
         });
 
+        // التعامل مع مفتاح Enter
+        searchInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault(); // منع إرسال النموذج
+
+                const results = window.lastSearchResults;
+                if (!results || results.length === 0) {
+                    return;
+                }
+
+                // تصفية النتائج غير المحددة مسبقاً
+                const availableResults = results.filter(emp => !selectedEmployees.some(e => e.id === emp.id));
+
+                if (availableResults.length === 1) {
+                    // إذا كانت نتيجة واحدة فقط، اختيارها تلقائياً
+                    addEmployee(availableResults[0]);
+                    searchInput.focus();
+                } else if (availableResults.length > 1) {
+                    // إذا كان هناك أكثر من نتيجة، إظهار تنبيه
+                    highlightSearchResults();
+                }
+            }
+        });
+
         function performSearch(query) {
             fetch(`{{ route('hr.employees.search') }}?q=${encodeURIComponent(query)}`)
                 .then(response => response.json())
@@ -292,6 +316,33 @@
                 });
         }
     });
+
+    function highlightSearchResults() {
+        const resultsDiv = document.getElementById('search_results');
+        resultsDiv.classList.remove('hidden');
+
+        // إضافة تأثير وميض للإشارة إلى ضرورة الاختيار
+        resultsDiv.classList.add('ring-2', 'ring-yellow-400');
+        setTimeout(() => {
+            resultsDiv.classList.remove('ring-2', 'ring-yellow-400');
+        }, 1000);
+
+        // إظهار رسالة تنبيه في أعلى النتائج
+        const existingAlert = resultsDiv.querySelector('.multiple-results-alert');
+        if (!existingAlert) {
+            const alertDiv = document.createElement('div');
+            alertDiv.className = 'multiple-results-alert p-2 bg-yellow-50 text-yellow-700 text-sm border-b border-yellow-200';
+            alertDiv.textContent = 'يوجد أكثر من نتيجة، يرجى النقر على الاسم المطلوب';
+            resultsDiv.insertBefore(alertDiv, resultsDiv.firstChild);
+
+            // إخفاء التنبيه بعد 3 ثواني
+            setTimeout(() => {
+                if (alertDiv.parentNode) {
+                    alertDiv.remove();
+                }
+            }, 3000);
+        }
+    }
 
     function displaySearchResults(employees) {
         const resultsDiv = document.getElementById('search_results');
@@ -359,11 +410,17 @@
         });
         updateSelectedEmployees();
 
-        // مسح حقل البحث وإخفاء النتائج
+        // مسح حقل البحث وإخفاء النتائج وإعادة التركيز للبحث عن موظف جديد
         const searchInput = document.getElementById('employee_search');
         const searchResults = document.getElementById('search_results');
         searchInput.value = '';
         searchResults.classList.add('hidden');
+        window.lastSearchResults = null; // مسح نتائج البحث السابقة
+
+        // إعادة التركيز على حقل البحث للبحث عن موظف جديد
+        setTimeout(() => {
+            searchInput.focus();
+        }, 100);
     }
 
     function removeEmployee(id) {
