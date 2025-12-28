@@ -429,6 +429,13 @@ class PromotionLimitService
         $maxGrade = $this->getMaxJobGrade($employee);
         $allowancePath = $this->getAllowancePathAfterLimit($employee);
 
+        // ✅ تاريخ الاستحقاق - يبدأ من تاريخ استحقاق العلاوة القادمة للموظف
+        $currentDueDate = $employee->next_allowance_date
+            ? \Carbon\Carbon::parse($employee->next_allowance_date)
+            : ($employee->career_stage_date
+                ? \Carbon\Carbon::parse($employee->career_stage_date)->addYear()
+                : null);
+
         $stepNumber = 0;
         $reachedPromotionLimit = false;
         $reachedSalaryLimit = false;
@@ -464,10 +471,15 @@ class PromotionLimitService
                     'stage' => $currentStage,
                     'salary' => $newSalary,
                     'salary_increase' => $newSalary - $currentSalary,
+                    'due_date' => $currentDueDate ? $currentDueDate->format('Y-m-d') : null,
                     'note' => null,
                 ];
 
                 $currentSalary = $newSalary;
+                // تحديث تاريخ الاستحقاق للخطوة التالية (بعد سنة)
+                if ($currentDueDate) {
+                    $currentDueDate = $currentDueDate->copy()->addYear();
+                }
 
             } elseif ($canPromote) {
                 // ========== ترفيع ==========
@@ -495,10 +507,15 @@ class PromotionLimitService
                     'stage' => $currentStage,
                     'salary' => $newSalary,
                     'salary_increase' => $newSalary - $currentSalary,
+                    'due_date' => $currentDueDate?->format('Y-m-d'),
                     'note' => $note,
                 ];
 
                 $currentSalary = $newSalary;
+                // تحديث تاريخ الاستحقاق للخطوة التالية (بعد سنة)
+                if ($currentDueDate) {
+                    $currentDueDate = $currentDueDate->copy()->addYear();
+                }
 
             } else {
                 // ========== وصل للحد الأقصى للترفيع - يستمر في العلاوات ==========
@@ -516,7 +533,8 @@ class PromotionLimitService
                     $currentSalary,
                     $allowancePath,
                     $maxSteps - $stepNumber,
-                    $stepNumber
+                    $stepNumber,
+                    $currentDueDate
                 );
 
                 $steps = array_merge($steps, $pathSteps['steps']);
@@ -562,7 +580,8 @@ class PromotionLimitService
         float $currentSalary,
         array $allowancePath,
         int $maxSteps,
-        int $startingStep
+        int $startingStep,
+        ?\Carbon\Carbon $currentDueDate = null
     ): array {
         $steps = [];
         $stepNumber = $startingStep;
@@ -597,32 +616,59 @@ class PromotionLimitService
 
             // حساب قيمة العلاوة
             $allowanceAmount = $this->calculateAllowanceAmount($sourceGrade);
-            $newSalary = $currentSalary + $allowanceAmount;
 
-            // التحقق من الحد الأقصى للراتب
+            // التحقق من الحد الأقصى للراتب في الدرجة الحالية
             $maxSalaryForSource = $this->getSalaryFromScale($sourceGrade, $maxStageInPath);
 
             $note = null;
 
-            if ($maxSalaryForSource && $newSalary >= $maxSalaryForSource) {
-                // وصل لحد الراتب في هذه الدرجة
-                $newSalary = $maxSalaryForSource;
+            // ✅ إصلاح: التحقق مما إذا كان المتبقي للحد الأقصى أقل من العلاوة الكاملة
+            // في هذه الحالة، ننتقل مباشرة لعلاوة الدرجة الأعلى
+            if ($maxSalaryForSource) {
+                $remainingToMax = $maxSalaryForSource - $currentSalary;
 
-                // الانتقال للدرجة التالية في المسار
-                if ($sourceGradeIndex + 1 < \count($allowancePath)) {
-                    $sourceGradeIndex++;
-                    $nextSourceGrade = $allowancePath[$sourceGradeIndex]['grade'];
-                    $note = "↑ انتقل لعلاوات الدرجة {$this->getGradeName($nextSourceGrade)}";
-                } else {
-                    // آخر درجة في المسار
-                    if ($maxStageForSource === null) {
-                        $note = '∞ يستمر بلا حد';
+                // إذا كان المتبقي أقل من العلاوة الكاملة، ننتقل للدرجة التالية
+                if ($remainingToMax < $allowanceAmount && $remainingToMax > 0) {
+                    // الانتقال للدرجة التالية في المسار
+                    if ($sourceGradeIndex + 1 < \count($allowancePath)) {
+                        $sourceGradeIndex++;
+                        $nextSourceGrade = $allowancePath[$sourceGradeIndex]['grade'];
+                        $allowanceAmount = $this->calculateAllowanceAmount($nextSourceGrade);
+                        $note = "↑ انتقل لعلاوات الدرجة {$this->getGradeName($nextSourceGrade)}";
                     } else {
-                        $note = '⛔ الحد الأقصى المطلق للراتب';
-                        $reachedLimit = true;
+                        // آخر درجة في المسار - تطبيق الحد الأقصى
+                        if ($maxStageForSource === null) {
+                            $note = '∞ يستمر بلا حد';
+                        } else {
+                            $allowanceAmount = $remainingToMax;
+                            $note = '⛔ الحد الأقصى المطلق للراتب';
+                            $reachedLimit = true;
+                        }
+                    }
+                } elseif ($remainingToMax <= 0) {
+                    // وصل بالفعل للحد الأقصى، ننتقل للدرجة التالية
+                    if ($sourceGradeIndex + 1 < \count($allowancePath)) {
+                        $sourceGradeIndex++;
+                        $nextSourceGrade = $allowancePath[$sourceGradeIndex]['grade'];
+                        $allowanceAmount = $this->calculateAllowanceAmount($nextSourceGrade);
+                        $note = "↑ انتقل لعلاوات الدرجة {$this->getGradeName($nextSourceGrade)}";
+                    } else {
+                        // آخر درجة في المسار
+                        if ($maxStageForSource === null) {
+                            $note = '∞ يستمر بلا حد';
+                        } else {
+                            $note = '⛔ الحد الأقصى المطلق للراتب';
+                            $reachedLimit = true;
+                            break;
+                        }
                     }
                 }
             }
+
+            $newSalary = $currentSalary + $allowanceAmount;
+
+            // ✅ تحديث الدرجة المصدر الفعلية بعد أي انتقال
+            $actualSourceGrade = $allowancePath[$sourceGradeIndex]['grade'];
 
             $steps[] = [
                 'step' => $stepNumber,
@@ -633,12 +679,17 @@ class PromotionLimitService
                 'stage' => $virtualStage,
                 'salary' => $newSalary,
                 'salary_increase' => $newSalary - $currentSalary,
-                'allowance_source_grade' => $sourceGrade,
-                'allowance_source_grade_name' => $this->getGradeName($sourceGrade),
+                'due_date' => $currentDueDate?->format('Y-m-d'),
+                'allowance_source_grade' => $actualSourceGrade,
+                'allowance_source_grade_name' => $this->getGradeName($actualSourceGrade),
                 'note' => $note,
             ];
 
             $currentSalary = $newSalary;
+            // تحديث تاريخ الاستحقاق للخطوة التالية (بعد سنة)
+            if ($currentDueDate) {
+                $currentDueDate = $currentDueDate->copy()->addYear();
+            }
 
             // إذا وصل للحد المطلق، توقف
             if ($reachedLimit) {

@@ -221,7 +221,7 @@ class EmployeeSearchAndDetailsController extends Controller
         $accelerationSteps = $this->accelerationService->getEmployeeAccelerationStatus($employee->id);
 
         // ✅ المسار المستقبلي للموظف (الترفيعات والعلاوات المتوقعة)
-        $futureCareerPath = $this->promotionLimitService->calculateFutureCareerPath($employee, 30);
+        $futureCareerPath = $this->promotionLimitService->calculateFutureCareerPath($employee, maxSteps: 30);
 
         return view('hr.employee_search.show', compact(
             'employee',

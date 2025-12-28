@@ -1283,6 +1283,7 @@
                                 <th class="px-3 py-2 text-right">النوع</th>
                                 <th class="px-3 py-2 text-right">الدرجة</th>
                                 <th class="px-3 py-2 text-right">المرحلة</th>
+                                <th class="px-3 py-2 text-right">تاريخ الاستحقاق</th>
                                 <th class="px-3 py-2 text-right">الراتب</th>
                                 <th class="px-3 py-2 text-right">الزيادة</th>
                                 <th class="px-3 py-2 text-right">ملاحظات</th>
@@ -1309,6 +1310,7 @@
                                 </td>
                                 <td class="px-3 py-2 font-semibold">{{ $step['grade_name'] }}</td>
                                 <td class="px-3 py-2">{{ $step['stage'] }}</td>
+                                <td class="px-3 py-2 text-gray-600">{{ $step['due_date'] ?? '-' }}</td>
                                 <td class="px-3 py-2 font-mono">{{ number_format($step['salary']) }}</td>
                                 <td class="px-3 py-2 text-green-600 font-mono">+{{ number_format($step['salary_increase']) }}</td>
                                 <td class="px-3 py-2 text-xs">
