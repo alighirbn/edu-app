@@ -50,6 +50,11 @@ class JobCategoriesSeeder extends Seeder
             $this->createSwitchboardOperatorCategory(); // بدالة
             $this->createProofreaderCategory(); // مصحح
             $this->createDataRecorderCategory(); // مسجل بيانات
+            $this->createMediaCategory(); // إعلامي
+            $this->createBiologistCategory(); // بايلوجي
+            $this->createPhysicistCategory(); // فيزياوي
+            $this->createSportsTrainerCategory(); // مدرب رياضي
+            $this->createTechnicalEngineerCategory(); // مهندس تقني
 
             // =============================================================
             // 3. الفئات التجميعية للدرجات الخاصة فقط
@@ -173,10 +178,10 @@ class JobCategoriesSeeder extends Seeder
         $category = JobCategory::create(['category_name' => 'كاتب حسابات', 'category_name_en' => 'Accounting Clerk', 'sort_order' => 8, 'is_active' => true]);
         $titles = [
             ['name' => 'كاتب حسابات', 'grade' => 8],
-            ['name' => 'م محاسب', 'grade' => 7],
+            ['name' => 'معاون محاسب', 'grade' => 7],
             ['name' => 'محاسب', 'grade' => 6],
             ['name' => 'محاسب اقدم', 'grade' => 5],
-            ['name' => 'م مدير حسابات', 'grade' => 4],
+            ['name' => 'معاون مدير حسابات', 'grade' => 4],
             ['name' => 'مدير حسابات', 'grade' => 3],
             ['name' => 'مدير حسابات اقدم', 'grade' => 2],
         ];
@@ -187,10 +192,10 @@ class JobCategoriesSeeder extends Seeder
     {
         $category = JobCategory::create(['category_name' => 'محاسب', 'category_name_en' => 'Accountant', 'sort_order' => 9, 'is_active' => true]);
         $titles = [
-            ['name' => 'م محاسب', 'grade' => 7],
+            ['name' => 'معاون محاسب', 'grade' => 7],
             ['name' => 'محاسب', 'grade' => 6],
             ['name' => 'محاسب اقدم', 'grade' => 5],
-            ['name' => 'م مدير حسابات', 'grade' => 4],
+            ['name' => 'معاون مدير حسابات', 'grade' => 4],
             ['name' => 'مدير حسابات', 'grade' => 3],
             ['name' => 'مدير حسابات اقدم', 'grade' => 2],
             ['name' => 'مدير حسابات اقدم اول', 'grade' => 1],
@@ -202,13 +207,13 @@ class JobCategoriesSeeder extends Seeder
     {
         $category = JobCategory::create(['category_name' => 'مبرمج', 'category_name_en' => 'Programmer', 'sort_order' => 10, 'is_active' => true]);
         $titles = [
-            ['name' => 'م مبرمج', 'grade' => 7],
+            ['name' => 'معاون مبرمج', 'grade' => 7],
             ['name' => 'مبرمج', 'grade' => 6],
             ['name' => 'مبرمج اقدم', 'grade' => 5],
-            ['name' => 'م رئيس مبرمجين', 'grade' => 4],
+            ['name' => 'معاون رئيس مبرمجين', 'grade' => 4],
             ['name' => 'رئيس مبرمجين', 'grade' => 3],
             ['name' => 'رئيس مبرمجين اقدم', 'grade' => 2],
-            ['name' => 'ر مبرمجين اقدم اول', 'grade' => 1],
+            ['name' => 'رئيس مبرمجين اقدم اول', 'grade' => 1],
         ];
         $this->createTitlesAndRules($category, $titles);
     }
@@ -217,13 +222,13 @@ class JobCategoriesSeeder extends Seeder
     {
         $category = JobCategory::create(['category_name' => 'مهندس', 'category_name_en' => 'Engineer', 'sort_order' => 11, 'is_active' => true]);
         $titles = [
-            ['name' => 'م مهندس', 'grade' => 7],
+            ['name' => 'معاون مهندس', 'grade' => 7],
             ['name' => 'مهندس', 'grade' => 6],
             ['name' => 'مهندس اقدم', 'grade' => 5],
-            ['name' => 'م رئيس مهندسين', 'grade' => 4],
+            ['name' => 'معاون رئيس مهندسين', 'grade' => 4],
             ['name' => 'رئيس مهندسين', 'grade' => 3],
             ['name' => 'رئيس مهندسين اقدم', 'grade' => 2],
-            ['name' => 'ر مهندسين اقدم اول', 'grade' => 1],
+            ['name' => 'رئيس مهندسين اقدم اول', 'grade' => 1],
         ];
         $this->createTitlesAndRules($category, $titles);
     }
@@ -232,13 +237,13 @@ class JobCategoriesSeeder extends Seeder
     {
         $category = JobCategory::create(['category_name' => 'مترجم', 'category_name_en' => 'Translator', 'sort_order' => 12, 'is_active' => true]);
         $titles = [
-            ['name' => 'م مترجم', 'grade' => 7],
+            ['name' => 'معاون مترجم', 'grade' => 7],
             ['name' => 'مترجم', 'grade' => 6],
             ['name' => 'مترجم اقدم', 'grade' => 5],
-            ['name' => 'م رئيس مترجمين', 'grade' => 4],
+            ['name' => 'معاون رئيس مترجمين', 'grade' => 4],
             ['name' => 'رئيس مترجمين', 'grade' => 3],
             ['name' => 'رئيس مترجمين اقدم', 'grade' => 2],
-            ['name' => 'ر مترجمين اقدم اول', 'grade' => 1],
+            ['name' => 'رئيس مترجمين اقدم اول', 'grade' => 1],
         ];
         $this->createTitlesAndRules($category, $titles);
     }
@@ -247,13 +252,13 @@ class JobCategoriesSeeder extends Seeder
     {
         $category = JobCategory::create(['category_name' => 'باحث', 'category_name_en' => 'Researcher', 'sort_order' => 13, 'is_active' => true]);
         $titles = [
-            ['name' => 'م باحث', 'grade' => 7],
+            ['name' => 'معاون باحث', 'grade' => 7],
             ['name' => 'باحث', 'grade' => 6],
             ['name' => 'باحث اقدم', 'grade' => 5],
-            ['name' => 'م رئيس ابحاث', 'grade' => 4],
+            ['name' => 'معاون رئيس ابحاث', 'grade' => 4],
             ['name' => 'رئيس ابحاث', 'grade' => 3],
             ['name' => 'رئيس ابحاث اقدم', 'grade' => 2],
-            ['name' => 'ر ابحاث اقدم اول', 'grade' => 1],
+            ['name' => 'رئيس ابحاث اقدم اول', 'grade' => 1],
         ];
         $this->createTitlesAndRules($category, $titles);
     }
@@ -262,13 +267,13 @@ class JobCategoriesSeeder extends Seeder
     {
         $category = JobCategory::create(['category_name' => 'احصائي', 'category_name_en' => 'Statistician', 'sort_order' => 14, 'is_active' => true]);
         $titles = [
-            ['name' => 'م احصائي', 'grade' => 7],
+            ['name' => 'معاون احصائي', 'grade' => 7],
             ['name' => 'احصائي', 'grade' => 6],
             ['name' => 'احصائي اقدم', 'grade' => 5],
-            ['name' => 'م راحصائيين', 'grade' => 4],
-            ['name' => 'راحصائيين', 'grade' => 3],
-            ['name' => 'راحصائيين اقدم', 'grade' => 2],
-            ['name' => 'ر احصائيين اقدم اول', 'grade' => 1],
+            ['name' => 'معاون رئيس احصائيين', 'grade' => 4],
+            ['name' => 'رئيس احصائيين', 'grade' => 3],
+            ['name' => 'رئيس احصائيين اقدم', 'grade' => 2],
+            ['name' => 'رئيس احصائيين اقدم اول', 'grade' => 1],
         ];
         $this->createTitlesAndRules($category, $titles);
     }
@@ -277,12 +282,12 @@ class JobCategoriesSeeder extends Seeder
     {
         $category = JobCategory::create(['category_name' => 'أمين مكتبة', 'category_name_en' => 'Librarian', 'sort_order' => 15, 'is_active' => true]);
         $titles = [
-            ['name' => 'م امين مكتبة', 'grade' => 7],
+            ['name' => 'معاون امين مكتبة', 'grade' => 7],
             ['name' => 'امين مكتبة', 'grade' => 6],
             ['name' => 'امين مكتبة اقدم', 'grade' => 5],
-            ['name' => 'م رامناء مكتبة اقدم', 'grade' => 4],
-            ['name' => 'رامناء مكتبة اقدم', 'grade' => 3],
-            ['name' => 'ر امناء مكتبة اقدم', 'grade' => 2],
+            ['name' => 'معاون رئيس امناء مكتبة', 'grade' => 4],
+            ['name' => 'رئيس امناء مكتبة', 'grade' => 3],
+            ['name' => 'رئيس امناء مكتبة اقدم', 'grade' => 2],
         ];
         $this->createTitlesAndRules($category, $titles);
     }
@@ -291,13 +296,11 @@ class JobCategoriesSeeder extends Seeder
     {
         $category = JobCategory::create(['category_name' => 'أمين صندوق', 'category_name_en' => 'Cashier', 'sort_order' => 16, 'is_active' => true]);
         $titles = [
+            ['name' => 'معاون امين صندوق', 'grade' => 9],
             ['name' => 'امين صندوق', 'grade' => 8],
             ['name' => 'امين صندوق اقدم', 'grade' => 7],
-            ['name' => 'ر امناء صناديق', 'grade' => 6],
-            ['name' => 'ر امناء صناديق اقدم', 'grade' => 5],
-            ['name' => 'معاون خدمة اقدم', 'grade' => 4],
-            ['name' => 'م موظفة خدمة اقدم', 'grade' => 3],
-            ['name' => 'ر موظف خدمة اقدم', 'grade' => 2],
+            ['name' => 'رئيس امناء صناديق', 'grade' => 6],
+            ['name' => 'رئيس امناء صناديق اقدم', 'grade' => 5],
         ];
         $this->createTitlesAndRules($category, $titles);
     }
@@ -306,7 +309,7 @@ class JobCategoriesSeeder extends Seeder
     {
         $category = JobCategory::create(['category_name' => 'أمين مخزن', 'category_name_en' => 'Storekeeper', 'sort_order' => 17, 'is_active' => true]);
         $titles = [
-            ['name' => 'م امين مخزن', 'grade' => 7],
+            ['name' => 'معاون امين مخزن', 'grade' => 7],
             ['name' => 'امين مخزن', 'grade' => 6],
             ['name' => 'امين مخزن فني', 'grade' => 5],
             ['name' => 'امين مخزن اقدم', 'grade' => 4],
@@ -320,10 +323,10 @@ class JobCategoriesSeeder extends Seeder
     {
         $category = JobCategory::create(['category_name' => 'مدقق', 'category_name_en' => 'Auditor', 'sort_order' => 18, 'is_active' => true]);
         $titles = [
-            ['name' => 'م مدقق', 'grade' => 7],
+            ['name' => 'معاون مدقق', 'grade' => 7],
             ['name' => 'مدقق', 'grade' => 6],
             ['name' => 'مدقق اقدم', 'grade' => 5],
-            ['name' => 'م مدير تدقيق', 'grade' => 4],
+            ['name' => 'معاون مدير تدقيق', 'grade' => 4],
             ['name' => 'مدير تدقيق', 'grade' => 3],
             ['name' => 'مدير تدقيق اقدم', 'grade' => 2],
             ['name' => 'مدير تدقيق اقدم اول', 'grade' => 1],
@@ -333,13 +336,13 @@ class JobCategoriesSeeder extends Seeder
 
     protected function createLabAssistantCategory(): void
     {
-        $category = JobCategory::create(['category_name' => 'م مختبر', 'category_name_en' => 'Lab Assistant', 'sort_order' => 19, 'is_active' => true]);
+        $category = JobCategory::create(['category_name' => 'معاون مختبر', 'category_name_en' => 'Lab Assistant', 'sort_order' => 19, 'is_active' => true]);
         $titles = [
             ['name' => 'معاون مختبر', 'grade' => 8],
             ['name' => 'معاون مختبر متدرب', 'grade' => 7],
             ['name' => 'معاون مختبر اقدم', 'grade' => 6],
-            ['name' => 'ر م مختبر اقدم', 'grade' => 5],
-            ['name' => 'ر م مختبر اقدم', 'grade' => 4],
+            ['name' => 'رئيس معاون مختبر اقدم', 'grade' => 5],
+            ['name' => 'رئيس معاون مختبر اقدم ثاني', 'grade' => 4],
             ['name' => 'رئيس مساعد مختبر اقدم', 'grade' => 3],
             ['name' => 'رئيس مساعد مختبر اقدم ثاني', 'grade' => 2],
             ['name' => 'رئيس مساعد مختبر اقدم اول', 'grade' => 1],
@@ -349,12 +352,12 @@ class JobCategoriesSeeder extends Seeder
 
     protected function createServiceAssistantCategory(): void
     {
-        $category = JobCategory::create(['category_name' => 'م خدمة', 'category_name_en' => 'Service Assistant', 'sort_order' => 20, 'is_active' => true]);
+        $category = JobCategory::create(['category_name' => 'معاون خدمة', 'category_name_en' => 'Service Assistant', 'sort_order' => 20, 'is_active' => true]);
         $titles = [
             ['name' => 'موظف خدمات', 'grade' => 8],
-            ['name' => 'م خدمة اقدم', 'grade' => 7],
-            ['name' => 'م خدمة اقدم', 'grade' => 6],
-            ['name' => 'ر م خدمة اقدم', 'grade' => 5],
+            ['name' => 'معاون خدمة اقدم', 'grade' => 7],
+            ['name' => 'معاون خدمة اقدم', 'grade' => 6],
+            ['name' => 'رئيس معاون خدمة اقدم', 'grade' => 5],
         ];
         $this->createTitlesAndRules($category, $titles);
     }
@@ -366,8 +369,10 @@ class JobCategoriesSeeder extends Seeder
             ['name' => 'سائق ثاني', 'grade' => 10],
             ['name' => 'سائق اول', 'grade' => 9],
             ['name' => 'سائق اقدم', 'grade' => 8],
-            ['name' => 'ر سواق اقدم', 'grade' => 6],
-            ['name' => 'ر سواق اقدم اول', 'grade' => 4],
+            ['name' => 'معاون رئيس سواق', 'grade' => 7],
+            ['name' => 'رئيس سواق', 'grade' => 6],
+            ['name' => 'رئيس سواق اقدم', 'grade' => 5],
+            ['name' => 'رئيس سواق اقدم اول', 'grade' => 4],
         ];
         $this->createTitlesAndRules($category, $titles);
     }
@@ -379,9 +384,10 @@ class JobCategoriesSeeder extends Seeder
             ['name' => 'حرفي', 'grade' => 10],
             ['name' => 'حرفي اول', 'grade' => 9],
             ['name' => 'حرفي اقدم', 'grade' => 8],
-            ['name' => 'م ر حرفيين', 'grade' => 7],
-            ['name' => 'ر حرفيين', 'grade' => 6],
-            ['name' => 'ر حرفيين اقدم', 'grade' => 5],
+            ['name' => 'معاون رئيس حرفيين', 'grade' => 7],
+            ['name' => 'رئيس حرفيين', 'grade' => 6],
+            ['name' => 'رئيس حرفيين اقدم', 'grade' => 5],
+            ['name' => 'رئيس حرفيين اقدم اول', 'grade' => 4],
         ];
         $this->createTitlesAndRules($category, $titles);
     }
@@ -393,9 +399,10 @@ class JobCategoriesSeeder extends Seeder
             ['name' => 'حارس ثاني', 'grade' => 10],
             ['name' => 'حارس اول', 'grade' => 9],
             ['name' => 'حارس اقدم', 'grade' => 8],
-            ['name' => 'م ر حراس', 'grade' => 7],
-            ['name' => 'ر حراس', 'grade' => 6],
-            ['name' => 'ر حراس اقدم', 'grade' => 5],
+            ['name' => 'معاون رئيس حراس', 'grade' => 7],
+            ['name' => 'رئيس حراس', 'grade' => 6],
+            ['name' => 'رئيس حراس اقدم', 'grade' => 5],
+            ['name' => 'رئيس حراس اقدم اول', 'grade' => 4],
         ];
         $this->createTitlesAndRules($category, $titles);
     }
@@ -408,8 +415,9 @@ class JobCategoriesSeeder extends Seeder
             ['name' => 'كاتب طابعة ثاني', 'grade' => 9],
             ['name' => 'كاتب طابعة اول', 'grade' => 8],
             ['name' => 'كاتب طابعة اقدم', 'grade' => 7],
-            ['name' => 'م ر كتاب طابعة اقدم', 'grade' => 6],
-            ['name' => 'ر كتاب طابعة اقدم', 'grade' => 5],
+            ['name' => 'معاون رئيس كتاب طابعة', 'grade' => 6],
+            ['name' => 'رئيس كتاب طابعة', 'grade' => 5],
+            ['name' => 'رئيس كتاب طابعة اقدم', 'grade' => 4],
         ];
         $this->createTitlesAndRules($category, $titles);
     }
@@ -419,13 +427,13 @@ class JobCategoriesSeeder extends Seeder
         $category = JobCategory::create(['category_name' => 'كاتب فني / مشرف فني', 'category_name_en' => 'Technical Clerk / Supervisor', 'sort_order' => 25, 'is_active' => true]);
         $titles = [
             ['name' => 'كاتب فني / فني', 'grade' => 8],
-            ['name' => 'م ملاحظ فني', 'grade' => 7],
+            ['name' => 'معاون ملاحظ فني', 'grade' => 7],
             ['name' => 'ملاحظ فني', 'grade' => 6],
-            ['name' => 'ر ملاحظين فني', 'grade' => 5],
-            ['name' => 'م مدير فني', 'grade' => 4],
+            ['name' => 'رئيس ملاحظين فني', 'grade' => 5],
+            ['name' => 'معاون مدير فني', 'grade' => 4],
             ['name' => 'مدير فني', 'grade' => 3],
             ['name' => 'مدير فني اقدم', 'grade' => 2],
-            ['name' => 'م ف اقدم ثاني', 'grade' => 1],
+            ['name' => 'مدير فني اقدم ثاني', 'grade' => 1],
         ];
         $this->createTitlesAndRules($category, $titles);
     }
@@ -458,11 +466,12 @@ class JobCategoriesSeeder extends Seeder
     {
         $category = JobCategory::create(['category_name' => 'مصحح', 'category_name_en' => 'Proofreader', 'sort_order' => 28, 'is_active' => true]);
         $titles = [
+            ['name' => 'معاون مصحح', 'grade' => 7],
             ['name' => 'مصحح', 'grade' => 6],
             ['name' => 'مصحح اقدم', 'grade' => 5],
-            ['name' => 'م ر مصححين', 'grade' => 4],
-            ['name' => 'ر مصححين', 'grade' => 3],
-            ['name' => 'ر مصححين اقدم', 'grade' => 2],
+            ['name' => 'معاون رئيس مصححين', 'grade' => 4],
+            ['name' => 'رئيس مصححين', 'grade' => 3],
+            ['name' => 'رئيس مصححين اقدم', 'grade' => 2],
         ];
         $this->createTitlesAndRules($category, $titles);
     }
@@ -474,7 +483,81 @@ class JobCategoriesSeeder extends Seeder
             ['name' => 'مسجل بيانات', 'grade' => 8],
             ['name' => 'مشرف بيانات', 'grade' => 7],
             ['name' => 'مشرف بيانات اقدم', 'grade' => 6],
-            ['name' => 'ر مشرف بيانات', 'grade' => 5],
+            ['name' => 'رئيس مشرف بيانات', 'grade' => 5],
+        ];
+        $this->createTitlesAndRules($category, $titles);
+    }
+
+    // =================================================================
+    // الفئات الإضافية الجديدة
+    // =================================================================
+
+    protected function createMediaCategory(): void
+    {
+        $category = JobCategory::create(['category_name' => 'إعلامي', 'category_name_en' => 'Media', 'sort_order' => 30, 'is_active' => true]);
+        $titles = [
+            ['name' => 'معاون ملاحظ اعلامي', 'grade' => 7],
+            ['name' => 'ملاحظ اعلامي', 'grade' => 6],
+            ['name' => 'رئيس ملاحظين اعلامي', 'grade' => 5],
+            ['name' => 'معاون مدير اعلامي', 'grade' => 4],
+            ['name' => 'مدير اعلامي', 'grade' => 3],
+            ['name' => 'مدير اعلامي اقدم', 'grade' => 2],
+        ];
+        $this->createTitlesAndRules($category, $titles);
+    }
+
+    protected function createBiologistCategory(): void
+    {
+        $category = JobCategory::create(['category_name' => 'بايلوجي', 'category_name_en' => 'Biologist', 'sort_order' => 31, 'is_active' => true]);
+        $titles = [
+            ['name' => 'معاون بايلوجي', 'grade' => 7],
+            ['name' => 'بايلوجي', 'grade' => 6],
+            ['name' => 'بايلوجي اقدم', 'grade' => 5],
+            ['name' => 'معاون رئيس بايلوجي', 'grade' => 4],
+            ['name' => 'رئيس بايلوجي', 'grade' => 3],
+            ['name' => 'رئيس بايلوجي اقدم', 'grade' => 2],
+        ];
+        $this->createTitlesAndRules($category, $titles);
+    }
+
+    protected function createPhysicistCategory(): void
+    {
+        $category = JobCategory::create(['category_name' => 'فيزياوي', 'category_name_en' => 'Physicist', 'sort_order' => 32, 'is_active' => true]);
+        $titles = [
+            ['name' => 'معاون فيزياوي', 'grade' => 7],
+            ['name' => 'فيزياوي', 'grade' => 6],
+            ['name' => 'فيزياوي اقدم', 'grade' => 5],
+            ['name' => 'معاون رئيس فيزياوي', 'grade' => 4],
+            ['name' => 'رئيس فيزياوي', 'grade' => 3],
+            ['name' => 'رئيس فيزياوي اقدم', 'grade' => 2],
+        ];
+        $this->createTitlesAndRules($category, $titles);
+    }
+
+    protected function createSportsTrainerCategory(): void
+    {
+        $category = JobCategory::create(['category_name' => 'مدرب رياضي', 'category_name_en' => 'Sports Trainer', 'sort_order' => 33, 'is_active' => true]);
+        $titles = [
+            ['name' => 'معاون مدرب رياضي', 'grade' => 7],
+            ['name' => 'مدرب رياضي', 'grade' => 6],
+            ['name' => 'مدرب رياضي اقدم', 'grade' => 5],
+            ['name' => 'معاون رئيس مدربين رياضي', 'grade' => 4],
+            ['name' => 'رئيس مدربين رياضي', 'grade' => 3],
+            ['name' => 'رئيس مدربين رياضي اقدم', 'grade' => 2],
+        ];
+        $this->createTitlesAndRules($category, $titles);
+    }
+
+    protected function createTechnicalEngineerCategory(): void
+    {
+        $category = JobCategory::create(['category_name' => 'مهندس تقني', 'category_name_en' => 'Technical Engineer', 'sort_order' => 34, 'is_active' => true]);
+        $titles = [
+            ['name' => 'معاون مهندس تقني', 'grade' => 7],
+            ['name' => 'مهندس تقني', 'grade' => 6],
+            ['name' => 'مهندس تقني اقدم', 'grade' => 5],
+            ['name' => 'معاون رئيس مهندسين تقني', 'grade' => 4],
+            ['name' => 'رئيس مهندسين تقني', 'grade' => 3],
+            ['name' => 'رئيس مهندسين تقني اقدم', 'grade' => 2],
         ];
         $this->createTitlesAndRules($category, $titles);
     }
