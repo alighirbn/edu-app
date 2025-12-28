@@ -21,7 +21,7 @@
                         </label>
                         <input type="text" id="employee-search"
                             class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                            placeholder="اكتب اسم الموظف أو رقمه الوظيفي..." autocomplete="off">
+                            placeholder="اكتب اسم الموظف أو رقمه الوظيفي..." autocomplete="off" autofocus>
                     </div>
 
                     <!-- نتائج البحث -->
@@ -56,15 +56,65 @@
             const searchResults = document.getElementById('search-results');
             const loadingState = document.getElementById('loading-state');
             let searchTimeout;
+            let selectedIndex = -1;
+            let currentResults = [];
+
+            // تحديث العنصر المحدد بصرياً
+            function updateSelectedItem() {
+                const items = resultsContainer.querySelectorAll('a[data-result-item]');
+                items.forEach((item, index) => {
+                    if (index === selectedIndex) {
+                        item.classList.add('bg-blue-50', 'border-r-4', 'border-r-blue-500');
+                        item.classList.remove('hover:bg-gray-50');
+                        item.scrollIntoView({ block: 'nearest' });
+                    } else {
+                        item.classList.remove('bg-blue-50', 'border-r-4', 'border-r-blue-500');
+                        item.classList.add('hover:bg-gray-50');
+                    }
+                });
+            }
+
+            // التنقل بلوحة المفاتيح
+            searchInput.addEventListener('keydown', function(e) {
+                const items = resultsContainer.querySelectorAll('a[data-result-item]');
+
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    if (items.length > 0) {
+                        selectedIndex = Math.min(selectedIndex + 1, items.length - 1);
+                        updateSelectedItem();
+                    }
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (items.length > 0) {
+                        selectedIndex = Math.max(selectedIndex - 1, 0);
+                        updateSelectedItem();
+                    }
+                } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (items.length === 1) {
+                        // إذا كانت نتيجة واحدة، انتقل إليها مباشرة
+                        items[0].click();
+                    } else if (selectedIndex >= 0 && items[selectedIndex]) {
+                        // إذا كان هناك عنصر محدد، انتقل إليه
+                        items[selectedIndex].click();
+                    }
+                } else if (e.key === 'Escape') {
+                    searchResults.classList.add('hidden');
+                    selectedIndex = -1;
+                }
+            });
 
             searchInput.addEventListener('input', function() {
                 const query = this.value.trim();
+                selectedIndex = -1; // إعادة تعيين العنصر المحدد
 
                 clearTimeout(searchTimeout);
 
                 if (query.length < 2) {
                     searchResults.classList.add('hidden');
                     loadingState.classList.add('hidden');
+                    currentResults = [];
                     return;
                 }
 
@@ -77,6 +127,7 @@
                         .then(response => response.json())
                         .then(data => {
                             loadingState.classList.add('hidden');
+                            currentResults = data;
 
                             if (data.length === 0) {
                                 resultsContainer.innerHTML = `
@@ -85,9 +136,10 @@
                                     </div>
                                 `;
                             } else {
-                                resultsContainer.innerHTML = data.map(employee => `
-                                    <a href="/hr/employee-details/${employee.id}" 
-                                       class="block p-4 hover:bg-gray-50 border-b last:border-b-0">
+                                resultsContainer.innerHTML = data.map((employee, index) => `
+                                    <a href="/hr/employee-details/${employee.id}"
+                                       data-result-item="${index}"
+                                       class="block p-4 hover:bg-gray-50 border-b last:border-b-0 transition-colors">
                                         <div class="flex items-center justify-between">
                                             <div class="flex-1">
                                                 <div class="font-semibold text-gray-900">${employee.full_name}</div>
@@ -112,6 +164,12 @@
                                         </div>
                                     </a>
                                 `).join('');
+
+                                // إذا كانت نتيجة واحدة، حددها تلقائياً
+                                if (data.length === 1) {
+                                    selectedIndex = 0;
+                                    updateSelectedItem();
+                                }
                             }
 
                             searchResults.classList.remove('hidden');
@@ -119,6 +177,7 @@
                         .catch(error => {
                             console.error('خطأ في البحث:', error);
                             loadingState.classList.add('hidden');
+                            currentResults = [];
                             resultsContainer.innerHTML = `
                                 <div class="p-4 text-center text-red-500">
                                     حدث خطأ أثناء البحث
@@ -133,6 +192,7 @@
             document.addEventListener('click', function(event) {
                 if (!searchInput.contains(event.target) && !searchResults.contains(event.target)) {
                     searchResults.classList.add('hidden');
+                    selectedIndex = -1;
                 }
             });
         });
