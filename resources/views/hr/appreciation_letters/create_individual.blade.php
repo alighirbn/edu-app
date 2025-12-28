@@ -21,7 +21,7 @@
                                 <div>
                                     <x-input-label for="title" :value="__('عنوان كتاب الشكر')" />
                                     <x-text-input id="title" class="block mt-1 w-full" type="text" name="title"
-                                        :value="old('title')" required />
+                                        :value="old('title', 'شكر وتقدير صادر من المدير العام')" required />
                                     <x-input-error :messages="$errors->get('title')" class="mt-2" />
                                     <p class="mt-1 text-sm text-gray-600">
                                         <span class="font-medium">ملاحظة:</span> سيتم حفظ الكتاب كمسودة. رقم وتاريخ الكتاب سيُضافان عند الإصدار.
@@ -119,6 +119,15 @@
         let searchTimeout = null;
 
         document.addEventListener('DOMContentLoaded', function() {
+            // إضافة الموظف المحدد مسبقًا إذا وُجد
+            @if(isset($preselectedEmployee) && $preselectedEmployee)
+                addEmployee({
+                    id: {{ $preselectedEmployee->id }},
+                    full_name: "{{ $preselectedEmployee->full_name }}",
+                    job_number: "{{ $preselectedEmployee->job_number }}",
+                    job_title: "{{ $preselectedEmployee->get_job_title?->job_title ?? 'غير محدد' }}"
+                });
+            @endif
             const searchInput = document.getElementById('employee_search');
             const searchResults = document.getElementById('search_results');
             const searchLoading = document.getElementById('search_loading');

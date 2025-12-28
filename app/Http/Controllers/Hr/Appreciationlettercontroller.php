@@ -56,7 +56,7 @@ class AppreciationLetterController extends Controller
     /**
      * ⚡ عرض صفحة إضافة كتاب شكر فردي (محسّن مع Cache)
      */
-    public function createIndividual()
+    public function createIndividual(Request $request)
     {
         // ⚡ Cache للموظفين لمدة ساعة (بيانات نسبياً ثابتة)
         $employees = Cache::remember('employees_list_for_appreciation', 3600, function () {
@@ -65,7 +65,15 @@ class AppreciationLetterController extends Controller
                 ->get();
         });
 
-        return view('hr.appreciation_letters.create_individual', compact('employees'));
+        // إذا تم تمرير employee_id، جلب بيانات الموظف
+        $preselectedEmployee = null;
+        if ($request->has('employee_id')) {
+            $preselectedEmployee = Employee::select('id', 'full_name', 'job_number', 'job_title_id')
+                ->with('get_job_title:id,job_title')
+                ->find($request->employee_id);
+        }
+
+        return view('hr.appreciation_letters.create_individual', compact('employees', 'preselectedEmployee'));
     }
 
     /**
