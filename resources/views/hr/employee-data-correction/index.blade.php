@@ -99,6 +99,11 @@
     </style>
 
     <div class="container-fluid py-3" x-data="employeeCorrectionApp()">
+        {{-- زر العودة --}}
+        <div class="mb-3">
+            <x-hr-dashboard-button />
+        </div>
+
         {{-- العنوان والفلاتر --}}
         <div class="card mb-3">
             <div class="card-body py-3">
@@ -115,8 +120,8 @@
                                        value="{{ request('search') }}">
                             </div>
                             <div class="col-md-3">
-                                <select name="job_grade_id" class="form-select form-select-sm">
-                                    <option value="">-- كل الدرجات --</option>
+                                <select name="job_grade_id" class="form-select form-select-sm" autocomplete="off">
+                                    <option value="" {{ !request('job_grade_id') ? 'selected' : '' }}>-- كل الدرجات --</option>
                                     @foreach($jobGrades as $grade)
                                         <option value="{{ $grade->id }}" {{ request('job_grade_id') == $grade->id ? 'selected' : '' }}>
                                             {{ $grade->job_grade }}
@@ -425,6 +430,16 @@
     </div>
 
     <script>
+        // إعادة تعيين فلتر الدرجة عند تحميل الصفحة
+        document.addEventListener('DOMContentLoaded', () => {
+            const gradeSelect = document.querySelector('select[name="job_grade_id"]');
+            const urlParams = new URLSearchParams(window.location.search);
+            const gradeParam = urlParams.get('job_grade_id');
+            if (gradeSelect && (!gradeParam || gradeParam === '')) {
+                gradeSelect.value = '';
+            }
+        });
+
         // Global store للخيارات
         document.addEventListener('alpine:init', () => {
             Alpine.store('options', {

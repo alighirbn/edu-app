@@ -61,6 +61,11 @@
     <div class="py-12" dir="rtl">
         <div class="max-w-full mx-auto px-4 sm:px-6 lg:px-8">
 
+            {{-- زر العودة --}}
+            <div class="mb-4">
+                <x-hr-dashboard-button />
+            </div>
+
             {{-- العنوان + المسار --}}
             <div class="mb-4">
                 <h2 class="text-2xl font-bold text-gray-800 mb-2">

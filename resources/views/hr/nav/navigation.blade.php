@@ -71,10 +71,10 @@
     </a>
 @endcan
 
-{{-- فئات العناوين الوظيفية --}}
+{{-- الوصف الوظيفي --}}
 @can('hr-job-categories-index')
     <a href="{{ route('hr.job-categories.index') }}" class="mx-2">
-        فئات العناوين الوظيفية
+        الوصف الوظيفي
     </a>
 @endcan
 

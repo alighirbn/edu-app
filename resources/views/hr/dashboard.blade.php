@@ -124,6 +124,22 @@
                     </div>
                 </a>
 
+                {{-- تصحيح بيانات الموظفين --}}
+                <a href="{{ route('hr.employee-data-correction.index') }}"
+                    class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition">
+                    <div class="p-6">
+                        <h3 class="text-lg font-semibold mb-4 border-b pb-2">
+                            ✏️ تصحيح بيانات الموظفين
+                        </h3>
+                        <div class="space-y-2 text-sm text-gray-700">
+                            <p>• تعديل بيانات الموظفين بشكل مباشر.</p>
+                            <p>• تصحيح الدرجة والمرحلة والعنوان الوظيفي.</p>
+                            <p>• تحديث تواريخ الدرجة والمرحلة.</p>
+                            <p>• إعادة حساب تلقائي للعلاوات والترفيعات.</p>
+                        </div>
+                    </div>
+                </a>
+
                 {{-- كتب الشكر --}}
                 <a href="{{ route('hr.appreciation-letters.index') }}"
                     class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition">
@@ -156,12 +172,12 @@
                     </div>
                 </a>
 
-                {{-- فئات العناوين الوظيفية --}}
+                {{-- الوصف الوظيفي --}}
                 <a href="{{ route('hr.job-categories.index') }}"
                     class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition">
                     <div class="p-6">
                         <h3 class="text-lg font-semibold mb-4 border-b pb-2">
-                            🗂️ فئات العناوين الوظيفية
+                            🗂️ الوصف الوظيفي
                         </h3>
                         <div class="space-y-2 text-sm text-gray-700">
                             <p>• إدارة الفئات الوظيفية (تعليمي، إداري، قانوني...).</p>

@@ -472,6 +472,33 @@
             color: #f59e42 !important;
         }
 
+        /* Colored Backgrounds - Amber */
+        html.dark-mode .bg-amber-50 {
+            background: #2e2a1a !important;
+        }
+
+        html.dark-mode .bg-amber-100 {
+            background-color: #363020 !important;
+        }
+
+        html.dark-mode .border-amber-200,
+        html.dark-mode .border-amber-300 {
+            border-color: #92711a !important;
+        }
+
+        html.dark-mode .text-amber-600,
+        html.dark-mode .text-amber-700,
+        html.dark-mode .text-amber-800 {
+            color: #fbbf24 !important;
+        }
+
+        html.dark-mode .bg-amber-50 h4,
+        html.dark-mode .bg-amber-50 p,
+        html.dark-mode .bg-amber-50 li,
+        html.dark-mode .bg-amber-50 span:not([class*="bg-"]):not([class*="text-white"]) {
+            color: #fcd34d !important;
+        }
+
         /* Gradients */
         html.dark-mode .bg-gradient-to-r,
         html.dark-mode .bg-gradient-to-l,
