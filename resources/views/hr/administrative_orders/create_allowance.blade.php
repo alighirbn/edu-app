@@ -15,6 +15,45 @@
                 font-size: 11px;
                 margin-top: -2px;
             }
+
+            /* إصلاح عرض Select2 */
+            #specific_employees .select2-container {
+                width: 100% !important;
+                min-width: 100% !important;
+            }
+
+            #specific_employees .select2-container .select2-selection--multiple {
+                min-height: 120px;
+                padding: 8px;
+                border: 1px solid #d1d5db;
+                border-radius: 0.375rem;
+            }
+
+            #specific_employees .select2-container .select2-selection--multiple .select2-selection__rendered {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 4px;
+            }
+
+            #specific_employees .select2-container .select2-selection--multiple .select2-selection__choice {
+                background-color: #3b82f6;
+                color: white;
+                border: none;
+                border-radius: 4px;
+                padding: 4px 8px;
+                margin: 2px;
+            }
+
+            #specific_employees .select2-container .select2-selection--multiple .select2-selection__choice__remove {
+                color: white;
+                margin-left: 6px;
+                margin-right: 0;
+            }
+
+            #specific_employees .select2-container .select2-search__field {
+                width: 100% !important;
+                min-width: 200px !important;
+            }
         </style>
 
     </x-slot>
@@ -273,6 +312,22 @@
             // ✅ متغير لحفظ جميع الموظفين
             let allEmployees = [];
 
+            // 📅 دالة تنسيق التاريخ
+            function formatDate(dateString) {
+                if (!dateString) return '-';
+                try {
+                    let date = new Date(dateString);
+                    if (isNaN(date.getTime())) return dateString;
+                    return date.toLocaleDateString('ar-EG', {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit'
+                    });
+                } catch (e) {
+                    return dateString;
+                }
+            }
+
             // 🚀 تحميل الموظفين المستحقين
             loadEligibleEmployees();
 
@@ -369,7 +424,7 @@
                                 ${emp.appreciation_count || 0}
                             </span>
                         </td>
-                        <td class="px-3 py-2">${emp.next_allowance_date || '-'}</td>
+                        <td class="px-3 py-2">${formatDate(emp.next_allowance_date)}</td>
                     </tr>
                 `;
                 });
@@ -471,7 +526,9 @@
             // 🎨 شكل Select2 (اسم + رقم الموظف)
             $('.select2').select2({
                 dir: 'rtl',
-                placeholder: 'اختر الموظف',
+                width: '100%',
+                placeholder: 'ابدأ بكتابة اسم الموظف للبحث...',
+                allowClear: true,
 
                 templateResult: function(data) {
                     if (!data.id) return data.text;
@@ -480,7 +537,7 @@
                     return $(`
                     <div class="select2-item">
                         <div class="title">${data.text}</div>
-                        <div class="sub">${sub}</div>
+                        <div class="sub">${sub || ''}</div>
                     </div>
                 `);
                 },
@@ -488,7 +545,7 @@
                 templateSelection: function(data) {
                     if (!data.id) return data.text;
                     let sub = $(data.element).data('subtext');
-                    return data.text + " — " + sub;
+                    return data.text + (sub ? " — " + sub : '');
                 }
             });
 
@@ -502,7 +559,10 @@
                     setTimeout(function() {
                         $('select[name="employee_ids[]"]').select2('destroy').select2({
                             dir: 'rtl',
-                            placeholder: 'اختر الموظف',
+                            width: '100%',
+                            placeholder: 'ابدأ بكتابة اسم الموظف للبحث...',
+                            allowClear: true,
+                            dropdownParent: $('#specific_employees'),
                             templateResult: function(data) {
                                 if (!data.id) return data.text;
                                 let sub = $(data.element).data('subtext');

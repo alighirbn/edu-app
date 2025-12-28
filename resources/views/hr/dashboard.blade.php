@@ -220,6 +220,22 @@
                     </div>
                 </a>
 
+                {{-- السلم الوظيفي --}}
+                <a href="{{ route('hr.salary-scale.index') }}"
+                    class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition">
+                    <div class="p-6">
+                        <h3 class="text-lg font-semibold mb-4 border-b pb-2">
+                            📈 السلم الوظيفي
+                        </h3>
+                        <div class="space-y-2 text-sm text-gray-700">
+                            <p>• عرض سلم رواتب موظفي الدولة 2025.</p>
+                            <p>• الدرجات الوظيفية من 1 إلى 10.</p>
+                            <p>• المراحل الوظيفية ومقدار العلاوات.</p>
+                            <p>• قواعد الترفيع وسنوات الخدمة المطلوبة.</p>
+                        </div>
+                    </div>
+                </a>
+
             </div>
 
         </div>

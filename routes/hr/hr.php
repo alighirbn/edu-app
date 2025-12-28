@@ -17,6 +17,7 @@ use App\Http\Controllers\HR\RecalculationMonitorController;
 use App\Http\Controllers\HR\AccelerationManagementController;
 use App\Http\Controllers\Hr\AccelerationImportController;
 use App\Http\Controllers\HR\TrainingCourseController;
+use App\Http\Controllers\HR\SalaryScaleController;
 
 Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
         // ✅ لوحة تحكم الموارد البشرية
@@ -860,4 +861,9 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                         ->middleware('permission:hr-employee-data-correction-index')
                         ->name('job-titles-by-grade');
         });
+
+        // ========== السلم الوظيفي - Salary Scale ==========
+        Route::get('/salary-scale', [SalaryScaleController::class, 'index'])
+                ->middleware('permission:hr-dashboard')
+                ->name('salary-scale.index');
 });

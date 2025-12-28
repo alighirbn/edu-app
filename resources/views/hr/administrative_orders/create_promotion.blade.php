@@ -3,6 +3,58 @@
         <h2 class="font-semibold text-xl text-gray-800 leading-tight">
             الأوامر الإدارية
         </h2>
+        <style>
+            .select2-item .title {
+                font-weight: 600;
+                font-size: 14px;
+                margin-bottom: 2px;
+            }
+
+            .select2-item .sub {
+                color: #888;
+                font-size: 11px;
+                margin-top: -2px;
+            }
+
+            /* إصلاح عرض Select2 */
+            #specific_employees .select2-container {
+                width: 100% !important;
+                min-width: 100% !important;
+            }
+
+            #specific_employees .select2-container .select2-selection--multiple {
+                min-height: 120px;
+                padding: 8px;
+                border: 1px solid #d1d5db;
+                border-radius: 0.375rem;
+            }
+
+            #specific_employees .select2-container .select2-selection--multiple .select2-selection__rendered {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 4px;
+            }
+
+            #specific_employees .select2-container .select2-selection--multiple .select2-selection__choice {
+                background-color: #16a34a;
+                color: white;
+                border: none;
+                border-radius: 4px;
+                padding: 4px 8px;
+                margin: 2px;
+            }
+
+            #specific_employees .select2-container .select2-selection--multiple .select2-selection__choice__remove {
+                color: white;
+                margin-left: 6px;
+                margin-right: 0;
+            }
+
+            #specific_employees .select2-container .select2-search__field {
+                width: 100% !important;
+                min-width: 200px !important;
+            }
+        </style>
     </x-slot>
 
     <div class="py-12" dir="rtl">
@@ -299,6 +351,22 @@
             let withTrainingCount = 0;
             let withoutTrainingCount = 0;
 
+            // 📅 دالة تنسيق التاريخ
+            function formatDate(dateString) {
+                if (!dateString) return '-';
+                try {
+                    let date = new Date(dateString);
+                    if (isNaN(date.getTime())) return dateString;
+                    return date.toLocaleDateString('ar-EG', {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit'
+                    });
+                } catch (e) {
+                    return dateString;
+                }
+            }
+
             // تحميل قائمة الموظفين المستحقين للترفيع
             loadEligibleEmployees();
 
@@ -316,6 +384,9 @@
                             withoutTrainingCount = response.without_training_count || 0;
 
                             displayEligibleEmployees(response.employees, response.message);
+
+                            // ✅ ملء Select2 بالموظفين
+                            fillSelect2(response.employees);
 
                             // ✅ عرض إحصائيات الدورات
                             updateTrainingStats();
@@ -419,7 +490,7 @@
                                     ${count}
                                 </span>
                             </td>
-                            <td class="px-3 py-2 whitespace-nowrap">${emp.next_promotion_date || '-'}</td>
+                            <td class="px-3 py-2 whitespace-nowrap">${formatDate(emp.next_promotion_date)}</td>
                         </tr>
                     `;
                 });
@@ -570,10 +641,44 @@
                 $('#eligible-employees-error').show();
             }
 
+            // 📌 تعبئة Select2 بالموظفين المستحقين
+            function fillSelect2(employees) {
+                let select = $('select[name="employee_ids[]"]');
+                select.empty();
+
+                employees.forEach(emp => {
+                    let option = new Option(emp.full_name, emp.id, false, false);
+                    $(option).attr('data-subtext', emp.job_number);
+                    select.append(option);
+                });
+
+                select.trigger('change');
+            }
+
             // تفعيل Select2 للاختيار المتعدد
             $('.select2').select2({
-                placeholder: 'اختر الموظفين',
-                dir: 'rtl'
+                dir: 'rtl',
+                width: '100%',
+                placeholder: 'ابدأ بكتابة اسم الموظف للبحث...',
+                allowClear: true,
+
+                templateResult: function(data) {
+                    if (!data.id) return data.text;
+
+                    let sub = $(data.element).data('subtext');
+                    return $(`
+                    <div class="select2-item">
+                        <div class="title">${data.text}</div>
+                        <div class="sub">${sub || ''}</div>
+                    </div>
+                `);
+                },
+
+                templateSelection: function(data) {
+                    if (!data.id) return data.text;
+                    let sub = $(data.element).data('subtext');
+                    return data.text + (sub ? " — " + sub : '');
+                }
             });
 
             // إظهار/إخفاء حقل موظفين محددين حسب حالة checkbox
@@ -586,7 +691,20 @@
                     setTimeout(function() {
                         $('select[name="employee_ids[]"]').select2('destroy').select2({
                             dir: 'rtl',
-                            placeholder: 'اختر الموظفين'
+                            width: '100%',
+                            placeholder: 'ابدأ بكتابة اسم الموظف للبحث...',
+                            allowClear: true,
+                            dropdownParent: $('#specific_employees'),
+                            templateResult: function(data) {
+                                if (!data.id) return data.text;
+                                let sub = $(data.element).data('subtext');
+                                return $(`<div class="select2-item"><div class="title">${data.text}</div><div class="sub">${sub || ''}</div></div>`);
+                            },
+                            templateSelection: function(data) {
+                                if (!data.id) return data.text;
+                                let sub = $(data.element).data('subtext');
+                                return data.text + (sub ? " — " + sub : '');
+                            }
                         });
                     }, 100);
                 }
