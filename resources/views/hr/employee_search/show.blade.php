@@ -56,7 +56,11 @@
 
                 {{-- كتب الشكر المتاحة --}}
                 @php
-                    $sortedAppreciationLetters = collect($appreciationLetters)->sortBy('letter_date')->values();
+                    // ✅ فلترة الكتب غير المستخدمة فقط (من الكتب المفلترة حسب تاريخ دخول المرحلة)
+                    $sortedAppreciationLetters = collect($availableAppreciationLetters)
+                        ->filter(fn($letter) => !$letter['usage']['is_used'])
+                        ->sortBy('letter_date')
+                        ->values();
                 @endphp
                 @if($sortedAppreciationLetters->count() > 0)
                     <div class="mt-4 pt-4 border-t border-white/20">

@@ -210,7 +210,7 @@ class AppreciationLetterUsage extends Model
      * ✅ الحصول على كتب الشكر المتاحة لإلغاء عقوبة معينة
      *
      * الشروط:
-     * 1. كتاب الشكر صادر بعد تاريخ العقوبة
+     * 1. كتاب الشكر صادر بتاريخ العقوبة أو بعدها (>=)
      * 2. لم يُستخدم من قبل (لأي غرض - علاوة، ترفيع، أو إلغاء عقوبة)
      * 3. ينطبق على الموظف
      *
@@ -222,8 +222,8 @@ class AppreciationLetterUsage extends Model
         Employee $employee,
         Carbon $penaltyDate
     ) {
-        // الحصول على كتب الشكر الصادرة بعد العقوبة والمنطبقة على الموظف
-        $availableLetters = AppreciationLetter::where('letter_date', '>', $penaltyDate)
+        // الحصول على كتب الشكر الصادرة بتاريخ العقوبة أو بعدها والمنطبقة على الموظف
+        $availableLetters = AppreciationLetter::where('letter_date', '>=', $penaltyDate)
             ->orderBy('letter_date', 'desc')
             ->get()
             ->filter(function ($letter) use ($employee) {
@@ -254,9 +254,9 @@ class AppreciationLetterUsage extends Model
             return [false, 'كتاب الشكر غير موجود'];
         }
 
-        // التحقق من التاريخ
-        if ($letter->letter_date <= $penaltyDate) {
-            return [false, 'كتاب الشكر يجب أن يكون صادراً بعد تاريخ العقوبة'];
+        // التحقق من التاريخ (يجب أن يكون تاريخ الكتاب >= تاريخ العقوبة)
+        if ($letter->letter_date < $penaltyDate) {
+            return [false, 'كتاب الشكر يجب أن يكون صادراً بتاريخ العقوبة أو بعدها'];
         }
 
         // ✅ التحقق من أي استخدام سابق (بغض النظر عن الغرض)

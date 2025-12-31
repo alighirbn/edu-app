@@ -148,15 +148,27 @@ class EmployeeSearchAndDetailsController extends Controller
             ->limit(10)
             ->get();
 
-        // كتب الشكر
+        // ✅ تحديد تاريخ دخول المرحلة الحالية لفلترة كتب الشكر
+        $careerStageDate = $employee->career_stage_date
+            ?? $employee->job_grade_date
+            ?? $employee->appointment_date;
+
+        $careerStageDateCarbon = $careerStageDate ? \Carbon\Carbon::parse($careerStageDate) : null;
+
+        // كتب الشكر (جميع الكتب للعرض في القائمة)
         $appreciationLetters = $this->appreciationService->getEmployeeAppreciationLetters($employee);
+
+        // ✅ كتب الشكر المتاحة (مفلترة حسب تاريخ دخول المرحلة - للبانر)
+        $availableAppreciationLetters = $careerStageDateCarbon
+            ? $this->appreciationService->getEmployeeAppreciationLetters($employee, $careerStageDateCarbon)
+            : $appreciationLetters;
 
         // ✅ حساب القدم المتاح ديناميكياً بدلاً من الاعتماد على القيمة المخزنة
         $totalAvailableMonths = $this->appreciationService->getTotalAdvancementMonths($employee, 'allowance');
 
         $appreciationStats = [
             'total_count' => count($appreciationLetters),
-            'this_year' => count($this->appreciationService->getEmployeeAppreciationLetters($employee, now()->year)),
+            'this_year' => count($this->appreciationService->getEmployeeAppreciationLetters($employee, \Carbon\Carbon::createFromDate(now()->year, 1, 1))),
             'total_months' => $totalAvailableMonths,
         ];
 
@@ -232,6 +244,7 @@ class EmployeeSearchAndDetailsController extends Controller
             'allowanceHistory',
             'promotionHistory',
             'appreciationLetters',
+            'availableAppreciationLetters', // ✅ كتب الشكر المتاحة (مفلترة للبانر)
             'appreciationStats',
             'penalties',
             'penaltyStats',

@@ -8,8 +8,6 @@ use App\Models\HR\AdministrativeOrder;
 use App\Models\HR\AdministrativeOrderDetail;
 use App\Models\HR\AllowanceHistory;
 use App\Models\HR\PromotionHistory;
-use App\Models\HR\AppreciationLetter;
-use App\Models\HR\AppreciationLetterUsage;
 use App\Models\HR\JobGradeRule;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -192,86 +190,49 @@ class AdministrativeOrderService
 
 
     /**
-     * ✅ تسجيل استخدام كتب الشكر للعلاوة (محدّث)
-     * 
+     * ✅ تسجيل استخدام كتب الشكر للعلاوة (محدّث - يستخدم AppreciationService)
+     *
+     * القواعد:
+     * - إذا وجد 2+ كتاب رئيس وزراء: 12 شهر فقط (بدون كتب اعتيادية)
+     * - إذا وجد 1 كتاب رئيس وزراء: 6 + حد أقصى 2 اعتيادية = 8 أشهر
+     * - إذا لم يوجد كتاب رئيس وزراء: حد أقصى 3 كتب اعتيادية
+     *
      * @param Employee $employee
      * @param AdministrativeOrder $order
-     * @param Carbon $executionDate
+     * @param Carbon $executionDate تاريخ الاستحقاق (يبحث عن كتب تاريخها >= تاريخ دخول المرحلة السابقة)
      */
     private function recordAppreciationUsageForAllowance(
         Employee $employee,
         AdministrativeOrder $order,
         Carbon $executionDate
     ): void {
-        $year = $executionDate->year;
+        // ✅ تحديد تاريخ دخول المرحلة الحالية (قبل العلاوة)
+        $stageStartDate = $employee->career_stage_date
+            ? Carbon::parse($employee->career_stage_date)
+            : ($employee->job_grade_date
+                ? Carbon::parse($employee->job_grade_date)
+                : Carbon::parse($employee->appointment_date));
 
-        // ✅ الحصول على كتب الشكر المنطبقة على الموظف لهذه السنة
-        // الدالة ترجع مصفوفة من المصفوفات وليس كائنات
-        $appreciationLettersArray = $this->appreciationService->getEmployeeAppreciationLetters(
+        // ✅ استخدام دالة AppreciationService التي تطبق القواعد الصحيحة
+        // البحث عن كتب الشكر التي تاريخها >= تاريخ دخول المرحلة
+        $this->appreciationService->recordLetterUsageForOrder(
             $employee,
-            $year,
-            'allowance'
+            $stageStartDate,
+            'allowance',
+            $order->id,
+            $employee->job_grade_id,
+            $employee->career_stage_id
         );
-
-        foreach ($appreciationLettersArray as $letterData) {
-            // ✅ letterData هي مصفوفة تحتوي على: id, title, letter_number, category, etc.
-            $letterId = $letterData['id'];
-            $letterCategory = $letterData['category'] === 'رئيس وزراء' ? 'prime_minister' : 'regular';
-
-            // التحقق من عدم التسجيل المسبق
-            if ($letterCategory === 'regular') {
-                $alreadyRecorded = AppreciationLetterUsage::where('appreciation_letter_id', $letterId)
-                    ->where('employee_id', $employee->id)
-                    ->where('used_for', 'allowance')
-                    ->where('year', $year)
-                    ->exists();
-
-                if ($alreadyRecorded) {
-                    continue;
-                }
-
-                // ✅ تسجيل استخدام كتاب شكر عادي (مع الدرجة والمرحلة)
-                AppreciationLetterUsage::create([
-                    'appreciation_letter_id' => $letterId,
-                    'employee_id' => $employee->id,
-                    'administrative_order_id' => $order->id,
-                    'used_for' => 'allowance',
-                    'used_date' => $executionDate,
-                    'year' => $year,
-                    'used_at_grade' => $employee->job_grade_id,
-                    'used_at_stage' => $employee->career_stage_id,
-                    'months_credited' => 1,
-                    'selected_by_user' => false,
-                ]);
-            } else {
-                // ✅ كتاب رئيس وزراء (استخدام الجدول الموحد)
-                $pmUsed = AppreciationLetterUsage::hasUsedPmLetterInYear(
-                    $employee->id,
-                    $year,
-                    'allowance'
-                );
-
-                if (!$pmUsed) {
-                    AppreciationLetterUsage::create([
-                        'appreciation_letter_id' => $letterId,
-                        'employee_id' => $employee->id,
-                        'administrative_order_id' => $order->id,
-                        'used_for' => 'allowance',
-                        'used_date' => $executionDate,
-                        'year' => $year,
-                        'used_at_grade' => $employee->job_grade_id,
-                        'used_at_stage' => $employee->career_stage_id,
-                        'months_credited' => 6, // كتب رئيس الوزراء = 6 أشهر
-                        'selected_by_user' => false,
-                    ]);
-                }
-            }
-        }
     }
 
     /**
-     * ✅ تسجيل استخدام كتب الشكر للترفيع (محدّث)
-     * 
+     * ✅ تسجيل استخدام كتب الشكر للترفيع (محدّث - يستخدم AppreciationService)
+     *
+     * القواعد:
+     * - إذا وجد 2+ كتاب رئيس وزراء: 12 شهر فقط (بدون كتب اعتيادية)
+     * - إذا وجد 1 كتاب رئيس وزراء: 6 + حد أقصى 2 اعتيادية = 8 أشهر
+     * - إذا لم يوجد كتاب رئيس وزراء: حد أقصى 3 كتب اعتيادية
+     *
      * @param Employee $employee
      * @param AdministrativeOrder $order
      * @param Carbon $executionDate
@@ -283,76 +244,18 @@ class AdministrativeOrderService
         Carbon $executionDate,
         int $oldJobGradeId
     ): void {
-        // تحديد تاريخ بداية الدرجة القديمة
+        // ✅ تحديد تاريخ بداية الدرجة القديمة
         $gradeStartDate = $this->determineGradeStartDateForOldGrade($employee->id, $oldJobGradeId);
 
-        // ✅ الحصول على جميع السنوات من بداية الدرجة حتى الآن
-        $startYear = $gradeStartDate->year;
-        $endYear = $executionDate->year;
-
-        // ✅ تسجيل كتب الشكر لكل سنة في هذه الفترة
-        for ($year = $startYear; $year <= $endYear; $year++) {
-            // ✅ الحصول على كتب الشكر المنطبقة لهذه السنة
-            $appreciationLettersArray = $this->appreciationService->getEmployeeAppreciationLetters(
-                $employee,
-                $year,
-                'promotion'
-            );
-
-            foreach ($appreciationLettersArray as $letterData) {
-                $letterId = $letterData['id'];
-                $letterCategory = $letterData['category'] === 'رئيس وزراء' ? 'prime_minister' : 'regular';
-
-                // التحقق من عدم التسجيل المسبق
-                if ($letterCategory === 'regular') {
-                    $alreadyRecorded = AppreciationLetterUsage::where('appreciation_letter_id', $letterId)
-                        ->where('employee_id', $employee->id)
-                        ->where('used_for', 'promotion')
-                        ->where('year', $year)
-                        ->exists();
-
-                    if ($alreadyRecorded) {
-                        continue;
-                    }
-
-                    // ✅ تسجيل استخدام كتاب شكر عادي (مع الدرجة القديمة)
-                    AppreciationLetterUsage::create([
-                        'appreciation_letter_id' => $letterId,
-                        'employee_id' => $employee->id,
-                        'administrative_order_id' => $order->id,
-                        'used_for' => 'promotion',
-                        'used_date' => $executionDate,
-                        'year' => $year,
-                        'used_at_grade' => $oldJobGradeId, // الدرجة القديمة قبل الترفيع
-                        'used_at_stage' => $employee->career_stage_id,
-                        'months_credited' => 1,
-                        'selected_by_user' => false,
-                    ]);
-                } else {
-                    // ✅ كتاب رئيس وزراء (استخدام الجدول الموحد)
-                    $pmUsed = AppreciationLetterUsage::hasUsedPmLetterInYear(
-                        $employee->id,
-                        $year,
-                        'promotion'
-                    );
-
-                    if (!$pmUsed) {
-                        AppreciationLetterUsage::create([
-                            'appreciation_letter_id' => $letterId,
-                            'employee_id' => $employee->id,
-                            'administrative_order_id' => $order->id,
-                            'used_for' => 'promotion',
-                            'used_date' => $executionDate,
-                            'year' => $year,
-                            'used_at_grade' => $oldJobGradeId, // الدرجة القديمة قبل الترفيع
-                            'used_at_stage' => $employee->career_stage_id,
-                            'months_credited' => 6, // كتب رئيس الوزراء = 6 أشهر
-                            'selected_by_user' => false,
-                        ]);
-                    }
-                }
-            }
-        }
+        // ✅ تسجيل كتب الشكر التي تاريخها >= تاريخ بداية الدرجة
+        $this->appreciationService->recordLetterUsageForOrder(
+            $employee,
+            $gradeStartDate,
+            'promotion',
+            $order->id,
+            $oldJobGradeId,              // الدرجة القديمة قبل الترفيع
+            $employee->career_stage_id
+        );
     }
 
     /**

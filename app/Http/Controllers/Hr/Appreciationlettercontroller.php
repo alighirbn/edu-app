@@ -268,7 +268,9 @@ class AppreciationLetterController extends Controller
         $year    = $request->get('year', now()->year);
         $purpose = $request->get('purpose', 'allowance');
 
-        $letters = $this->service->getEmployeeAppreciationLetters($employee, $year, $purpose);
+        // ✅ تحويل السنة إلى تاريخ بداية تلك السنة
+        $fromDate = \Carbon\Carbon::createFromDate($year, 1, 1);
+        $letters = $this->service->getEmployeeAppreciationLetters($employee, $fromDate, $purpose);
 
         $effectiveMonths = $this->service->calculateAdvancementMonthsForYear(
             $employee,
