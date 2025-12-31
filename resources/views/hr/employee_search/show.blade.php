@@ -301,6 +301,32 @@
                                         </div>
                                     </div>
                                 @endif
+
+                                {{-- تفاصيل الحساب --}}
+                                <details class="mt-3">
+                                    <summary class="cursor-pointer text-blue-600 hover:text-blue-800 font-medium text-xs">
+                                        📊 تفاصيل الحساب
+                                    </summary>
+                                    <div class="mt-2 p-2 bg-gray-50 rounded text-xs space-y-1">
+                                        <p><strong>تاريخ البداية:</strong> {{ $allowanceDetails['start_date'] }}
+                                            <span class="text-gray-500">({{ $allowanceDetails['start_date_source'] }})</span>
+                                        </p>
+                                        <p><strong>الأشهر الأساسية:</strong> {{ $allowanceDetails['base_months'] }} شهر</p>
+                                        <p><strong>القدم (كتب الشكر):</strong>
+                                            <span class="text-green-600 font-bold">-{{ $allowanceDetails['advancement_months'] }}</span> شهر
+                                        </p>
+                                        <p><strong>التأخير (عقوبات):</strong>
+                                            <span class="text-red-600 font-bold">+{{ $allowanceDetails['delay_months'] }}</span> شهر
+                                        </p>
+                                        <hr class="my-1">
+                                        <p class="font-bold">{{ $allowanceDetails['calculation_formula'] }}</p>
+                                        @if($allowanceDetails['leave_excluded_months'] > 0)
+                                            <p class="text-orange-600">
+                                                <strong>إجازات مؤثرة:</strong> +{{ $allowanceDetails['leave_excluded_months'] }} شهر
+                                            </p>
+                                        @endif
+                                    </div>
+                                </details>
                             </div>
                         @else
                             <div class="text-sm text-red-700">
@@ -448,6 +474,34 @@
                                         @endif
                                     </div>
                                 @endif
+
+                                {{-- تفاصيل الحساب --}}
+                                @if(isset($promotionDetails['grade_start_date']))
+                                    <details class="mt-3">
+                                        <summary class="cursor-pointer text-blue-600 hover:text-blue-800 font-medium text-xs">
+                                            📊 تفاصيل الحساب
+                                        </summary>
+                                        <div class="mt-2 p-2 bg-gray-50 rounded text-xs space-y-1">
+                                            <p><strong>تاريخ بداية الدرجة:</strong> {{ $promotionDetails['grade_start_date'] }}
+                                                <span class="text-gray-500">({{ $promotionDetails['grade_start_date_source'] }})</span>
+                                            </p>
+                                            <p><strong>الأشهر المطلوبة:</strong> {{ $promotionDetails['required_base_months'] }} شهر</p>
+                                            <p><strong>القدم (كتب شكر):</strong>
+                                                <span class="text-green-600 font-bold">-{{ $promotionDetails['appreciation_credit_months'] }}</span> شهر
+                                            </p>
+                                            <p><strong>التأخير (عقوبات):</strong>
+                                                <span class="text-red-600 font-bold">+{{ $promotionDetails['penalty_delay_months'] }}</span> شهر
+                                            </p>
+                                            <hr class="my-1">
+                                            <p class="font-bold">{{ $promotionDetails['calculation_formula'] }}</p>
+                                            @if($promotionDetails['leave_excluded_months'] > 0)
+                                                <p class="text-orange-600">
+                                                    <strong>إجازات مؤثرة:</strong> +{{ $promotionDetails['leave_excluded_months'] }} شهر
+                                                </p>
+                                            @endif
+                                        </div>
+                                    </details>
+                                @endif
                             </div>
                         @else
                             <div class="text-sm text-red-700">
@@ -548,8 +602,6 @@
                     </div>
                 </div>
             </div>
-
-
 
             {{-- كتب الشكر + العقوبات --}}
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
