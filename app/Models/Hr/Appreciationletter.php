@@ -45,19 +45,29 @@ class AppreciationLetter extends Model
     }
 
     /**
-     * ⚡ استخدامات الكتب الاعتيادية (للأداء - Eager Loading)
+     * ✅ جميع استخدامات الكتاب (الجدول الموحد)
      */
-    public function regularUsages(): HasMany
+    public function usages(): HasMany
     {
         return $this->hasMany(AppreciationLetterUsage::class, 'appreciation_letter_id');
     }
 
     /**
-     * ⚡ استخدامات كتب رئيس الوزراء (للأداء - Eager Loading)
+     * ⚡ استخدامات الكتب الاعتيادية (للتوافق الخلفي)
+     * @deprecated استخدم usages() بدلاً منها
+     */
+    public function regularUsages(): HasMany
+    {
+        return $this->usages()->where('months_credited', '!=', 6);
+    }
+
+    /**
+     * ⚡ استخدامات كتب رئيس الوزراء (للتوافق الخلفي)
+     * @deprecated استخدم usages() بدلاً منها
      */
     public function pmUsages(): HasMany
     {
-        return $this->hasMany(PmAppreciationUsage::class, 'appreciation_letter_id');
+        return $this->usages()->where('months_credited', 6);
     }
 
     /**

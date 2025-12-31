@@ -5,7 +5,6 @@ namespace App\Services\EmployeeCalculation;
 use App\Models\Basic\Employee\Employee;
 use App\Models\HR\AppreciationLetter;
 use App\Models\HR\AppreciationLetterUsage;
-use App\Models\HR\PmAppreciationUsage;
 use Carbon\Carbon;
 
 class AppreciationService
@@ -16,9 +15,10 @@ class AppreciationService
      * القواعد:
      * - كتاب شكر اعتيادي = 1 شهر
      * - كتاب شكر من رئيس الوزراء = 6 أشهر
-     * - الحد الأقصى: 3 كتب اعتيادية = 3 أشهر
-     * - إذا كان هناك كتاب رئيس وزراء + 2 اعتيادي = 8 أشهر (6+2)
-     * - لا يمكن احتساب كتابين من رئيس الوزراء في نفس السنة
+     * - إذا لم يوجد كتاب رئيس وزراء: الحد الأقصى 3 كتب اعتيادية = 3 أشهر
+     * - إذا وجد كتاب رئيس وزراء واحد: 6 + 2 اعتيادي = 8 أشهر
+     * - إذا وجد كتابان رئيس وزراء: 6 + 6 = 12 شهر (بدون كتب اعتيادية)
+     * - بعد استخدام الكتاب لا يمكن استخدامه مطلقاً (لا للعلاوة ولا للترفيع)
      *
      * @param Employee $employee
      * @param Carbon $fromDate تاريخ البداية (آخر علاوة/ترفيع أو بداية الدرجة)
@@ -77,13 +77,12 @@ class AppreciationService
             ->whereHas('employees', fn($q) => $q->where('employee_id', $employee->id));
 
         if ($checkUsage) {
+            // ✅ التحقق من أي استخدام سابق (مطلقاً - بغض النظر عن الغرض)
             $individualLettersQuery->with([
                 'regularUsages' => fn($q) => $q->where('employee_id', $employee->id)
-                    ->where('year', $year)
-                    ->where('used_for', $purpose),
+                    ->where('year', $year),
                 'pmUsages' => fn($q) => $q->where('employee_id', $employee->id)
                     ->where('year', $year)
-                    ->where('used_for', $purpose)
             ]);
         }
 
@@ -115,13 +114,12 @@ class AppreciationService
             ->where('year', $year);
 
         if ($checkUsage) {
+            // ✅ التحقق من أي استخدام سابق (مطلقاً - بغض النظر عن الغرض)
             $collectiveLettersQuery->with([
                 'regularUsages' => fn($q) => $q->where('employee_id', $employee->id)
-                    ->where('year', $year)
-                    ->where('used_for', $purpose),
+                    ->where('year', $year),
                 'pmUsages' => fn($q) => $q->where('employee_id', $employee->id)
                     ->where('year', $year)
-                    ->where('used_for', $purpose)
             ]);
         }
 
@@ -150,22 +148,20 @@ class AppreciationService
         }
 
         // حساب الأشهر
-        $pmMonths = min($pmLettersCount, 1) * 6; // كتاب واحد فقط من رئيس الوزراء في السنة
-
-        // مجموع الكتب الاعتيادية
         $regularTotalCount = $regularIndividualCount + $regularCollectiveCount;
 
-        // حساب الأشهر من الكتب الاعتيادية
-        if ($pmLettersCount > 0) {
-            // إذا كان هناك كتاب رئيس وزراء، يمكن إضافة كتابين اعتياديين فقط
+        // تطبيق القواعد الجديدة
+        if ($pmLettersCount >= 2) {
+            // إذا وجد كتابان أو أكثر من رئيس الوزراء: 12 شهر فقط (بدون كتب اعتيادية)
+            return 12;
+        } elseif ($pmLettersCount == 1) {
+            // إذا وجد كتاب واحد من رئيس الوزراء: 6 + (حد أقصى 2 اعتيادية)
             $regularMonths = min($regularTotalCount, 2);
+            return 6 + $regularMonths;
         } else {
-            // إذا لم يكن هناك كتاب رئيس وزراء، الحد الأقصى 3 كتب اعتيادية
-            $regularMonths = min($regularTotalCount, 3);
+            // إذا لم يوجد كتاب رئيس وزراء: الحد الأقصى 3 كتب اعتيادية
+            return min($regularTotalCount, 3);
         }
-
-        // المجموع النهائي
-        return $pmMonths + $regularMonths;
     }
 
     /**
@@ -203,10 +199,11 @@ class AppreciationService
             return $allPmLetters->count();
         }
 
-        // تصفية الكتب غير المستخدمة
+        // تصفية الكتب غير المستخدمة (مطلقاً - بغض النظر عن الغرض)
         $unusedCount = 0;
         foreach ($allPmLetters as $letter) {
-            if (!PmAppreciationUsage::isLetterUsed($letter->id, $employee->id, $purpose, $year)) {
+            // ✅ التحقق من أي استخدام سابق (بدون تحديد الغرض)
+            if (!AppreciationLetterUsage::isLetterUsed($letter->id, $employee->id, null, $year)) {
                 $unusedCount++;
             }
         }
@@ -236,10 +233,10 @@ class AppreciationService
             return $letters->count();
         }
 
-        // تصفية الكتب غير المستخدمة
+        // تصفية الكتب غير المستخدمة (مطلقاً - بغض النظر عن الغرض)
         $unusedCount = 0;
         foreach ($letters as $letter) {
-            if (!AppreciationLetterUsage::isLetterUsed($letter->id, $employee->id, $purpose, $year)) {
+            if (!AppreciationLetterUsage::isLetterUsed($letter->id, $employee->id, null, $year)) {
                 $unusedCount++;
             }
         }
@@ -266,8 +263,8 @@ class AppreciationService
 
         foreach ($collectiveLetters as $letter) {
             if ($letter->appliesToEmployee($employee)) {
-                // التحقق من عدم الاستخدام السابق
-                if (!$checkUsage || !AppreciationLetterUsage::isLetterUsed($letter->id, $employee->id, $purpose, $year)) {
+                // التحقق من عدم الاستخدام السابق (مطلقاً - بغض النظر عن الغرض)
+                if (!$checkUsage || !AppreciationLetterUsage::isLetterUsed($letter->id, $employee->id, null, $year)) {
                     $count++;
                 }
             }
@@ -393,19 +390,11 @@ class AppreciationService
      */
     private function getLetterUsageInfo(int $letterId, int $employeeId, ?string $purpose, int $year, string $category): array
     {
-        if ($category === 'prime_minister') {
-            // استخدام جدول منفصل لكتب رئيس الوزراء
-            $usages = PmAppreciationUsage::with('administrativeOrder')
-                ->where('appreciation_letter_id', $letterId)
-                ->where('employee_id', $employeeId)
-                ->where('year', $year);
-        } else {
-            // الكتب الاعتيادية
-            $usages = AppreciationLetterUsage::with('administrativeOrder')
-                ->where('appreciation_letter_id', $letterId)
-                ->where('employee_id', $employeeId)
-                ->where('year', $year);
-        }
+        // ✅ استخدام الجدول الموحد لجميع أنواع الكتب
+        $usages = AppreciationLetterUsage::with('administrativeOrder')
+            ->where('appreciation_letter_id', $letterId)
+            ->where('employee_id', $employeeId)
+            ->where('year', $year);
 
         if ($purpose) {
             $usages->where('used_for', $purpose);
@@ -429,32 +418,66 @@ class AppreciationService
 
     /**
      * ✅ تسجيل استخدام كتب الشكر للموظف في أمر إداري (مع دعم كتب رئيس الوزراء)
+     *
+     * @param Employee $employee الموظف
+     * @param int $year السنة
+     * @param string $purpose الغرض (allowance/promotion)
+     * @param int|null $orderId معرف الأمر الإداري
+     * @param int|null $usedAtGrade الدرجة عند الاستخدام (اختياري - يستخدم الحالية إذا لم يُحدد)
+     * @param int|null $usedAtStage المرحلة عند الاستخدام (اختياري - يستخدم الحالية إذا لم يُحدد)
      */
     public function recordLetterUsageForOrder(
         Employee $employee,
         int $year,
         string $purpose,
-        ?int $orderId = null
+        ?int $orderId = null,
+        ?int $usedAtGrade = null,
+        ?int $usedAtStage = null
     ): array {
         $recorded = [];
 
-        // 1. كتب رئيس الوزراء أولاً (كتاب واحد فقط)
-        $pmLetters = $this->getAvailablePmLettersForEmployee($employee, $year, $purpose);
-        if (!empty($pmLetters)) {
-            $pmLetter = $pmLetters[0]; // أخذ أول كتاب متاح
+        // ✅ استخدام الدرجة والمرحلة الحالية إذا لم تُحدد
+        $gradeAtUsage = $usedAtGrade ?? $employee->job_grade_id;
+        $stageAtUsage = $usedAtStage ?? $employee->career_stage_id;
 
-            PmAppreciationUsage::recordUsage(
-                $pmLetter['id'],
+        // 1. كتب رئيس الوزراء أولاً
+        $pmLetters = array_values($this->getAvailablePmLettersForEmployee($employee, $year, $purpose));
+        $pmCount = count($pmLetters);
+
+        if ($pmCount >= 2) {
+            // ✅ إذا وجد كتابان أو أكثر: تسجيل كتابين فقط (12 شهر) بدون كتب اعتيادية
+            for ($i = 0; $i < 2; $i++) {
+                AppreciationLetterUsage::recordUsage(
+                    $pmLetters[$i]['id'],
+                    $employee->id,
+                    $purpose,
+                    $year,
+                    $orderId,
+                    6,
+                    $gradeAtUsage,
+                    $stageAtUsage
+                );
+                $recorded[] = $pmLetters[$i];
+            }
+            // لا يتم إضافة كتب اعتيادية
+            return $recorded;
+        } elseif ($pmCount == 1) {
+            // ✅ إذا وجد كتاب واحد: تسجيله + حد أقصى 2 كتب اعتيادية
+            AppreciationLetterUsage::recordUsage(
+                $pmLetters[0]['id'],
                 $employee->id,
                 $purpose,
                 $year,
-                $orderId
+                $orderId,
+                6,
+                $gradeAtUsage,
+                $stageAtUsage
             );
-
-            $recorded[] = $pmLetter;
-            $maxRegularLetters = 2; // يمكن إضافة كتابين اعتياديين فقط
+            $recorded[] = $pmLetters[0];
+            $maxRegularLetters = 2;
         } else {
-            $maxRegularLetters = 3; // يمكن إضافة 3 كتب اعتيادية
+            // ✅ إذا لم يوجد كتاب رئيس وزراء: حد أقصى 3 كتب اعتيادية
+            $maxRegularLetters = 3;
         }
 
         // 2. الكتب الاعتيادية
@@ -469,7 +492,9 @@ class AppreciationService
                 $purpose,
                 $year,
                 $orderId,
-                1
+                1,
+                $gradeAtUsage,
+                $stageAtUsage
             );
 
             $recorded[] = $letter;
@@ -489,16 +514,13 @@ class AppreciationService
     ): array {
         $allLetters = $this->getEmployeeAppreciationLetters($employee, $year, $purpose);
 
-        return array_filter($allLetters, function ($letter) use ($purpose) {
+        // ✅ التحقق من أي استخدام سابق (مطلقاً - بغض النظر عن الغرض)
+        return array_filter($allLetters, function ($letter) {
             if ($letter['category'] !== 'رئيس وزراء') {
                 return false;
             }
 
-            if ($purpose === 'allowance') {
-                return !$letter['usage']['used_for_allowance'];
-            } else {
-                return !$letter['usage']['used_for_promotion'];
-            }
+            return !$letter['usage']['is_used'];
         });
     }
 
@@ -512,16 +534,13 @@ class AppreciationService
     ): array {
         $allLetters = $this->getEmployeeAppreciationLetters($employee, $year, $purpose);
 
-        return array_filter($allLetters, function ($letter) use ($purpose) {
+        // ✅ التحقق من أي استخدام سابق (مطلقاً - بغض النظر عن الغرض)
+        return array_filter($allLetters, function ($letter) {
             if ($letter['category'] !== 'اعتيادي') {
                 return false;
             }
 
-            if ($purpose === 'allowance') {
-                return !$letter['usage']['used_for_allowance'];
-            } else {
-                return !$letter['usage']['used_for_promotion'];
-            }
+            return !$letter['usage']['is_used'];
         });
     }
 

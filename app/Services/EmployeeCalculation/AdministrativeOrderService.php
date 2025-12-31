@@ -11,7 +11,6 @@ use App\Models\HR\PromotionHistory;
 use App\Models\HR\AppreciationLetter;
 use App\Models\HR\AppreciationLetterUsage;
 use App\Models\HR\JobGradeRule;
-use App\Models\HR\PmAppreciationUsage;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -231,7 +230,7 @@ class AdministrativeOrderService
                     continue;
                 }
 
-                // ✅ تسجيل استخدام كتاب شكر عادي
+                // ✅ تسجيل استخدام كتاب شكر عادي (مع الدرجة والمرحلة)
                 AppreciationLetterUsage::create([
                     'appreciation_letter_id' => $letterId,
                     'employee_id' => $employee->id,
@@ -239,24 +238,31 @@ class AdministrativeOrderService
                     'used_for' => 'allowance',
                     'used_date' => $executionDate,
                     'year' => $year,
+                    'used_at_grade' => $employee->job_grade_id,
+                    'used_at_stage' => $employee->career_stage_id,
                     'months_credited' => 1,
                     'selected_by_user' => false,
                 ]);
             } else {
-                // ✅ كتاب رئيس وزراء
-                $pmUsed = PmAppreciationUsage::where('employee_id', $employee->id)
-                    ->where('year', $year)
-                    ->where('used_for', 'allowance')
-                    ->exists();
+                // ✅ كتاب رئيس وزراء (استخدام الجدول الموحد)
+                $pmUsed = AppreciationLetterUsage::hasUsedPmLetterInYear(
+                    $employee->id,
+                    $year,
+                    'allowance'
+                );
 
                 if (!$pmUsed) {
-                    PmAppreciationUsage::create([
-                        'employee_id' => $employee->id,
+                    AppreciationLetterUsage::create([
                         'appreciation_letter_id' => $letterId,
-                        'year' => $year,
-                        'used_for' => 'allowance',
+                        'employee_id' => $employee->id,
                         'administrative_order_id' => $order->id,
+                        'used_for' => 'allowance',
                         'used_date' => $executionDate,
+                        'year' => $year,
+                        'used_at_grade' => $employee->job_grade_id,
+                        'used_at_stage' => $employee->career_stage_id,
+                        'months_credited' => 6, // كتب رئيس الوزراء = 6 أشهر
+                        'selected_by_user' => false,
                     ]);
                 }
             }
@@ -309,7 +315,7 @@ class AdministrativeOrderService
                         continue;
                     }
 
-                    // ✅ تسجيل استخدام كتاب شكر عادي
+                    // ✅ تسجيل استخدام كتاب شكر عادي (مع الدرجة القديمة)
                     AppreciationLetterUsage::create([
                         'appreciation_letter_id' => $letterId,
                         'employee_id' => $employee->id,
@@ -317,24 +323,31 @@ class AdministrativeOrderService
                         'used_for' => 'promotion',
                         'used_date' => $executionDate,
                         'year' => $year,
+                        'used_at_grade' => $oldJobGradeId, // الدرجة القديمة قبل الترفيع
+                        'used_at_stage' => $employee->career_stage_id,
                         'months_credited' => 1,
                         'selected_by_user' => false,
                     ]);
                 } else {
-                    // ✅ كتاب رئيس وزراء
-                    $pmUsed = PmAppreciationUsage::where('employee_id', $employee->id)
-                        ->where('year', $year)
-                        ->where('used_for', 'promotion')
-                        ->exists();
+                    // ✅ كتاب رئيس وزراء (استخدام الجدول الموحد)
+                    $pmUsed = AppreciationLetterUsage::hasUsedPmLetterInYear(
+                        $employee->id,
+                        $year,
+                        'promotion'
+                    );
 
                     if (!$pmUsed) {
-                        PmAppreciationUsage::create([
-                            'employee_id' => $employee->id,
+                        AppreciationLetterUsage::create([
                             'appreciation_letter_id' => $letterId,
-                            'year' => $year,
-                            'used_for' => 'promotion',
+                            'employee_id' => $employee->id,
                             'administrative_order_id' => $order->id,
+                            'used_for' => 'promotion',
                             'used_date' => $executionDate,
+                            'year' => $year,
+                            'used_at_grade' => $oldJobGradeId, // الدرجة القديمة قبل الترفيع
+                            'used_at_stage' => $employee->career_stage_id,
+                            'months_credited' => 6, // كتب رئيس الوزراء = 6 أشهر
+                            'selected_by_user' => false,
                         ]);
                     }
                 }

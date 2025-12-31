@@ -88,7 +88,8 @@
       "Bash(stage)",
       "Bash(placement \")",
       "Bash(ls -la \"c:\\\\xampp\\\\htdocs\\\\edu-app\\\\database\\\\migrations\\\\hr\"\" | grep -E \"2024)",
-      "Bash(2025 \")"
+      "Bash(2025 \")",
+      "Bash(del \"c:\\\\xampp\\\\htdocs\\\\edu-app\\\\app\\\\Models\\\\Hr\\\\PmAppreciationUsage.php\")"
     ],
     "deny": [],
     "ask": []
