@@ -58,12 +58,11 @@ class PromotionCalculationService
         $gradeStartDate = $this->determineGradeStartDate($employee);
         $requiredMonths = $gradeRule->required_months;
 
+        // ✅ استخدام الدالة الجديدة: كتب الشكر المستخدمة في الدرجة + غير المستخدمة
         $appreciationService = new AppreciationService();
-        $advancementMonths = $appreciationService->calculateAdvancementMonths(
+        $advancementMonths = $appreciationService->calculateAdvancementMonthsForPromotion(
             $employee,
-            $gradeStartDate,
-            'promotion',
-            true
+            $gradeStartDate
         );
 
         $penaltyService = new PenaltyService();
@@ -418,12 +417,11 @@ class PromotionCalculationService
         $gradeStartDate = $this->determineGradeStartDate($employee);
         $requiredMonths = $gradeRule->required_months;
 
+        // ✅ استخدام الدالة الجديدة: كتب الشكر المستخدمة في الدرجة + غير المستخدمة
         $appreciationService = new AppreciationService();
-        $advancementMonths = $appreciationService->calculateAdvancementMonths(
+        $advancementMonths = $appreciationService->calculateAdvancementMonthsForPromotion(
             $employee,
-            $gradeStartDate,
-            'promotion',
-            true
+            $gradeStartDate
         );
 
         $penaltyService = new PenaltyService();

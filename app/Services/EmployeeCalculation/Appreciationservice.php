@@ -10,6 +10,46 @@ use Carbon\Carbon;
 class AppreciationService
 {
     /**
+     * ✅ حساب القدم بالأشهر للترفيع (القاعدة الصحيحة)
+     *
+     * للترفيع: يجب حساب كتب الشكر المستخدمة في الدرجة + غير المستخدمة
+     * - الكتب المستخدمة للعلاوات في نفس الدرجة تُحتسب
+     * - الكتب غير المستخدمة (في الدرجة والمرحلة الحالية) تُحتسب
+     * - الحد الأقصى: 12 شهر
+     *
+     * @param Employee $employee
+     * @param Carbon $gradeStartDate تاريخ بداية الدرجة
+     * @return int عدد الأشهر
+     */
+    public function calculateAdvancementMonthsForPromotion(
+        Employee $employee,
+        Carbon $gradeStartDate
+    ): int {
+        // 1. حساب أشهر القدم من الكتب المستخدمة للعلاوات في نفس الدرجة
+        $usedMonthsInGrade = AppreciationLetterUsage::where('employee_id', $employee->id)
+            ->where('used_at_grade', $employee->job_grade_id)
+            ->where('used_for', 'allowance')
+            ->sum('months_credited');
+
+        // 2. حساب أشهر القدم من الكتب غير المستخدمة (في المرحلة الحالية)
+        $stageStartDate = $employee->career_stage_date
+            ? Carbon::parse($employee->career_stage_date)
+            : $gradeStartDate;
+
+        $unusedMonths = $this->calculateAdvancementMonths(
+            $employee,
+            $stageStartDate,
+            'promotion',
+            true // checkUsage = true للحصول على الكتب غير المستخدمة فقط
+        );
+
+        // 3. جمع الأشهر مع تطبيق الحد الأقصى (12 شهر)
+        $totalMonths = $usedMonthsInGrade + $unusedMonths;
+
+        return min($totalMonths, 12);
+    }
+
+    /**
      * ✅ حساب القدم بالأشهر من كتب الشكر منذ تاريخ معين (محدّث)
      *
      * القواعد:
