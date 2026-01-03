@@ -6,7 +6,7 @@
     </x-slot>
 
     <div class="py-12">
-        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
+        <div class="w-full px-4 sm:px-6 lg:px-8">
 
             {{-- رسائل النجاح/الخطأ --}}
             @if (session('success'))
@@ -52,6 +52,10 @@
                         <div>
                             <span class="block text-sm font-medium text-gray-500">المرحلة الحالية</span>
                             <span class="block text-sm text-gray-900">{{ $employee->get_career_stage->name ?? '-' }}</span>
+                        </div>
+                        <div>
+                            <span class="block text-sm font-medium text-gray-500">تاريخ دخول المرحلة</span>
+                            <span class="block text-sm text-gray-900">{{ $employee->career_stage_date ? \Carbon\Carbon::parse($employee->career_stage_date)->format('Y-m-d') : '-' }}</span>
                         </div>
                         <div>
                             <span class="block text-sm font-medium text-gray-500">الدائرة</span>
@@ -155,7 +159,7 @@
                                                 </span>
                                             </div>
 
-                                            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                                            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 text-sm">
                                                 <div>
                                                     <span class="block text-gray-500">الدرجة</span>
                                                     <span class="block text-gray-900">
@@ -174,6 +178,12 @@
                                                             ←
                                                         @endif
                                                         {{ $entry->toCareerStage->name ?? $entry->to_career_stage }}
+                                                    </span>
+                                                </div>
+                                                <div>
+                                                    <span class="block text-gray-500">تاريخ دخول المرحلة</span>
+                                                    <span class="block text-gray-900">
+                                                        {{ $entry->start_date ? $entry->start_date->format('Y-m-d') : '-' }}
                                                     </span>
                                                 </div>
                                                 <div>
@@ -202,19 +212,22 @@
                                                         @endif
                                                     </span>
                                                 </div>
+                                                <div>
+                                                    <span class="block text-gray-500">تاريخ الاستحقاق</span>
+                                                    <span class="block text-gray-900">
+                                                        {{ $entry->adjusted_eligibility_date ? $entry->adjusted_eligibility_date->format('Y-m-d') : ($entry->original_eligibility_date ? $entry->original_eligibility_date->format('Y-m-d') : '-') }}
+                                                        @if($entry->is_advanced)
+                                                            <span class="text-green-600 text-xs">(تقديم {{ $entry->appreciation_months_credited }} شهر)</span>
+                                                        @elseif($entry->is_delayed)
+                                                            <span class="text-red-600 text-xs">(تأخير {{ $entry->total_delay_months }} شهر)</span>
+                                                        @endif
+                                                    </span>
+                                                </div>
                                             </div>
 
                                             @if($entry->appreciation_months_credited > 0 || $entry->total_delay_months > 0)
                                                 <div class="mt-3 pt-3 border-t border-gray-200">
                                                     <div class="flex flex-wrap gap-4 text-sm">
-                                                        @if($entry->appreciation_months_credited > 0)
-                                                            <span class="text-green-600">
-                                                                <svg class="w-4 h-4 inline ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                                                                </svg>
-                                                                كتب شكر: {{ $entry->appreciation_months_credited }} شهر
-                                                            </span>
-                                                        @endif
                                                         @if($entry->penalty_delay_months > 0)
                                                             <span class="text-red-600">
                                                                 <svg class="w-4 h-4 inline ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -235,19 +248,44 @@
                                                 </div>
                                             @endif
 
+                                            @if($entry->appreciation_letters_details && count($entry->appreciation_letters_details) > 0)
+                                                <div class="mt-3 pt-3 border-t border-gray-200">
+                                                    <div class="text-sm">
+                                                        <span class="text-gray-500 block mb-2">
+                                                            <svg class="w-4 h-4 inline ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                                                            </svg>
+                                                            كتب الشكر ({{ $entry->appreciation_months_credited }} شهر):
+                                                        </span>
+                                                        <div class="flex flex-wrap gap-2">
+                                                            @foreach($entry->appreciation_letters_details as $letter)
+                                                                <span class="inline-flex items-center px-2 py-1 rounded-full text-xs
+                                                                    {{ ($letter['type'] ?? '') === 'prime_minister' ? 'bg-yellow-100 text-yellow-800' : 'bg-green-100 text-green-800' }}">
+                                                                    {{ $letter['letter_number'] ?? 'بدون رقم' }}
+                                                                    @if(!empty($letter['letter_date']))
+                                                                        <span class="mr-1 text-gray-500">{{ $letter['letter_date'] }}</span>
+                                                                    @endif
+                                                                    <span class="mr-1 text-gray-500">({{ $letter['months'] ?? 1 }} ش)</span>
+                                                                </span>
+                                                            @endforeach
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            @endif
+
                                             @if($entry->is_corrected)
                                                 <div class="mt-2 text-sm text-yellow-600">
                                                     <svg class="w-4 h-4 inline ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                                                     </svg>
-                                                    تم تصحيح هذه المرحلة
+                                                    تم تصويب هذه المرحلة
                                                     @if($entry->correction_notes)
                                                         : {{ $entry->correction_notes }}
                                                     @endif
                                                 </div>
                                             @endif
 
-                                            {{-- زر التصحيح --}}
+                                            {{-- زر التصويب --}}
                                             <div class="mt-3 pt-3 border-t border-gray-200">
                                                 <button type="button"
                                                         onclick="openCorrectionModal({{ $entry->id }}, {{ $entry->appreciation_months_credited ?? 0 }}, {{ $entry->penalty_delay_months ?? 0 }}, {{ $entry->leave_delay_months ?? 0 }}, {{ $entry->absence_delay_days ?? 0 }}, '{{ $entry->correction_notes ?? '' }}')"
@@ -255,7 +293,7 @@
                                                     <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                                                     </svg>
-                                                    تصحيح
+                                                    تصويب
                                                 </button>
                                             </div>
                                         </div>
@@ -278,100 +316,93 @@
         </div>
     </div>
 
-    {{-- Modal التصحيح --}}
+    {{-- Modal التصويب --}}
     <div id="correctionModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
-        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+        <div class="flex items-center justify-center min-h-screen p-4">
             {{-- خلفية داكنة --}}
-            <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onclick="closeCorrectionModal()"></div>
-
-            <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
+            <div class="fixed inset-0 bg-gray-900 bg-opacity-50 transition-opacity" onclick="closeCorrectionModal()"></div>
 
             {{-- محتوى Modal --}}
-            <div class="inline-block align-bottom bg-white rounded-lg text-right overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+            <div class="relative bg-white rounded-lg shadow-xl w-full max-w-2xl">
                 <form id="correctionForm" onsubmit="submitCorrection(event)">
                     <input type="hidden" id="entryId" name="entry_id">
 
-                    <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-                        <div class="sm:flex sm:items-start">
-                            <div class="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-yellow-100 sm:mx-0 sm:h-10 sm:w-10">
-                                <svg class="h-6 w-6 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    {{-- Header --}}
+                    <div class="flex items-center justify-between p-4 border-b border-gray-200 bg-yellow-50 rounded-t-lg">
+                        <div class="flex items-center gap-3">
+                            <div class="flex items-center justify-center w-10 h-10 rounded-full bg-yellow-100">
+                                <svg class="w-5 h-5 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                                 </svg>
                             </div>
-                            <div class="mt-3 text-center sm:mt-0 sm:mr-4 sm:text-right w-full">
-                                <h3 class="text-lg leading-6 font-medium text-gray-900" id="modal-title">
-                                    تصحيح المرحلة
-                                </h3>
-                                <div class="mt-4 space-y-4 max-h-96 overflow-y-auto">
-                                    {{-- كتب الشكر المتاحة --}}
-                                    <div>
-                                        <label class="block text-sm font-medium text-gray-700 mb-2">
-                                            كتب الشكر المتاحة
-                                            <span id="lettersLoading" class="text-gray-400 text-xs mr-2 hidden">جاري التحميل...</span>
-                                        </label>
-                                        <div id="lettersContainer" class="border border-gray-200 rounded-md p-2 max-h-40 overflow-y-auto bg-gray-50">
-                                            <p class="text-gray-500 text-sm text-center py-2">اضغط على زر التصحيح لتحميل كتب الشكر</p>
-                                        </div>
-                                        <div class="mt-2 flex items-center justify-between">
-                                            <span class="text-sm text-gray-600">إجمالي الأشهر المحتسبة:</span>
-                                            <span id="totalMonthsDisplay" class="text-sm font-bold text-green-600">0 شهر</span>
-                                        </div>
-                                        <input type="hidden" name="appreciation_months_credited" id="appreciation_months_credited">
-                                        <input type="hidden" name="selected_letters" id="selected_letters">
-                                    </div>
+                            <h3 class="text-lg font-semibold text-gray-900">تصويب المرحلة</h3>
+                        </div>
+                        <button type="button" onclick="closeCorrectionModal()" class="text-gray-400 hover:text-gray-600 transition">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                            </svg>
+                        </button>
+                    </div>
 
-                                    {{-- تأخير العقوبات --}}
-                                    <div>
-                                        <label for="penalty_delay_months" class="block text-sm font-medium text-gray-700">
-                                            أشهر تأخير العقوبات
-                                        </label>
-                                        <input type="number" name="penalty_delay_months" id="penalty_delay_months"
-                                               min="0"
-                                               class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-yellow-500 focus:border-yellow-500 sm:text-sm">
-                                    </div>
+                    {{-- Body --}}
+                    <div class="p-5 space-y-5">
+                        {{-- كتب الشكر المتاحة --}}
+                        <div class="bg-green-50 rounded-lg p-4 border border-green-200">
+                            <label class="flex items-center justify-between text-sm font-medium text-gray-700 mb-3">
+                                <span>كتب الشكر المتاحة</span>
+                                <span id="lettersLoading" class="text-gray-400 text-xs hidden">جاري التحميل...</span>
+                            </label>
+                            <div id="lettersContainer" class="border border-gray-200 rounded-md p-2 max-h-32 overflow-y-auto bg-white">
+                                <p class="text-gray-500 text-sm text-center py-2">اضغط على زر التصويب لتحميل كتب الشكر</p>
+                            </div>
+                            <div class="mt-3 flex items-center justify-between bg-green-100 rounded-md px-3 py-2">
+                                <span class="text-sm text-green-800">إجمالي الأشهر المحتسبة:</span>
+                                <span id="totalMonthsDisplay" class="text-sm font-bold text-green-700">0 شهر</span>
+                            </div>
+                            <input type="hidden" name="appreciation_months_credited" id="appreciation_months_credited">
+                            <input type="hidden" name="selected_letters" id="selected_letters">
+                        </div>
 
-                                    {{-- تأخير الإجازات --}}
-                                    <div>
-                                        <label for="leave_delay_months" class="block text-sm font-medium text-gray-700">
-                                            أشهر تأخير الإجازات
-                                        </label>
-                                        <input type="number" name="leave_delay_months" id="leave_delay_months"
-                                               min="0"
-                                               class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-yellow-500 focus:border-yellow-500 sm:text-sm">
-                                    </div>
-
-                                    {{-- أيام الغياب --}}
-                                    <div>
-                                        <label for="absence_delay_days" class="block text-sm font-medium text-gray-700">
-                                            أيام تأخير الغياب
-                                        </label>
-                                        <input type="number" name="absence_delay_days" id="absence_delay_days"
-                                               min="0"
-                                               class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-yellow-500 focus:border-yellow-500 sm:text-sm">
-                                    </div>
-
-                                    {{-- ملاحظات التصحيح --}}
-                                    <div>
-                                        <label for="correction_notes" class="block text-sm font-medium text-gray-700">
-                                            ملاحظات التصحيح
-                                        </label>
-                                        <textarea name="correction_notes" id="correction_notes" rows="3"
-                                                  class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-yellow-500 focus:border-yellow-500 sm:text-sm"
-                                                  placeholder="سبب التصحيح..."></textarea>
-                                    </div>
+                        {{-- حقول التأخير --}}
+                        <div class="bg-red-50 rounded-lg p-4 border border-red-200">
+                            <label class="block text-sm font-medium text-gray-700 mb-3">أشهر/أيام التأخير</label>
+                            <div class="grid grid-cols-3 gap-4">
+                                <div>
+                                    <label for="penalty_delay_months" class="block text-xs text-gray-600 mb-1">تأخير العقوبات (شهر)</label>
+                                    <input type="number" name="penalty_delay_months" id="penalty_delay_months" min="0"
+                                           class="block w-full border-gray-300 rounded-md shadow-sm focus:ring-red-500 focus:border-red-500 text-sm">
+                                </div>
+                                <div>
+                                    <label for="leave_delay_months" class="block text-xs text-gray-600 mb-1">تأخير الإجازات (شهر)</label>
+                                    <input type="number" name="leave_delay_months" id="leave_delay_months" min="0"
+                                           class="block w-full border-gray-300 rounded-md shadow-sm focus:ring-red-500 focus:border-red-500 text-sm">
+                                </div>
+                                <div>
+                                    <label for="absence_delay_days" class="block text-xs text-gray-600 mb-1">تأخير الغياب (يوم)</label>
+                                    <input type="number" name="absence_delay_days" id="absence_delay_days" min="0"
+                                           class="block w-full border-gray-300 rounded-md shadow-sm focus:ring-red-500 focus:border-red-500 text-sm">
                                 </div>
                             </div>
                         </div>
+
+                        {{-- ملاحظات التصويب --}}
+                        <div>
+                            <label for="correction_notes" class="block text-sm font-medium text-gray-700 mb-1">ملاحظات التصويب</label>
+                            <textarea name="correction_notes" id="correction_notes" rows="2"
+                                      class="block w-full border-gray-300 rounded-md shadow-sm focus:ring-yellow-500 focus:border-yellow-500 text-sm"
+                                      placeholder="سبب التصويب..."></textarea>
+                        </div>
                     </div>
 
-                    <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse gap-2">
-                        <button type="submit"
-                                class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-yellow-600 text-base font-medium text-white hover:bg-yellow-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-yellow-500 sm:ml-3 sm:w-auto sm:text-sm">
-                            حفظ التصحيح
-                        </button>
+                    {{-- Footer --}}
+                    <div class="flex items-center justify-end gap-3 p-4 border-t border-gray-200 bg-gray-50 rounded-b-lg">
                         <button type="button" onclick="closeCorrectionModal()"
-                                class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:mt-0 sm:w-auto sm:text-sm">
+                                class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 transition">
                             إلغاء
+                        </button>
+                        <button type="submit"
+                                class="px-4 py-2 text-sm font-medium text-white bg-yellow-600 border border-transparent rounded-md hover:bg-yellow-700 transition">
+                            حفظ التصويب
                         </button>
                     </div>
                 </form>
@@ -511,6 +542,7 @@
                 return {
                     letter_id: id,
                     letter_number: letter ? letter.letter_number : null,
+                    letter_date: letter ? letter.letter_date : null,
                     months: letter ? letter.months : 1,
                     type: letter ? letter.letter_category : 'regular'
                 };

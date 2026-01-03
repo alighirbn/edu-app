@@ -175,6 +175,7 @@ class CareerTimelineService
                 return [
                     'letter_id' => $usage->appreciation_letter_id,
                     'letter_number' => $usage->appreciationLetter->letter_number ?? null,
+                    'letter_date' => $usage->appreciationLetter->letter_date?->format('Y-m-d'),
                     'months' => $usage->months_credited,
                     'type' => $usage->appreciationLetter->letter_category ?? 'regular',
                 ];
@@ -690,6 +691,7 @@ class CareerTimelineService
         $currentDetails[] = [
             'letter_id' => $letter->id,
             'letter_number' => $letter->letter_number,
+            'letter_date' => $letter->letter_date?->format('Y-m-d'),
             'months' => $letter->letter_category === 'prime_minister' ? 6 : 1,
             'type' => $letter->letter_category,
             'added_at' => now()->toDateTimeString(),
@@ -780,27 +782,12 @@ class CareerTimelineService
         // حساب تاريخ الاستحقاق القادم (سنة من تاريخ البداية)
         $originalEligibilityDate = $startDate->copy()->addMonths(12);
 
-        // حساب التأخيرات الموجودة
-        $penaltyDelayMonths = $employee->total_penalty_months ?? 0;
-        $leaveDelayMonths = 0;
-        $absenceDelayDays = 0;
-
-        // حساب كتب الشكر المتاحة
-        $appreciationMonths = $this->appreciationService->calculateAdvancementMonths(
-            $employee,
-            $startDate,
-            'allowance',
-            true
-        );
-
-        // تاريخ الاستحقاق المعدل
-        $adjustedEligibilityDate = $originalEligibilityDate->copy()
-            ->subMonths($appreciationMonths)
-            ->addMonths($penaltyDelayMonths)
-            ->addMonths($leaveDelayMonths)
-            ->addDays($absenceDelayDays);
+        // ⚠️ نقطة البداية لا تستهلك كتب الشكر أو العقوبات
+        // سيتم احتسابها عند إصدار أمر العلاوة أو الترفيع القادم
+        $adjustedEligibilityDate = $originalEligibilityDate->copy();
 
         // إنشاء سجل نقطة البداية
+        // ⚠️ لا نضيف كتب الشكر أو العقوبات هنا - ستُحتسب عند العلاوة/الترفيع القادم
         $baseline = EmployeeCareerTimeline::create([
             'employee_id' => $employee->id,
             'sequence_number' => 1,
@@ -818,10 +805,11 @@ class CareerTimelineService
             'original_eligibility_date' => $originalEligibilityDate,
             'adjusted_eligibility_date' => $adjustedEligibilityDate,
             'appreciation_letters_count' => 0,
-            'appreciation_months_credited' => $appreciationMonths,
-            'penalty_delay_months' => $penaltyDelayMonths,
-            'leave_delay_months' => $leaveDelayMonths,
-            'absence_delay_days' => $absenceDelayDays,
+            'appreciation_months_credited' => 0,
+            'appreciation_letters_details' => null,
+            'penalty_delay_months' => 0,
+            'leave_delay_months' => 0,
+            'absence_delay_days' => 0,
             'is_current_stage' => true,
             'is_corrected' => false,
             // حقول البيانات المستوردة
@@ -832,11 +820,7 @@ class CareerTimelineService
             'imported_data' => $importedData,
             'calculation_snapshot' => [
                 'source' => 'imported_baseline',
-                'base_months' => 12,
-                'appreciation_months' => $appreciationMonths,
-                'penalty_months' => $penaltyDelayMonths,
-                'leave_months' => $leaveDelayMonths,
-                'absence_days' => $absenceDelayDays,
+                'note' => 'نقطة بداية فقط - كتب الشكر والعقوبات ستُحتسب عند الأمر الإداري القادم',
                 'created_at' => now()->toDateTimeString(),
             ],
         ]);
