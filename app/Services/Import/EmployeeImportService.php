@@ -11,6 +11,7 @@ use App\Models\HR\EmployeeImportSource;
 use App\Models\HR\EmployeeLeave;
 use App\Models\HR\EmployeePenalty;
 use App\Services\EmployeeCalculation\EmployeeRecalculationService;
+use App\Services\EmployeeCalculation\CareerTimelineService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -18,6 +19,7 @@ use Illuminate\Support\Str;
 class EmployeeImportService
 {
     protected EmployeeRecalculationService $recalculationService;
+    protected CareerTimelineService $careerTimelineService;
 
     // Cache للبيانات المتكررة لتسريع الاستيراد
     protected array $jobGradesCache = [];
@@ -42,6 +44,7 @@ class EmployeeImportService
     public function __construct()
     {
         $this->recalculationService = new EmployeeRecalculationService();
+        $this->careerTimelineService = new CareerTimelineService();
     }
 
     /**
@@ -448,7 +451,14 @@ class EmployeeImportService
             foreach ($chunks as $chunk) {
                 foreach ($chunk as $employeeId) {
                     try {
+                        // إعادة حساب المواعيد
                         $this->recalculationService->recalculateSingleEmployee($employeeId);
+
+                        // إنشاء نقطة البداية في المسار الوظيفي (إذا لم تكن موجودة)
+                        $employee = Employee::find($employeeId);
+                        if ($employee && $employee->job_grade_id && $employee->career_stage_id) {
+                            $this->careerTimelineService->createInitialBaseline($employee);
+                        }
                     } catch (\Exception $e) {
                         Log::error('خطأ في إعادة حساب موظف', [
                             'employee_id' => $employeeId,

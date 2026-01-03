@@ -866,4 +866,43 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
         Route::get('/salary-scale', [SalaryScaleController::class, 'index'])
                 ->middleware('permission:hr-dashboard')
                 ->name('salary-scale.index');
+
+        // ========== المسار الوظيفي - Career Timeline ==========
+        Route::prefix('career-timeline')->name('career-timeline.')->group(function () {
+
+                // صفحة البحث عن الموظفين
+                Route::get('/', [\App\Http\Controllers\HR\CareerTimelineController::class, 'index'])
+                        ->middleware('permission:hr-dashboard')
+                        ->name('index');
+
+                // عرض المسار الوظيفي للموظف
+                Route::get('/employee/{employee}', [\App\Http\Controllers\HR\CareerTimelineController::class, 'show'])
+                        ->middleware('permission:hr-dashboard')
+                        ->name('show');
+
+                // ملخص المسار الوظيفي
+                Route::get('/employee/{employee}/summary', [\App\Http\Controllers\HR\CareerTimelineController::class, 'summary'])
+                        ->middleware('permission:hr-dashboard')
+                        ->name('summary');
+
+                // عرض تفاصيل مرحلة معينة
+                Route::get('/entry/{entry}', [\App\Http\Controllers\HR\CareerTimelineController::class, 'showEntry'])
+                        ->middleware('permission:hr-dashboard')
+                        ->name('entry.show');
+
+                // تصحيح مرحلة معينة
+                Route::put('/entry/{entry}/correct', [\App\Http\Controllers\HR\CareerTimelineController::class, 'correct'])
+                        ->middleware('permission:hr-dashboard')
+                        ->name('entry.correct');
+
+                // الحصول على كتب الشكر المتاحة لمرحلة معينة
+                Route::get('/entry/{entry}/available-letters', [\App\Http\Controllers\HR\CareerTimelineController::class, 'getAvailableLetters'])
+                        ->middleware('permission:hr-dashboard')
+                        ->name('entry.available-letters');
+
+                // إعادة حساب من مرحلة معينة (Cascade)
+                Route::post('/entry/{entry}/recalculate', [\App\Http\Controllers\HR\CareerTimelineController::class, 'recalculate'])
+                        ->middleware('permission:hr-dashboard')
+                        ->name('entry.recalculate');
+        });
 });

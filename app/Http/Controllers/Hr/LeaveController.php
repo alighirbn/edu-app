@@ -306,7 +306,7 @@ class LeaveController extends Controller
                 ->with('error', 'يجب إصدار أمر الانفكاك أولاً قبل المباشرة');
         }
 
-        return view('hr.leaves.end', compact('leave'));
+        return view('hr.leaves.end_form', compact('leave'));
     }
 
     /**

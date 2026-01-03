@@ -355,6 +355,7 @@ class Employee extends Model
         'promotion_credit_months',
         'total_appreciation_months',
         'total_penalty_months',
+        'has_complete_career_history',
 
         //political_dismissal
         'political_dismissal_type_id',
@@ -386,6 +387,7 @@ class Employee extends Model
         'career_stage_date' => 'date',
         'next_allowance_date' => 'date',
         'next_promotion_date' => 'date',
+        'has_complete_career_history' => 'boolean',
     ];
 
     // ========== العلاقات ==========
@@ -468,5 +470,23 @@ class Employee extends Model
     {
         return $this->trainingCourses()
             ->whereNotNull('employee_training_course.completion_date');
+    }
+
+    /**
+     * المسار الوظيفي للموظف
+     */
+    public function careerTimeline()
+    {
+        return $this->hasMany(\App\Models\Hr\EmployeeCareerTimeline::class)
+            ->orderBy('sequence_number');
+    }
+
+    /**
+     * المرحلة الحالية في المسار الوظيفي
+     */
+    public function currentCareerStage()
+    {
+        return $this->hasOne(\App\Models\Hr\EmployeeCareerTimeline::class)
+            ->where('is_current_stage', true);
     }
 }

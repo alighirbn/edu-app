@@ -20,6 +20,7 @@ class AdministrativeOrderService
     protected AppreciationService $appreciationService;
     protected PenaltyService $penaltyService;
     protected PromotionLimitService $promotionLimitService;
+    protected CareerTimelineService $careerTimelineService;
 
     public function __construct()
     {
@@ -28,6 +29,7 @@ class AdministrativeOrderService
         $this->appreciationService = new AppreciationService();
         $this->penaltyService      = new PenaltyService();
         $this->promotionLimitService = new PromotionLimitService();
+        $this->careerTimelineService = new CareerTimelineService();
     }
 
     /**
@@ -1034,7 +1036,27 @@ class AdministrativeOrderService
         // تسجيل استخدام كتب الشكر
         $this->recordAppreciationUsageForAllowance($employee, $order, $newCareerStageDate);
 
-        // ✅ لا حاجة لإعادة الحساب المنفصلة - تم الحساب أعلاه
+        // ✅ إضافة حدث للمسار الوظيفي
+        try {
+            $this->careerTimelineService->addEvent($employee, [
+                'event_type' => 'allowance',
+                'from_job_grade' => $detail->from_job_grade,
+                'to_job_grade' => $detail->to_job_grade,
+                'from_career_stage' => $detail->from_career_stage,
+                'to_career_stage' => $detail->to_career_stage,
+                'old_salary' => $detail->old_salary,
+                'new_salary' => $detail->new_salary,
+                'administrative_order_id' => $order->id,
+                'order_number' => $order->order_number ?? $order->administrative_order_number,
+                'order_date' => $order->order_date ?? $order->administrative_order_date,
+                'start_date' => $newCareerStageDate,
+            ]);
+        } catch (\Exception $e) {
+            Log::warning("فشل إضافة حدث للمسار الوظيفي: " . $e->getMessage(), [
+                'employee_id' => $employee->id,
+                'order_id' => $order->id,
+            ]);
+        }
 
         return [
             'success' => true,
@@ -1117,7 +1139,29 @@ class AdministrativeOrderService
 
         $this->recordAppreciationUsageForPromotion($employee, $order, $newJobGradeDate, $oldJobGradeId);
 
-        // ✅ لا حاجة لإعادة الحساب المنفصلة - تم الحساب أعلاه
+        // ✅ إضافة حدث للمسار الوظيفي
+        try {
+            $this->careerTimelineService->addEvent($employee, [
+                'event_type' => 'promotion',
+                'from_job_grade' => $detail->from_job_grade,
+                'to_job_grade' => $detail->to_job_grade,
+                'from_career_stage' => $detail->from_career_stage,
+                'to_career_stage' => $detail->to_career_stage,
+                'from_job_title' => $oldJobTitleId,
+                'to_job_title' => $newJobTitleId,
+                'old_salary' => $detail->old_salary,
+                'new_salary' => $detail->new_salary,
+                'administrative_order_id' => $order->id,
+                'order_number' => $order->administrative_order_number,
+                'order_date' => $order->administrative_order_date,
+                'start_date' => $newJobGradeDate,
+            ]);
+        } catch (\Exception $e) {
+            Log::warning("فشل إضافة حدث للمسار الوظيفي: " . $e->getMessage(), [
+                'employee_id' => $employee->id,
+                'order_id' => $order->id,
+            ]);
+        }
 
         return [
             'success' => true,
