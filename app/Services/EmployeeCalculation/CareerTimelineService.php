@@ -8,6 +8,7 @@ use App\Models\Hr\EmployeeLeave;
 use App\Models\Hr\EmployeePenalty;
 use App\Models\Hr\EmployeeAbsence;
 use App\Models\Hr\AppreciationLetterUsage;
+use App\Models\Financial\Salary_Scale;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -149,21 +150,7 @@ class CareerTimelineService
         $appreciationCount = 0;
         $appreciationDetails = [];
 
-        if ($eventType === EmployeeCareerTimeline::EVENT_ALLOWANCE) {
-            $appreciationMonths = $this->appreciationService->calculateAdvancementMonths(
-                $employee,
-                $startDate,
-                'allowance',
-                true
-            );
-        } elseif ($eventType === EmployeeCareerTimeline::EVENT_PROMOTION) {
-            $appreciationMonths = $this->appreciationService->calculateAdvancementMonthsForPromotion(
-                $employee,
-                $startDate
-            );
-        }
-
-        // جلب تفاصيل كتب الشكر المستخدمة
+        // ✅ أولاً: جلب تفاصيل كتب الشكر المستخدمة من الأمر الإداري (إذا وُجد)
         if ($data['administrative_order_id'] ?? null) {
             $usedLetters = AppreciationLetterUsage::where('administrative_order_id', $data['administrative_order_id'])
                 ->where('employee_id', $employee->id)
@@ -180,6 +167,26 @@ class CareerTimelineService
                     'type' => $usage->appreciationLetter->letter_category ?? 'regular',
                 ];
             })->toArray();
+
+            // ✅ حساب الأشهر من الاستخدامات المسجلة (وليس من calculateAdvancementMonths)
+            $appreciationMonths = $usedLetters->sum('months_credited');
+            // تطبيق الحد الأقصى 12 شهر
+            $appreciationMonths = min($appreciationMonths, 12);
+        } else {
+            // ✅ إذا لم يكن هناك أمر إداري، نحسب الكتب المتاحة
+            if ($eventType === EmployeeCareerTimeline::EVENT_ALLOWANCE) {
+                $appreciationMonths = $this->appreciationService->calculateAdvancementMonths(
+                    $employee,
+                    $startDate,
+                    'allowance',
+                    true
+                );
+            } elseif ($eventType === EmployeeCareerTimeline::EVENT_PROMOTION) {
+                $appreciationMonths = $this->appreciationService->calculateAdvancementMonthsForPromotion(
+                    $employee,
+                    $startDate
+                );
+            }
         }
 
         // حساب العقوبات
@@ -487,8 +494,8 @@ class CareerTimelineService
         if ($currentStage) {
             $updateData = [];
 
-            // تحديث تاريخ استحقاق العلاوة القادمة
-            if ($currentStage->event_type === EmployeeCareerTimeline::EVENT_ALLOWANCE) {
+            // تحديث تاريخ استحقاق العلاوة القادمة (دائماً من المرحلة الحالية)
+            if ($currentStage->adjusted_eligibility_date) {
                 $updateData['next_allowance_date'] = $currentStage->adjusted_eligibility_date;
             }
 
@@ -501,6 +508,17 @@ class CareerTimelineService
             // تحديث تاريخ دخول المرحلة الحالية
             if ($currentStage->start_date) {
                 $updateData['career_stage_date'] = $currentStage->start_date;
+            }
+
+            // تحديث الدرجة والمرحلة الحالية من المسار الوظيفي
+            if ($currentStage->to_job_grade) {
+                $updateData['job_grade_id'] = $currentStage->to_job_grade;
+            }
+            if ($currentStage->to_career_stage) {
+                $updateData['career_stage_id'] = $currentStage->to_career_stage;
+            }
+            if ($currentStage->new_salary) {
+                $updateData['nominal_salary'] = $currentStage->new_salary;
             }
 
             // تحديث تاريخ دخول الدرجة (من آخر ترفيع أو التعيين)
@@ -530,6 +548,8 @@ class CareerTimelineService
                 Log::info("تم تحديث تواريخ الموظف", [
                     'employee_id' => $employee->id,
                     'updated_fields' => array_keys($updateData),
+                    'next_allowance_date' => $updateData['next_allowance_date'] ?? null,
+                    'next_promotion_date' => $updateData['next_promotion_date'] ?? null,
                 ]);
             }
         }
@@ -549,6 +569,9 @@ class CareerTimelineService
             // تحديث البيانات المصححة
             $allowedFields = [
                 'start_date',
+                'to_job_grade',
+                'to_career_stage',
+                'imported_job_grade_date',
                 'appreciation_letters_count',
                 'appreciation_months_credited',
                 'appreciation_letters_details',
@@ -569,9 +592,42 @@ class CareerTimelineService
                 );
             }
 
+            // ✅ إعادة حساب الراتب عند تغيير الدرجة أو المرحلة
+            $gradeChanged = isset($corrections['to_job_grade']) && $corrections['to_job_grade'] != $entry->to_job_grade;
+            $stageChanged = isset($corrections['to_career_stage']) && $corrections['to_career_stage'] != $entry->to_career_stage;
+
+            if ($gradeChanged || $stageChanged) {
+                $newGradeId = $corrections['to_job_grade'] ?? $entry->to_job_grade;
+                $newStageId = $corrections['to_career_stage'] ?? $entry->to_career_stage;
+
+                // حساب الراتب الجديد من سلم الرواتب
+                $salaryScale = Salary_Scale::where('job_grade_id', $newGradeId)
+                    ->where('career_stage_id', $newStageId)
+                    ->first();
+
+                if ($salaryScale) {
+                    $updateData['old_salary'] = $entry->new_salary;
+                    $updateData['new_salary'] = $salaryScale->salary;
+                }
+            }
+
             if (!empty($updateData)) {
-                // إعادة حساب تاريخ الاستحقاق المعدل
-                $originalEligibility = Carbon::parse($entry->original_eligibility_date);
+                // إعادة حساب المدة الأساسية حسب نوع الحدث
+                $baseMonths = 12; // سنة للعلاوة
+                if ($entry->event_type === EmployeeCareerTimeline::EVENT_PROMOTION) {
+                    $gradeId = $corrections['to_job_grade'] ?? $entry->to_job_grade;
+                    $gradeRule = \App\Models\Hr\JobGradeRule::forGrade($gradeId);
+                    $baseMonths = $gradeRule ? $gradeRule->required_months : 48;
+                }
+
+                // إعادة حساب تاريخ الاستحقاق الأصلي إذا تغير تاريخ البداية
+                $startDate = isset($corrections['start_date'])
+                    ? Carbon::parse($corrections['start_date'])
+                    : Carbon::parse($entry->start_date);
+
+                $originalEligibility = $startDate->copy()->addMonths($baseMonths);
+                $updateData['original_eligibility_date'] = $originalEligibility;
+
                 $appreciationMonths = $corrections['appreciation_months_credited'] ?? $entry->appreciation_months_credited;
                 $penaltyMonths = $corrections['penalty_delay_months'] ?? $entry->penalty_delay_months;
                 $leaveMonths = $corrections['leave_delay_months'] ?? $entry->leave_delay_months;
@@ -587,8 +643,21 @@ class CareerTimelineService
                 $updateData['end_date'] = $adjustedEligibility;
                 $updateData['is_corrected'] = true;
                 $updateData['correction_notes'] = $corrections['correction_notes'] ?? 'تم التصحيح يدوياً';
+                $updateData['calculation_snapshot'] = [
+                    'base_months' => $baseMonths,
+                    'appreciation_months' => $appreciationMonths,
+                    'penalty_months' => $penaltyMonths,
+                    'leave_months' => $leaveMonths,
+                    'absence_days' => $absenceDays,
+                    'corrected_at' => now()->toDateTimeString(),
+                ];
 
                 $entry->update($updateData);
+
+                // ✅ تحديث سجل الموظف إذا كانت هذه المرحلة الحالية
+                if ($entry->is_current_stage) {
+                    $this->updateEmployeeFromCorrection($employee, $entry, $corrections);
+                }
             }
 
             // Cascade للمراحل اللاحقة
@@ -608,6 +677,56 @@ class CareerTimelineService
                 'success' => false,
                 'error' => $e->getMessage(),
             ];
+        }
+    }
+
+    /**
+     * تحديث سجل الموظف من التصحيح
+     */
+    protected function updateEmployeeFromCorrection(Employee $employee, EmployeeCareerTimeline $entry, array $corrections): void
+    {
+        $employeeUpdate = [];
+
+        // تحديث الدرجة
+        if (isset($corrections['to_job_grade'])) {
+            $employeeUpdate['job_grade_id'] = $corrections['to_job_grade'];
+        }
+
+        // تحديث المرحلة
+        if (isset($corrections['to_career_stage'])) {
+            $employeeUpdate['career_stage_id'] = $corrections['to_career_stage'];
+        }
+
+        // تحديث تاريخ دخول الدرجة
+        if (isset($corrections['imported_job_grade_date'])) {
+            $employeeUpdate['job_grade_date'] = $corrections['imported_job_grade_date'];
+        }
+
+        // تحديث تاريخ دخول المرحلة
+        if (isset($corrections['start_date'])) {
+            $employeeUpdate['career_stage_date'] = $corrections['start_date'];
+        }
+
+        // تحديث الراتب إذا تغير
+        $newGradeId = $corrections['to_job_grade'] ?? $entry->to_job_grade;
+        $newStageId = $corrections['to_career_stage'] ?? $entry->to_career_stage;
+
+        $salaryScale = Salary_Scale::where('job_grade_id', $newGradeId)
+            ->where('career_stage_id', $newStageId)
+            ->first();
+
+        if ($salaryScale) {
+            $employeeUpdate['nominal_salary'] = $salaryScale->salary;
+        }
+
+        if (!empty($employeeUpdate)) {
+            $employee->update($employeeUpdate);
+
+            Log::info("تم تحديث سجل الموظف من التصحيح", [
+                'employee_id' => $employee->id,
+                'entry_id' => $entry->id,
+                'updates' => $employeeUpdate,
+            ]);
         }
     }
 

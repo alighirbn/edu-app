@@ -288,7 +288,7 @@
                                             {{-- زر التصويب --}}
                                             <div class="mt-3 pt-3 border-t border-gray-200">
                                                 <button type="button"
-                                                        onclick="openCorrectionModal({{ $entry->id }}, {{ $entry->appreciation_months_credited ?? 0 }}, {{ $entry->penalty_delay_months ?? 0 }}, {{ $entry->leave_delay_months ?? 0 }}, {{ $entry->absence_delay_days ?? 0 }}, '{{ $entry->correction_notes ?? '' }}')"
+                                                        onclick="openCorrectionModal({{ $entry->id }}, {{ $entry->appreciation_months_credited ?? 0 }}, {{ $entry->penalty_delay_months ?? 0 }}, {{ $entry->leave_delay_months ?? 0 }}, {{ $entry->absence_delay_days ?? 0 }}, '{{ $entry->correction_notes ?? '' }}', {{ $entry->to_job_grade ?? 'null' }}, {{ $entry->to_career_stage ?? 'null' }}, '{{ $entry->start_date ? $entry->start_date->format('Y-m-d') : '' }}', '{{ $entry->imported_job_grade_date ? \Carbon\Carbon::parse($entry->imported_job_grade_date)->format('Y-m-d') : '' }}')"
                                                         class="inline-flex items-center px-3 py-1.5 bg-yellow-500 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-yellow-600 transition">
                                                     <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
@@ -346,6 +346,37 @@
 
                     {{-- Body --}}
                     <div class="p-5 space-y-5">
+                        {{-- تصويب الدرجة والمرحلة --}}
+                        <div class="bg-blue-50 rounded-lg p-4 border border-blue-200">
+                            <label class="block text-sm font-medium text-gray-700 mb-3">تصويب الدرجة والمرحلة</label>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label for="to_job_grade" class="block text-xs text-gray-600 mb-1">الدرجة</label>
+                                    <select name="to_job_grade" id="to_job_grade"
+                                            class="block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm">
+                                        <option value="">-- اختر الدرجة --</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="to_career_stage" class="block text-xs text-gray-600 mb-1">المرحلة</label>
+                                    <select name="to_career_stage" id="to_career_stage"
+                                            class="block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm">
+                                        <option value="">-- اختر المرحلة --</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="imported_job_grade_date" class="block text-xs text-gray-600 mb-1">تاريخ دخول الدرجة</label>
+                                    <input type="date" name="imported_job_grade_date" id="imported_job_grade_date"
+                                           class="block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm">
+                                </div>
+                                <div>
+                                    <label for="start_date" class="block text-xs text-gray-600 mb-1">تاريخ دخول المرحلة</label>
+                                    <input type="date" name="start_date" id="start_date"
+                                           class="block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm">
+                                </div>
+                            </div>
+                        </div>
+
                         {{-- كتب الشكر المتاحة --}}
                         <div class="bg-green-50 rounded-lg p-4 border border-green-200">
                             <label class="flex items-center justify-between text-sm font-medium text-gray-700 mb-3">
@@ -413,18 +444,68 @@
     <script>
         let availableLetters = [];
         let selectedLetterIds = [];
+        let formDataLoaded = false;
+        let jobGrades = [];
+        let careerStages = [];
 
-        function openCorrectionModal(entryId, appreciationMonths, penaltyDelay, leaveDelay, absenceDelay, notes) {
+        function openCorrectionModal(entryId, appreciationMonths, penaltyDelay, leaveDelay, absenceDelay, notes, toJobGrade, toCareerStage, startDate, jobGradeDate) {
             document.getElementById('entryId').value = entryId;
             document.getElementById('appreciation_months_credited').value = appreciationMonths;
             document.getElementById('penalty_delay_months').value = penaltyDelay;
             document.getElementById('leave_delay_months').value = leaveDelay;
             document.getElementById('absence_delay_days').value = absenceDelay;
             document.getElementById('correction_notes').value = notes;
+            document.getElementById('start_date').value = startDate || '';
+            document.getElementById('imported_job_grade_date').value = jobGradeDate || '';
             document.getElementById('correctionModal').classList.remove('hidden');
+
+            // تحميل بيانات النموذج (الدرجات والمراحل)
+            loadFormData(toJobGrade, toCareerStage);
 
             // تحميل كتب الشكر المتاحة
             loadAvailableLetters(entryId);
+        }
+
+        function loadFormData(currentGrade, currentStage) {
+            if (formDataLoaded) {
+                // إذا تم تحميل البيانات مسبقاً، فقط حدد القيم الحالية
+                document.getElementById('to_job_grade').value = currentGrade || '';
+                document.getElementById('to_career_stage').value = currentStage || '';
+                return;
+            }
+
+            fetch('/hr/career-timeline/correction-form-data', {
+                method: 'GET',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    jobGrades = data.job_grades;
+                    careerStages = data.career_stages;
+                    formDataLoaded = true;
+
+                    // ملء قائمة الدرجات
+                    const gradeSelect = document.getElementById('to_job_grade');
+                    gradeSelect.innerHTML = '<option value="">-- اختر الدرجة --</option>';
+                    jobGrades.forEach(grade => {
+                        gradeSelect.innerHTML += `<option value="${grade.id}" ${grade.id == currentGrade ? 'selected' : ''}>${grade.name}</option>`;
+                    });
+
+                    // ملء قائمة المراحل
+                    const stageSelect = document.getElementById('to_career_stage');
+                    stageSelect.innerHTML = '<option value="">-- اختر المرحلة --</option>';
+                    careerStages.forEach(stage => {
+                        stageSelect.innerHTML += `<option value="${stage.id}" ${stage.id == currentStage ? 'selected' : ''}>${stage.name}</option>`;
+                    });
+                }
+            })
+            .catch(error => {
+                console.error('Error loading form data:', error);
+            });
         }
 
         function loadAvailableLetters(entryId) {
@@ -549,6 +630,12 @@
             });
 
             const formData = {
+                // حقول الدرجة والمرحلة
+                to_job_grade: document.getElementById('to_job_grade').value || null,
+                to_career_stage: document.getElementById('to_career_stage').value || null,
+                start_date: document.getElementById('start_date').value || null,
+                imported_job_grade_date: document.getElementById('imported_job_grade_date').value || null,
+                // حقول كتب الشكر والتأخير
                 appreciation_months_credited: parseInt(document.getElementById('appreciation_months_credited').value) || 0,
                 appreciation_letters_details: appreciationDetails,
                 appreciation_letters_count: selectedLetterIds.length,

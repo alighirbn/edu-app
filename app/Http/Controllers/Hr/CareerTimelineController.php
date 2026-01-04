@@ -4,6 +4,8 @@ namespace App\Http\Controllers\HR;
 
 use App\Http\Controllers\Controller;
 use App\Models\Basic\Employee\Employee;
+use App\Models\Basic\Employee\Job_Grade;
+use App\Models\Basic\Employee\Career_Stage;
 use App\Models\Basic\Facility\Facility;
 use App\Models\HR\EmployeeCareerTimeline;
 use App\Services\EmployeeCalculation\CareerTimelineService;
@@ -120,6 +122,12 @@ class CareerTimelineController extends Controller
     public function correct(Request $request, EmployeeCareerTimeline $entry): JsonResponse
     {
         $validated = $request->validate([
+            // حقول الدرجة والمرحلة
+            'to_job_grade' => 'nullable|exists:job_grade,id',
+            'to_career_stage' => 'nullable|exists:career_stage,id',
+            'start_date' => 'nullable|date',
+            'imported_job_grade_date' => 'nullable|date',
+            // حقول كتب الشكر والتأخير
             'appreciation_months_credited' => 'nullable|integer|min:0|max:12',
             'appreciation_letters_count' => 'nullable|integer|min:0',
             'appreciation_letters_details' => 'nullable|array',
@@ -132,10 +140,25 @@ class CareerTimelineController extends Controller
         $result = $this->timelineService->correctStage($entry->id, $validated);
 
         if ($result['success']) {
+            // إعادة تحميل بيانات الموظف لإرجاع التواريخ المحدثة
+            $employee = $entry->employee->fresh();
+            $updatedEntry = $entry->fresh();
+
             return response()->json([
                 'success' => true,
                 'message' => 'تم تصحيح المرحلة وإعادة حساب المراحل اللاحقة',
                 'updated_entries' => $result['cascade_result']['updated_count'] ?? 0,
+                'employee_dates' => [
+                    'next_allowance_date' => $employee->next_allowance_date?->format('Y-m-d'),
+                    'next_promotion_date' => $employee->next_promotion_date?->format('Y-m-d'),
+                    'career_stage_date' => $employee->career_stage_date?->format('Y-m-d'),
+                    'job_grade_date' => $employee->job_grade_date?->format('Y-m-d'),
+                ],
+                'entry' => [
+                    'id' => $updatedEntry->id,
+                    'original_eligibility_date' => $updatedEntry->original_eligibility_date?->format('Y-m-d'),
+                    'adjusted_eligibility_date' => $updatedEntry->adjusted_eligibility_date?->format('Y-m-d'),
+                ],
             ]);
         }
 
@@ -154,10 +177,19 @@ class CareerTimelineController extends Controller
         $result = $this->timelineService->cascadeRecalculate($entry->id);
 
         if ($result['success']) {
+            // إعادة تحميل بيانات الموظف لإرجاع التواريخ المحدثة
+            $employee = $entry->employee->fresh();
+
             return response()->json([
                 'success' => true,
                 'message' => $result['message'],
                 'updated_count' => $result['updated_count'],
+                'employee_dates' => [
+                    'next_allowance_date' => $employee->next_allowance_date?->format('Y-m-d'),
+                    'next_promotion_date' => $employee->next_promotion_date?->format('Y-m-d'),
+                    'career_stage_date' => $employee->career_stage_date?->format('Y-m-d'),
+                    'job_grade_date' => $employee->job_grade_date?->format('Y-m-d'),
+                ],
             ]);
         }
 
@@ -291,6 +323,25 @@ class CareerTimelineController extends Controller
                 'previous_stage' => $entry->previousStage()?->only(['id', 'sequence_number', 'event_type']),
                 'next_stage' => $entry->nextStage()?->only(['id', 'sequence_number', 'event_type']),
             ],
+        ]);
+    }
+
+    /**
+     * الحصول على بيانات نموذج التصويب (الدرجات والمراحل)
+     */
+    public function getCorrectionFormData(): JsonResponse
+    {
+        $jobGrades = Job_Grade::orderBy('id')->get()->map(function ($grade) {
+            return ['id' => $grade->id, 'name' => $grade->job_grade];
+        });
+        $careerStages = Career_Stage::orderBy('id')->get()->map(function ($stage) {
+            return ['id' => $stage->id, 'name' => $stage->career_stage];
+        });
+
+        return response()->json([
+            'success' => true,
+            'job_grades' => $jobGrades,
+            'career_stages' => $careerStages,
         ]);
     }
 }

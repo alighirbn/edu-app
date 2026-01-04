@@ -885,6 +885,11 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                         ->middleware('permission:hr-dashboard')
                         ->name('summary');
 
+                // بيانات نموذج التصويب (الدرجات والمراحل)
+                Route::get('/correction-form-data', [\App\Http\Controllers\HR\CareerTimelineController::class, 'getCorrectionFormData'])
+                        ->middleware('permission:hr-dashboard')
+                        ->name('correction-form-data');
+
                 // عرض تفاصيل مرحلة معينة
                 Route::get('/entry/{entry}', [\App\Http\Controllers\HR\CareerTimelineController::class, 'showEntry'])
                         ->middleware('permission:hr-dashboard')
