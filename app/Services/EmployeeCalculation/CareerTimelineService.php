@@ -494,8 +494,13 @@ class CareerTimelineService
         if ($currentStage) {
             $updateData = [];
 
-            // تحديث تاريخ استحقاق العلاوة القادمة (دائماً من المرحلة الحالية)
-            if ($currentStage->adjusted_eligibility_date) {
+            // ✅ تحديث تاريخ استحقاق العلاوة القادمة باستخدام AllowanceCalculationService
+            // لضمان احتساب كتب الشكر والعقوبات والإجازات بشكل صحيح
+            $nextAllowanceDate = $this->allowanceService->calculateNextAllowanceDate($employee);
+            if ($nextAllowanceDate) {
+                $updateData['next_allowance_date'] = $nextAllowanceDate;
+            } elseif ($currentStage->adjusted_eligibility_date) {
+                // Fallback للمسار الوظيفي إذا لم يكن هناك تاريخ محسوب
                 $updateData['next_allowance_date'] = $currentStage->adjusted_eligibility_date;
             }
 
@@ -721,6 +726,21 @@ class CareerTimelineService
 
         if (!empty($employeeUpdate)) {
             $employee->update($employeeUpdate);
+
+            // ✅ إعادة حساب next_allowance_date بعد تحديث البيانات
+            $employee->refresh();
+            $nextAllowanceDate = $this->allowanceService->calculateNextAllowanceDate($employee);
+            if ($nextAllowanceDate) {
+                $employee->update(['next_allowance_date' => $nextAllowanceDate]);
+                $employeeUpdate['next_allowance_date'] = $nextAllowanceDate;
+            }
+
+            // ✅ إعادة حساب next_promotion_date أيضاً
+            $nextPromotionDate = $this->promotionService->calculateNextPromotionDate($employee);
+            if ($nextPromotionDate) {
+                $employee->update(['next_promotion_date' => $nextPromotionDate]);
+                $employeeUpdate['next_promotion_date'] = $nextPromotionDate;
+            }
 
             Log::info("تم تحديث سجل الموظف من التصحيح", [
                 'employee_id' => $employee->id,

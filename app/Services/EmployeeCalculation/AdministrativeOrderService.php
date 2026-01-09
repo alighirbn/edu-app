@@ -49,22 +49,6 @@ class AdministrativeOrderService
             $executionDate
         );
 
-        // ✅ حساب تاريخ العلاوة القادمة مباشرة
-        $nextAllowanceDate = $this->calculateNextAllowanceDateInline(
-            $employee,
-            $detail->to_career_stage,
-            $newCareerStageDate
-        );
-
-        // تحديث بيانات الموظف
-        $employee->update([
-            'career_stage_id'      => $detail->to_career_stage,
-            'nominal_salary'       => $detail->new_salary,
-            'career_stage_date'    => $newCareerStageDate, // ✅ تاريخ الاستحقاق وليس التنفيذ
-            'next_allowance_date'  => $nextAllowanceDate,  // ✅ محسوب مباشرة
-            'last_recalculation_date' => now(),
-        ]);
-
         // تسجيل في سجل العلاوات
         AllowanceHistory::create([
             'employee_id'        => $employee->id,
@@ -78,10 +62,24 @@ class AdministrativeOrderService
             'notes'              => "تنفيذ أمر إداري رقم {$order->order_number}",
         ]);
 
-        // ✅ تسجيل استخدام كتب الشكر (استخدام تاريخ الاستحقاق)
+        // ✅ تسجيل استخدام كتب الشكر أولاً (قبل حساب التاريخ القادم)
         $this->recordAppreciationUsageForAllowance($employee, $order, $newCareerStageDate);
 
-        // ✅ لا حاجة لإعادة الحساب المنفصلة - تم الحساب أعلاه
+        // ✅ حساب تاريخ العلاوة القادمة بعد تسجيل كتب الشكر (لتجنب التكرار)
+        $nextAllowanceDate = $this->calculateNextAllowanceDateInline(
+            $employee,
+            $detail->to_career_stage,
+            $newCareerStageDate
+        );
+
+        // تحديث بيانات الموظف
+        $employee->update([
+            'career_stage_id'      => $detail->to_career_stage,
+            'nominal_salary'       => $detail->new_salary,
+            'career_stage_date'    => $newCareerStageDate, // ✅ تاريخ الاستحقاق وليس التنفيذ
+            'next_allowance_date'  => $nextAllowanceDate,  // ✅ محسوب بعد تسجيل كتب الشكر
+            'last_recalculation_date' => now(),
+        ]);
 
         return [
             'success' => true,
@@ -1004,22 +1002,6 @@ class AdministrativeOrderService
             $executionDate
         );
 
-        // ✅ حساب تاريخ العلاوة القادمة مباشرة (بدون خدمة منفصلة)
-        $nextAllowanceDate = $this->calculateNextAllowanceDateInline(
-            $employee,
-            $detail->to_career_stage,
-            $newCareerStageDate
-        );
-
-        // تحديث بيانات الموظف (مع التاريخ التالي)
-        $employee->update([
-            'career_stage_id'      => $detail->to_career_stage,
-            'nominal_salary'       => $detail->new_salary,
-            'career_stage_date'    => $newCareerStageDate,
-            'next_allowance_date'  => $nextAllowanceDate, // ✅ محسوب مباشرة
-            'last_recalculation_date' => now(),
-        ]);
-
         // تسجيل في سجل العلاوات
         AllowanceHistory::create([
             'employee_id'        => $employee->id,
@@ -1033,8 +1015,24 @@ class AdministrativeOrderService
             'notes'              => "تنفيذ أمر إداري رقم {$order->administrative_order_number}",
         ]);
 
-        // تسجيل استخدام كتب الشكر
+        // ✅ تسجيل استخدام كتب الشكر أولاً (قبل حساب التاريخ القادم)
         $this->recordAppreciationUsageForAllowance($employee, $order, $newCareerStageDate);
+
+        // ✅ حساب تاريخ العلاوة القادمة بعد تسجيل كتب الشكر (لتجنب التكرار)
+        $nextAllowanceDate = $this->calculateNextAllowanceDateInline(
+            $employee,
+            $detail->to_career_stage,
+            $newCareerStageDate
+        );
+
+        // تحديث بيانات الموظف (مع التاريخ التالي)
+        $employee->update([
+            'career_stage_id'      => $detail->to_career_stage,
+            'nominal_salary'       => $detail->new_salary,
+            'career_stage_date'    => $newCareerStageDate,
+            'next_allowance_date'  => $nextAllowanceDate, // ✅ محسوب بعد تسجيل كتب الشكر
+            'last_recalculation_date' => now(),
+        ]);
 
         // ✅ إضافة حدث للمسار الوظيفي
         try {
@@ -1221,6 +1219,8 @@ class AdministrativeOrderService
     /**
      * ⚡ حساب تاريخ العلاوة القادمة بشكل مباشر (Inline - محسّن)
      *
+     * ✅ محدّث ليتطابق مع منطق AllowanceCalculationService.calculateNextAllowanceDate
+     *
      * @param Employee $employee
      * @param int $newCareerStageId المرحلة الجديدة بعد العلاوة
      * @param Carbon $newCareerStageDate تاريخ المرحلة الجديدة
@@ -1268,13 +1268,12 @@ class AdministrativeOrderService
         // حساب الأشهر المطلوبة
         $baseMonths = 12;
 
-        // حساب القدم من كتب الشكر (الكتب المضافة للسنة الحالية)
-        $year = $newCareerStageDate->year;
+        // ✅ حساب القدم من كتب الشكر (مع التحقق من الاستخدام السابق)
         $advancementMonths = $this->appreciationService->calculateAdvancementMonths(
             $employee,
             $newCareerStageDate,
             'allowance',
-            false // لا نتحقق من الاستخدام السابق لأنه للمستقبل
+            true // ✅ التحقق من الاستخدام السابق
         );
 
         // حساب التأخير من العقوبات (مع فلترة بالدرجة والمرحلة الجديدة)
@@ -1292,13 +1291,22 @@ class AdministrativeOrderService
         // حساب التاريخ التالي
         $nextDate = $newCareerStageDate->copy()->addMonths($totalMonths);
 
-        // تعديل حسب الإجازات (مع فلترة بالدرجة والمرحلة الجديدة)
+        // ✅ تعديل حسب الإجازات (مع تمرير startDate)
         $leaveService = new LeaveService();
         $nextDate = $leaveService->adjustDateForLeaves(
             $nextDate,
             $employee,
             'allowance',
-            null,                           // startDate
+            $newCareerStageDate,            // ✅ تمرير تاريخ البداية
+            $employee->job_grade_id,        // فلترة بالدرجة
+            $newCareerStageId               // فلترة بالمرحلة الجديدة
+        );
+
+        // ✅ تعديل إضافي بسبب الغيابات (مع فلترة بالدرجة والمرحلة الجديدة)
+        $absenceService = new AbsenceService();
+        $nextDate = $absenceService->adjustDateForAbsences(
+            $nextDate,
+            $employee,
             $employee->job_grade_id,        // فلترة بالدرجة
             $newCareerStageId               // فلترة بالمرحلة الجديدة
         );
