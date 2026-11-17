@@ -1288,7 +1288,8 @@ class EmployeeImportService
      */
     protected function resolveTeacherTitleName(string $titleName, ?int $jobGradeId): ?string
     {
-        $ranksByGrade = [8 => 'خامس', 7 => 'رابع', 6 => 'ثالث', 5 => 'ثاني', 4 => 'أول', 3 => 'أقدم'];
+        // نفس سلّم TeacherJobTitlesSeeder ("معلم" ينتهي بالدرجة 2، و"معلم جامعي" بالدرجة 1)
+        $ranksByGrade = [8 => 'خامس', 7 => 'رابع', 6 => 'ثالث', 5 => 'ثاني', 4 => 'أول', 3 => 'أقدم', 2 => 'أقدم ثاني', 1 => 'أقدم أول'];
 
         if (!$jobGradeId || !isset($ranksByGrade[$jobGradeId])) {
             return null;

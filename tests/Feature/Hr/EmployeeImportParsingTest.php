@@ -169,7 +169,10 @@ test('teacher titles come from track + grade; other titles need an exact match',
 
     $title = fn (string $name, int $grade) => DB::table('job_title')->where('id', importCall('findOrCreateJobTitle', $name, $grade))->value('job_title');
 
-    expect(DB::table('job_title')->where('job_title', 'like', 'معلم%')->count())->toBe(12)
+    // معلم: 8..2 (7 عناوين)، معلم جامعي: 8..1 (8 عناوين)
+    expect(DB::table('job_title')->where('job_title', 'like', 'معلم%')->count())->toBe(15)
+        ->and($title('معلم جامعي 1', 1))->toBe('معلم جامعي أقدم أول')
+        ->and($title('معلم 2', 2))->toBe('معلم أقدم ثاني')
         ->and($title('معلم 2', 5))->toBe('معلم ثاني')
         ->and($title('معلم 2', 4))->toBe('معلم أول')            // ترفّع والعنوان بالملف قديم
         ->and($title('معلم  3', 6))->toBe('معلم ثالث')          // مسافتين
@@ -182,4 +185,14 @@ test('teacher titles come from track + grade; other titles need an exact match',
     $second = DB::table('job_title')->where('job_title', 'معلم ثاني')->first();
     expect(DB::table('job_title')->where('id', $second->next_job_title_id)->value('job_title'))->toBe('معلم أول')
         ->and(DB::table('job_title_rules')->where('job_title_id', $second->id)->value('next_job_title_id'))->toBe($second->next_job_title_id);
+
+    // نهاية السلّم: معلم أقدم → أقدم ثاني (آخره)، معلم جامعي أقدم → أقدم ثاني → أقدم أول (آخره)
+    $next = fn (string $name) => DB::table('job_title')->where('id',
+        DB::table('job_title_rules')->where('job_title_id', DB::table('job_title')->where('job_title', $name)->value('id'))->value('next_job_title_id')
+    )->value('job_title');
+    expect($next('معلم أقدم'))->toBe('معلم أقدم ثاني')
+        ->and($next('معلم أقدم ثاني'))->toBeNull()
+        ->and($next('معلم جامعي أقدم'))->toBe('معلم جامعي أقدم ثاني')
+        ->and($next('معلم جامعي أقدم ثاني'))->toBe('معلم جامعي أقدم أول')
+        ->and($next('معلم جامعي أقدم أول'))->toBeNull();
 });
