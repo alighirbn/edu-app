@@ -60,6 +60,7 @@ class DatabaseSeeder extends Seeder
       Gender_Seeder::class,
       JobCategoriesSeeder::class,
       //Job_Title_Seeder::class,
+      TeacherJobTitlesSeeder::class, // مسارا "معلم" و"معلم جامعي" (يحتاج job_grade و job_categories)
       Marital_Status_seeder::class,
       Mother_Language_Seeder::class,
       Nationality_Seeder::class,
