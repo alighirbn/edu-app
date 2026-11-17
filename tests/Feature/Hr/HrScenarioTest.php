@@ -315,6 +315,41 @@ test('16 غياب 30 يوم: تأخير شهر', function () {
     expect(scDates($id))->toBe(['2025-02-01', '2026-02-01']);
 });
 
+// ---------------------------------------------------------------- 4.1 علاوة أو ترفيع؟ (قرار واحد)
+
+test('19 خلص علاواته وعنوانه بلا عنوان تالي: يظهر بقائمة الترفيع فقط مع تنبيه، مو بالقائمتين', function () {
+    DB::table('job_grade_rules')->where('job_grade', 5)->update(['max_allowances' => 2]);
+    // عنوان T4 (قاعدته بالدرجة 4 فقط) بموظف بالدرجة 5 = ما معرّف عنوان تالي (مثل حالة "معاون خدمة اقدم" بالدرجة 8)
+    $id = scEmployee(['job_title_id' => 3, 'job_grade_date' => '2021-01-01']);
+
+    // المرحلة 3 = علاوتين = الحد، والترفيع استحق 2025-01-01
+    expect(scDates($id))->toBe([null, '2025-01-01']);
+
+    $service = new AdministrativeOrderService();
+    $promotionList = $service->getEligibleEmployeesForPromotion([$id])['employees'];
+
+    expect($service->getEligibleEmployeesForAllowance([$id])['employees'])->toHaveCount(0)
+        ->and($promotionList)->toHaveCount(1)
+        ->and($promotionList->first()->has_next_job_title)->toBeFalse();
+
+    // ما يدخل أمر الترفيع حتى يتصحح العنوان
+    $created = $service->createPromotionOrder([$id]);
+    expect($created['success'])->toBeFalse()
+        ->and($created['message'])->toContain('بدون عنوان وظيفي تالي');
+});
+
+test('20 خلص علاواته ووصل حد شهادته: يكمل بالعلاوات وما يظهر بقائمة الترفيع', function () {
+    DB::table('job_grade_rules')->where('job_grade', 4)->update(['max_allowances' => 2]);
+    // متوسطة = حد الترفيع الدرجة 4
+    $id = scEmployee(['job_grade_id' => 4, 'job_title_id' => 3, 'academic_achievement_id' => 4, 'job_grade_date' => '2021-01-01']);
+
+    expect(scDates($id))->toBe(['2025-01-01', null]);
+
+    $service = new AdministrativeOrderService();
+    expect($service->getEligibleEmployeesForAllowance([$id])['employees'])->toHaveCount(1)
+        ->and($service->getEligibleEmployeesForPromotion([$id])['employees'])->toHaveCount(0);
+});
+
 // ---------------------------------------------------------------- 5. أوامر إدارية كاملة
 
 test('17 أمر علاوات: القائمة تاخذ المستحقين فقط، والتنفيذ يحدّث المرحلة والراتب والتواريخ', function () {

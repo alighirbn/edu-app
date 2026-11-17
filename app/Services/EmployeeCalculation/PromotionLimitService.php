@@ -107,6 +107,42 @@ class PromotionLimitService
     }
 
     /**
+     * ✅ المكان الوحيد اللي يقرر: هل الموظف يقدر يترفّع من درجته الحالية؟ (أسباب حقيقية فقط)
+     *
+     * - الدرجة 1 = أعلى درجة
+     * - حد الشهادة (getMaxJobGrade)
+     * - قاعدة الدرجة (JobGradeRule::can_promote)
+     *
+     * ⚠️ وجود "عنوان وظيفي تالي" مو جزء من هذا القرار: نقصه نقص بيانات (hasNextJobTitle)
+     * ينعرض كتنبيه بقائمة الترفيع، وما يحوّل الموظف لمستحق علاوة بصمت.
+     *
+     * يستعمله: AllowanceCalculationService (علاوة أو ترفيع؟)، PromotionCalculationService (تاريخ وأهلية الترفيع)،
+     * AdministrativeOrderService (قائمة المستحقين).
+     */
+    public function canBePromotedStructurally(Employee $employee): bool
+    {
+        if ($employee->job_grade_id <= 1) {
+            return false;
+        }
+
+        if ($this->hasReachedMaxGrade($employee)) {
+            return false;
+        }
+
+        $gradeRule = \App\Models\HR\JobGradeRule::forGrade($employee->job_grade_id);
+
+        return $gradeRule && $gradeRule->can_promote;
+    }
+
+    /**
+     * هل معرّف عنوان وظيفي تالي لعنوان الموظف ودرجته؟ (تنبيه بيانات، مو شرط استحقاق)
+     */
+    public function hasNextJobTitle(Employee $employee): bool
+    {
+        return (bool) \App\Models\HR\JobTitleRule::getNextJobTitle($employee->job_title_id, $employee->job_grade_id);
+    }
+
+    /**
      * الحصول على مسار العلاوات بعد الحد الأقصى
      *
      * @param Employee $employee

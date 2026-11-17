@@ -501,7 +501,7 @@
                     this.loadingJobTitles = true;
 
                     try {
-                        const response = await fetch(`/hr/employee-data-correction/job-titles-by-grade?job_grade_id=${this.data.job_grade_id}`, {
+                        const response = await fetch(`{{ route('hr.employee-data-correction.job-titles-by-grade') }}?job_grade_id=${this.data.job_grade_id}`, {
                             headers: {
                                 'Accept': 'application/json',
                                 'X-CSRF-TOKEN': Alpine.store('csrf')
@@ -560,7 +560,7 @@
                     this.saving = field;
 
                     try {
-                        const response = await fetch(`/hr/employee-data-correction/${this.data.id}`, {
+                        const response = await fetch('{{ route('hr.employee-data-correction.update', 987654321) }}'.replace('987654321', this.data.id), {
                             method: 'PATCH',
                             headers: {
                                 'Content-Type': 'application/json',

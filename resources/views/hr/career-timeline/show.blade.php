@@ -474,7 +474,7 @@
                 return;
             }
 
-            fetch('/hr/career-timeline/correction-form-data', {
+            fetch('{{ route('hr.career-timeline.correction-form-data') }}', {
                 method: 'GET',
                 headers: {
                     'Content-Type': 'application/json',
@@ -515,7 +515,7 @@
             loading.classList.remove('hidden');
             container.innerHTML = '<p class="text-gray-500 text-sm text-center py-2">جاري تحميل كتب الشكر...</p>';
 
-            fetch(`/hr/career-timeline/entry/${entryId}/available-letters`, {
+            fetch('{{ route('hr.career-timeline.entry.available-letters', 987654321) }}'.replace('987654321', entryId), {
                 method: 'GET',
                 headers: {
                     'Content-Type': 'application/json',
@@ -645,7 +645,7 @@
                 correction_notes: document.getElementById('correction_notes').value
             };
 
-            fetch(`/hr/career-timeline/entry/${entryId}/correct`, {
+            fetch('{{ route('hr.career-timeline.entry.correct', 987654321) }}'.replace('987654321', entryId), {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',

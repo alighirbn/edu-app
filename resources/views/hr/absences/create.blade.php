@@ -237,7 +237,7 @@
             searchResults.classList.add('hidden');
 
             searchTimeout = setTimeout(() => {
-                fetch(`/hr/employee-details/search?q=${encodeURIComponent(query)}`)
+                fetch(`{{ route('hr.employee-details.search') }}?q=${encodeURIComponent(query)}`)
                     .then(response => response.json())
                     .then(data => {
                         loadingState.classList.add('hidden');

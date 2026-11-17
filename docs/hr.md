@@ -109,6 +109,8 @@ Artisan: `employees:recalculate`، `employees:import`، `acceleration:process`،
 - **العنوان الوظيفي:** المعلمون من المسار + الدرجة (`resolveTeacherTitleName`)، والباقي مطابقة كاملة (توحيد مسافات و أ/ا) وإلا يبقى فارغ مع تحذير بالسجل. **ماكو مطابقة جزئية**، لأنها كانت تربط "سائق اقدم" بـ "امين صندوق اقدم".
 - بعد الاستيراد: `recalculateSingleEmployee`، ثم `createInitialBaseline` (ما يكتب التواريخ بعد التعديل).
 - **مسارات المعلمين:** `TeacherJobTitlesSeeder` (فئتان منفصلتان "معلم" و"معلم جامعي"، خامس=8 … أقدم=3، آمن للتكرار). لازم يشتغل على `edu` قبل الاستيراد.
+- **العنوان مطابق بس بدرجة ثانية:** `walkTitleLadderToGrade` يمشي بنفس السلّم (`next_job_title_id`) لحد درجة الموظف. للخلف إذا الموظف أدنى ("م.خ.اقدم" بالدرجة 8 → "موظف خدمات")، وللأمام إذا العنوان قديم بعد ترفيع. إذا السلّم ما يوصل، يبقى المطابق مع تحذير.
+- **سلّم "معاون خدمة" بالنظام:** موظف خدمات (8) → معاون خدمة اقدم (7) → معاون خدمة اقدم (6) → رئيس معاون خدمة اقدم (5). صُحّح 6 موظفين بالدرجة 8 (2026-11-17)، والتصحيح مسجّل بـ `employee_data_corrections`.
 - **اختصارات العناوين** (`expandTitleAbbreviations`، معتمدة من المستخدم): `م.ر.` = معاون رئيس، `م.خ.` = معاون خدمة، `م.` = معاون.
 - **عمود `العقوبات` كرقم فقط** (`penaltyFromMonthsColumn`): يتحول لعقوبة نوعها `base_delay_months` = الرقم (3 لفت نظر، 6 إنذار، 12 توبيخ)، بتاريخ `career_stage_date` ورقم أمر "مستورد" (مستنتج، يحتاج تدقيق). إذا الملاحظات بيها إجازة، الرقم = تأخير إجازة (`processLeaves`).
 - `الملاحظات` تنقرأ كنص حر (إجازات، دورات، تسريع)، والنصوص المعقدة (قطع إجازة، فترة مدورة) **تنفهم غلط**.
@@ -133,7 +135,8 @@ Artisan: `employees:recalculate`، `employees:import`، `acceleration:process`،
 | إعدادية (5) | 3 |
 | متوسطة وأقل (1 إلى 4) | 4 |
 
-`canEmployeeBePromoted` = درجة > 1 + ما واصل حد الشهادة + `JobGradeRule.can_promote` + **يوجد عنوان تالي** بـ `JobTitleRule::getNextJobTitle`. إذا ماكو عنوان تالي يُعتبر الموظف واصل سقف مساره.
+**"يقدر يترفّع؟" قرار واحد:** `PromotionLimitService::canBePromotedStructurally` = درجة > 1 + ما واصل حد الشهادة + `JobGradeRule.can_promote`. يستعمله `AllowanceCalculationService::canEmployeeBePromoted` (علاوة أو ترفيع؟)، و`PromotionCalculationService` (تاريخ وأهلية الترفيع)، و`AdministrativeOrderService::getEligibleEmployeesForPromotion` (القائمة). **لا تضيف شرط بمكان واحد بس.**
+- **العنوان التالي مو شرط استحقاق:** `hasNextJobTitle` تنبيه بيانات. الموظف بدونه يظهر بقائمة الترفيع مع "لا يوجد عنوان تالي" (`has_next_job_title`) و`createPromotionOrder` يستبعده (مثل الدورات). قبل، نقص العنوان كان يحوّله لمستحق علاوة بصمت ويطلع بالقائمتين (حالة هناء عبد زيد عودة، 2026-11-17). مثبّت بحالات 19 و20 بـ `HrScenarioTest`.
 
 **عدد العلاوات بالدرجة** (`countAllowancesInCurrentGrade`) = سجلات `AllowanceHistory` بالدرجة + **علاوات ضمنية** (`startingStage − 1`). المرحلة اللي بدأ بيها بالدرجة تُحدد هيچ:
 1. من `to_career_stage` لآخر ترفيع للدرجة.
@@ -170,10 +173,18 @@ Artisan: `employees:recalculate`، `employees:import`، `acceleration:process`،
 
 ## 5. أشياء حساسة وغريبة ⚠️
 
+0. **الموقع يشتغل تحت `https://localhost/edu-app/public/{ar|en}/`** (مجلد فرعي + بادئة لغة من `mcamara/laravel-localization` بـ `RouteServiceProvider`). **أي رابط أو `fetch` بالـ JS لازم ينبني بـ `route()`**، مو مسار ثابت مثل `/hr/...` (هذا يروح لـ `https://localhost/hr/...` ويفشل). للمسارات اللي بيها معرّف: `'{{ route('hr.x.show', 987654321) }}'.replace('987654321', id)`. انصلح 2026-11-17 بـ 18 مكان (البحث عن موظف، حالة الاستيراد، المسار الوظيفي، التسريع، تصحيح البيانات، الغيابات)، ومثبّت بـ `HrRoutesTest`. باختبارات الصفحات عطّل `LocaleSessionRedirect` و`LaravelLocalizationRedirectFilter` (شوف `EmployeeSearchPageTest`).
+
 1. **Namespace مقابل المجلد:** الـ classes بـ `App\Models\HR` و`App\Http\Controllers\HR`، لكن المجلد `Hr`، وأسماء ملفات مثل `Allowancehistory.php` و`Penaltycontroller.php` ما تطابق اسم الـ class. هذا يشتغل على Windows فقط، وعلى Linux (PSR-4 حساس لحالة الأحرف) راح ينكسر. لا تنشئ ملفات جديدة بنفس النمط. `TrainingCourse` و`EmployeeCareerTimeline` يستعملون `App\Models\Hr`.
 2. **Models مكررة ميتة:** `app/Models/Models/HR/AcademicPlacement*` (namespace `App\Models\Models\HR`)، فلا تعدّل عليها.
-3. **Routes مظللة (shadowed):** `employee-import/{id}` معرّف قبل `/history`، و`administrative-orders/{id}` قبل `/check-recalculation` و`/recalculation-monitor`، فهذي المسارات تروح لـ `show()`.
-4. **Routes بدون صلاحية:** كل `employee-import.*`، ومراحل المحضر والقرار والأمر بـ `administrative-orders` (`send-to-protocol` … `issue-administrative-order`)، و`check-recalculation`. كل الـ `career-timeline.*` (حتى `correct` و`recalculate`) و`salary-scale` محمية بس بـ `hr-dashboard`.
+3. ✅ **انصلح (2026-11-17):** المسارات بمقطع واحد (`history`، `check-recalculation`، `recalculation-monitor`) كانت معرّفة بعد `/{id}` وتروح لـ `show()`. هسه قبله، و`{id}` عليه `whereNumber`. **أي مسار جديد بمقطع ثابت لازم ينحط قبل `/{id}`.**
+4. ✅ **انصلح (2026-11-17):** كل مسار `hr.*` عليه `permission:`، وهذا مثبّت بـ `HrRoutesTest`. الصلاحيات الجديدة (13) انضافت بـ migration `2026_11_17_000001_add_missing_hr_route_permissions`، اللي يعطيها للأدوار اللي عندها الصلاحية المصدر، وبـ `Permission_Seeder` (صار `findOrCreate`):
+   - `hr-administrative-orders-{send-protocol,create-protocol,send-decision,issue-decision,send-order,issue-order}` ← `hr-administrative-orders-issue`.
+   - `hr-employee-import-{index,upload,delete}` ← `hr-employee-data-correction-update`.
+   - `hr-career-timeline-{index,show}` ← `hr-dashboard`، و`hr-career-timeline-{correct,recalculate}` ← `hr-employee-data-correction-update`.
+   - `check-recalculation` يستعمل `hr-administrative-orders-index`، و`recalculation-monitor` يستعمل `hr-monitor-recalculation`.
+   - `salary-scale` بقى على `hr-dashboard` (عرض فقط).
+   **صلاحية جديدة = migration تنشئها وتعطيها للأدوار + سطر بـ `Permission_Seeder`.** الصلاحية غير الموجودة بقاعدة البيانات تمنع الكل، حتى الأدمن.
 5. ✅ **انصلح (2026-11-17):** كتب الشكر المسودة كانت تنحسب بالقدم، وكتاب رئيس الوزراء المستعمل لإلغاء عقوبة كان يرجع يعطي 6 أشهر (لأن `pmUsages` كانت تفلتر `months_credited = 6`). مثبّت بحالات 07 و13 بـ `HrScenarioTest`.
 6. **Transactions متداخلة:** `recalculateSingleEmployee` تفتح transaction خاصة بيها، وإذا فشلت ترجع `success=false` **بدون exception**. الخدمة الأم تعمل commit عادي، فتبقى التواريخ قديمة بصمت.
 7. **تنفيذ الأمر بالـ queue:** `executed_by = auth()->id()` يصير `null` داخل الـ Job. والحماية من التنفيذ المزدوج تفحص `isExecuted()` بس، والأمر يبقى `issued` طول ما الـ Job شغال، فضغطتين ممكن تنتج Jobين. إذا فشل أي detail يبقى الأمر `issued`، وإعادة التنفيذ تكمّل بس التفاصيل غير المنفذة (`status != executed`).

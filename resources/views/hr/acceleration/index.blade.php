@@ -198,7 +198,7 @@
                 return;
             }
 
-            fetch(`/hr/acceleration/${accelerationId}/mark-training-completed`, {
+            fetch('{{ route('hr.acceleration.mark-training-completed', 987654321) }}'.replace('987654321', accelerationId), {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -228,7 +228,7 @@
                 return;
             }
 
-            fetch(`/hr/acceleration/${accelerationId}/execute`, {
+            fetch('{{ route('hr.acceleration.execute', 987654321) }}'.replace('987654321', accelerationId), {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

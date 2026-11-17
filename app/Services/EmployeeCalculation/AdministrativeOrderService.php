@@ -327,6 +327,10 @@ class AdministrativeOrderService
                 ];
             }
 
+            // ✅ بدون عنوان تالي: ما يدخلون الأمر (الترفيع راح يبقي عنوانهم القديم بالدرجة الجديدة)
+            $withoutNextTitle = $eligibleEmployees->filter(fn ($employee) => $employee->has_next_job_title === false);
+            $eligibleEmployees = $eligibleEmployees->reject(fn ($employee) => $employee->has_next_job_title === false);
+
             // ✅ فلترة الموظفين المستوفين لشرط الدورات فقط
             $eligibleWithTraining = $eligibleEmployees->filter(function ($employee) {
                 return $employee->has_training_requirement === true;
@@ -337,14 +341,19 @@ class AdministrativeOrderService
                 return $employee->has_training_requirement === false;
             });
 
+            $titleNote = $withoutNextTitle->isNotEmpty()
+                ? ' تم استبعاد ' . $withoutNextTitle->count() . ' موظف بدون عنوان وظيفي تالي (صحّح عناوينهم).'
+                : '';
+
             if ($eligibleWithTraining->isEmpty()) {
+                DB::rollBack();
                 $message = 'لا يوجد موظفين مستحقين مستوفين لشرط الدورات التدريبية.';
                 if ($withoutTraining->isNotEmpty()) {
                     $message .= ' يوجد ' . $withoutTraining->count() . ' موظف يفتقد للدورات التدريبية.';
                 }
                 return [
                     'success' => false,
-                    'message' => $message,
+                    'message' => $message . $titleNote,
                 ];
             }
 
@@ -353,6 +362,7 @@ class AdministrativeOrderService
             if ($withoutTraining->isNotEmpty()) {
                 $warningMessage = ' (تم استبعاد ' . $withoutTraining->count() . ' موظف يفتقد للدورات التدريبية)';
             }
+            $warningMessage .= $titleNote;
 
             // ✅ استخدام الموظفين المستوفين فقط
             $eligibleEmployees = $eligibleWithTraining;
@@ -552,10 +562,16 @@ class AdministrativeOrderService
         $withoutTraining = 0;
 
         foreach ($candidates as $employee) {
-            // ✅ التحقق من حدود الترفيع حسب الشهادة (جديد)
-            if ($this->promotionLimitService->hasReachedMaxGrade($employee)) {
-                continue; // تخطي الموظفين الذين وصلوا للحد الأقصى
+            // ✅ نفس قرار حساب العلاوة: الدرجة 1، حد الشهادة، قاعدة الدرجة
+            if (!$this->promotionLimitService->canBePromotedStructurally($employee)) {
+                continue;
             }
+
+            // ✅ تنبيه بيانات: ما معرّف عنوان تالي لعنوانه ودرجته (يظهر بالقائمة، وما يدخل الأمر حتى يتصحح)
+            $employee->has_next_job_title = $this->promotionLimitService->hasNextJobTitle($employee);
+            $employee->next_title_status_text = $employee->has_next_job_title
+                ? ''
+                : 'لا يوجد عنوان وظيفي تالي لعنوانه بهذه الدرجة (صحّح العنوان أو أضف قاعدة بالسلّم)';
 
             // ✅ التحقق من شرط الدورات التدريبية أو الإعفاء منها
             $hasTraining = $this->hasCompletedTrainingInCurrentGrade($employee);

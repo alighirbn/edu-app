@@ -275,6 +275,22 @@ class Permission_Seeder extends Seeder
             'hr-employee-data-correction-history',
             'hr-employee-data-correction-export',
 
+            // ************************ HR - Administrative Order Stages / Import / Career Timeline ************************
+            // (أُضيفت 2026-11-17، وعلى القواعد الموجودة تنضاف بالـ migration: 2026_11_17_000001_add_missing_hr_route_permissions)
+            'hr-administrative-orders-send-protocol',
+            'hr-administrative-orders-create-protocol',
+            'hr-administrative-orders-send-decision',
+            'hr-administrative-orders-issue-decision',
+            'hr-administrative-orders-send-order',
+            'hr-administrative-orders-issue-order',
+            'hr-employee-import-index',
+            'hr-employee-import-upload',
+            'hr-employee-import-delete',
+            'hr-career-timeline-index',
+            'hr-career-timeline-show',
+            'hr-career-timeline-correct',
+            'hr-career-timeline-recalculate',
+
 
             // ************************ Users ************************
             'user-list',
@@ -293,7 +309,8 @@ class Permission_Seeder extends Seeder
 
 
         foreach ($permissions as $permission) {
-            Permission::create(['name' => $permission]);
+            // findOrCreate: بعض الصلاحيات تنشأ بالـ migrations قبل الـ seeder
+            Permission::findOrCreate($permission);
         }
 
         $user = User::create([

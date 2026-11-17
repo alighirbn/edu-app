@@ -247,7 +247,20 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 Route::get('/', [AdministrativeOrderController::class, 'index'])
                         ->middleware('permission:hr-administrative-orders-index')
                         ->name('index');
+
+                // ⚠️ المسارات بمقطع واحد لازم تكون قبل /{id}، وإلا تروح لـ show
+                // ✅ API لفحص حالة إعادة الحساب
+                Route::get('/check-recalculation', [AdministrativeOrderController::class, 'checkRecalculationStatus'])
+                        ->middleware('permission:hr-administrative-orders-index')
+                        ->name('check-recalculation');
+
+                // ✅ Dashboard لمراقبة عمليات إعادة الحساب
+                Route::get('/recalculation-monitor', [AdministrativeOrderController::class, 'recalculationMonitor'])
+                        ->middleware('permission:hr-monitor-recalculation')
+                        ->name('recalculation-monitor');
+
                 Route::get('/{id}', [AdministrativeOrderController::class, 'show'])
+                        ->whereNumber('id')
                         ->middleware('permission:hr-administrative-orders-show')
                         ->name('show');
 
@@ -297,25 +310,50 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
 
                 // ========== مراحل الترفيع ==========
                 // المحضر
-                Route::get('/{id}/send-to-protocol', [AdministrativeOrderController::class, 'sendToProtocolForm'])->name('send-to-protocol-form');
-                Route::post('/{id}/send-to-protocol', [AdministrativeOrderController::class, 'sendToProtocol'])->name('send-to-protocol');
-                Route::get('/{id}/create-protocol', [AdministrativeOrderController::class, 'createProtocolForm'])->name('create-protocol-form');
-                Route::post('/{id}/create-protocol', [AdministrativeOrderController::class, 'createProtocol'])->name('create-protocol');
+                Route::get('/{id}/send-to-protocol', [AdministrativeOrderController::class, 'sendToProtocolForm'])
+                        ->middleware('permission:hr-administrative-orders-send-protocol')
+                        ->name('send-to-protocol-form');
+                Route::post('/{id}/send-to-protocol', [AdministrativeOrderController::class, 'sendToProtocol'])
+                        ->middleware('permission:hr-administrative-orders-send-protocol')
+                        ->name('send-to-protocol');
+                Route::get('/{id}/create-protocol', [AdministrativeOrderController::class, 'createProtocolForm'])
+                        ->middleware('permission:hr-administrative-orders-create-protocol')
+                        ->name('create-protocol-form');
+                Route::post('/{id}/create-protocol', [AdministrativeOrderController::class, 'createProtocol'])
+                        ->middleware('permission:hr-administrative-orders-create-protocol')
+                        ->name('create-protocol');
 
                 // القرار
-                Route::get('/{id}/send-to-decision', [AdministrativeOrderController::class, 'sendToDecisionForm'])->name('send-to-decision-form');
-                Route::post('/{id}/send-to-decision', [AdministrativeOrderController::class, 'sendToDecision'])->name('send-to-decision');
-                Route::get('/{id}/issue-decision', [AdministrativeOrderController::class, 'issueDecisionForm'])->name('issue-decision-form');
-                Route::post('/{id}/issue-decision', [AdministrativeOrderController::class, 'issueDecision'])->name('issue-decision');
+                Route::get('/{id}/send-to-decision', [AdministrativeOrderController::class, 'sendToDecisionForm'])
+                        ->middleware('permission:hr-administrative-orders-send-decision')
+                        ->name('send-to-decision-form');
+                Route::post('/{id}/send-to-decision', [AdministrativeOrderController::class, 'sendToDecision'])
+                        ->middleware('permission:hr-administrative-orders-send-decision')
+                        ->name('send-to-decision');
+                Route::get('/{id}/issue-decision', [AdministrativeOrderController::class, 'issueDecisionForm'])
+                        ->middleware('permission:hr-administrative-orders-issue-decision')
+                        ->name('issue-decision-form');
+                Route::post('/{id}/issue-decision', [AdministrativeOrderController::class, 'issueDecision'])
+                        ->middleware('permission:hr-administrative-orders-issue-decision')
+                        ->name('issue-decision');
 
                 // الأمر الإداري
-                Route::get('/{id}/send-to-administrative-order', [AdministrativeOrderController::class, 'sendToAdministrativeOrderForm'])->name('send-to-administrative-order-form');
-                Route::post('/{id}/send-to-administrative-order', [AdministrativeOrderController::class, 'sendToAdministrativeOrder'])->name('send-to-administrative-order');
-                Route::get('/{id}/issue-administrative-order', [AdministrativeOrderController::class, 'issueAdministrativeOrderForm'])->name('issue-administrative-order-form');
-                Route::post('/{id}/issue-administrative-order', [AdministrativeOrderController::class, 'issueAdministrativeOrder'])->name('issue-administrative-order');
+                Route::get('/{id}/send-to-administrative-order', [AdministrativeOrderController::class, 'sendToAdministrativeOrderForm'])
+                        ->middleware('permission:hr-administrative-orders-send-order')
+                        ->name('send-to-administrative-order-form');
+                Route::post('/{id}/send-to-administrative-order', [AdministrativeOrderController::class, 'sendToAdministrativeOrder'])
+                        ->middleware('permission:hr-administrative-orders-send-order')
+                        ->name('send-to-administrative-order');
+                Route::get('/{id}/issue-administrative-order', [AdministrativeOrderController::class, 'issueAdministrativeOrderForm'])
+                        ->middleware('permission:hr-administrative-orders-issue-order')
+                        ->name('issue-administrative-order-form');
+                Route::post('/{id}/issue-administrative-order', [AdministrativeOrderController::class, 'issueAdministrativeOrder'])
+                        ->middleware('permission:hr-administrative-orders-issue-order')
+                        ->name('issue-administrative-order');
 
                 // حذف
                 Route::delete('/{id}', [AdministrativeOrderController::class, 'destroy'])
+                        ->whereNumber('id')
                         ->middleware('permission:hr-administrative-orders-delete')
                         ->name('destroy');
 
@@ -334,14 +372,6 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 Route::get('/api/eligible-promotions', [AdministrativeOrderController::class, 'getEligibleForPromotion'])
                         ->middleware('permission:hr-administrative-orders-api-eligible-promotions')
                         ->name('api.eligible-promotions');
-
-                // ✅ API لفحص حالة إعادة الحساب
-                Route::get('/check-recalculation', [AdministrativeOrderController::class, 'checkRecalculationStatus'])
-                        ->name('check-recalculation');
-
-                // ✅ Dashboard لمراقبة عمليات إعادة الحساب
-                Route::get('/recalculation-monitor', [AdministrativeOrderController::class, 'recalculationMonitor'])
-                        ->name('recalculation-monitor');
         });
 
         // ========== البحث الشامل عن الموظفين وعرض التفاصيل ==========
@@ -803,34 +833,46 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
         Route::prefix('employee-import')->name('employee-import.')->group(function () {
                 // الصفحة الرئيسية
                 Route::get('/', [\App\Http\Controllers\HR\EmployeeImportController::class, 'index'])
+                        ->middleware('permission:hr-employee-import-index')
                         ->name('index');
 
                 // رفع ملف واحد
                 Route::post('/upload', [\App\Http\Controllers\HR\EmployeeImportController::class, 'upload'])
+                        ->middleware('permission:hr-employee-import-upload')
                         ->name('upload');
 
                 // رفع ملفات متعددة
                 Route::post('/upload-multiple', [\App\Http\Controllers\HR\EmployeeImportController::class, 'uploadMultiple'])
+                        ->middleware('permission:hr-employee-import-upload')
                         ->name('upload-multiple');
 
-                // عرض تفاصيل استيراد
-                Route::get('/{id}', [\App\Http\Controllers\HR\EmployeeImportController::class, 'show'])
-                        ->name('show');
-
+                // ⚠️ قبل /{id}، وإلا "history" تنفهم كرقم سجل
                 // تاريخ الاستيراد
                 Route::get('/history', [\App\Http\Controllers\HR\EmployeeImportController::class, 'history'])
+                        ->middleware('permission:hr-employee-import-index')
                         ->name('history');
 
                 // حالة الاستيراد (API)
                 Route::get('/status/{batchId}', [\App\Http\Controllers\HR\EmployeeImportController::class, 'status'])
+                        ->middleware('permission:hr-employee-import-index')
                         ->name('status');
+
+                // عرض تفاصيل استيراد
+                Route::get('/{id}', [\App\Http\Controllers\HR\EmployeeImportController::class, 'show'])
+                        ->whereNumber('id')
+                        ->middleware('permission:hr-employee-import-index')
+                        ->name('show');
 
                 // تنزيل تقرير الأخطاء
                 Route::get('/{id}/download-errors', [\App\Http\Controllers\HR\EmployeeImportController::class, 'downloadErrors'])
+                        ->whereNumber('id')
+                        ->middleware('permission:hr-employee-import-index')
                         ->name('download-errors');
 
                 // حذف سجل
                 Route::delete('/{id}', [\App\Http\Controllers\HR\EmployeeImportController::class, 'destroy'])
+                        ->whereNumber('id')
+                        ->middleware('permission:hr-employee-import-delete')
                         ->name('destroy');
         });
 
@@ -872,42 +914,42 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
 
                 // صفحة البحث عن الموظفين
                 Route::get('/', [\App\Http\Controllers\HR\CareerTimelineController::class, 'index'])
-                        ->middleware('permission:hr-dashboard')
+                        ->middleware('permission:hr-career-timeline-index')
                         ->name('index');
 
                 // عرض المسار الوظيفي للموظف
                 Route::get('/employee/{employee}', [\App\Http\Controllers\HR\CareerTimelineController::class, 'show'])
-                        ->middleware('permission:hr-dashboard')
+                        ->middleware('permission:hr-career-timeline-show')
                         ->name('show');
 
                 // ملخص المسار الوظيفي
                 Route::get('/employee/{employee}/summary', [\App\Http\Controllers\HR\CareerTimelineController::class, 'summary'])
-                        ->middleware('permission:hr-dashboard')
+                        ->middleware('permission:hr-career-timeline-show')
                         ->name('summary');
 
                 // بيانات نموذج التصويب (الدرجات والمراحل)
                 Route::get('/correction-form-data', [\App\Http\Controllers\HR\CareerTimelineController::class, 'getCorrectionFormData'])
-                        ->middleware('permission:hr-dashboard')
+                        ->middleware('permission:hr-career-timeline-correct')
                         ->name('correction-form-data');
 
                 // عرض تفاصيل مرحلة معينة
                 Route::get('/entry/{entry}', [\App\Http\Controllers\HR\CareerTimelineController::class, 'showEntry'])
-                        ->middleware('permission:hr-dashboard')
+                        ->middleware('permission:hr-career-timeline-show')
                         ->name('entry.show');
 
-                // تصحيح مرحلة معينة
+                // تصحيح مرحلة معينة (يغيّر بيانات الموظف)
                 Route::put('/entry/{entry}/correct', [\App\Http\Controllers\HR\CareerTimelineController::class, 'correct'])
-                        ->middleware('permission:hr-dashboard')
+                        ->middleware('permission:hr-career-timeline-correct')
                         ->name('entry.correct');
 
                 // الحصول على كتب الشكر المتاحة لمرحلة معينة
                 Route::get('/entry/{entry}/available-letters', [\App\Http\Controllers\HR\CareerTimelineController::class, 'getAvailableLetters'])
-                        ->middleware('permission:hr-dashboard')
+                        ->middleware('permission:hr-career-timeline-correct')
                         ->name('entry.available-letters');
 
-                // إعادة حساب من مرحلة معينة (Cascade)
+                // إعادة حساب من مرحلة معينة (Cascade، يغيّر بيانات الموظف)
                 Route::post('/entry/{entry}/recalculate', [\App\Http\Controllers\HR\CareerTimelineController::class, 'recalculate'])
-                        ->middleware('permission:hr-dashboard')
+                        ->middleware('permission:hr-career-timeline-recalculate')
                         ->name('entry.recalculate');
         });
 });

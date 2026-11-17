@@ -631,6 +631,9 @@ class AdministrativeOrderController extends Controller
                     'has_training_requirement' => $employee->has_training_requirement ?? false,
                     'training_status' => $employee->training_status ?? 'unknown',
                     'training_status_text' => $employee->training_status_text ?? '',
+                    // ✅ تنبيه: ما معرّف عنوان وظيفي تالي (ما يدخل أمر الترفيع حتى يتصحح)
+                    'has_next_job_title' => $employee->has_next_job_title ?? true,
+                    'next_title_status_text' => $employee->next_title_status_text ?? '',
                     // ✅ الشهادة والعنوان الوظيفي
                     'academic_achievement' => optional($employee->get_academic_achievement)->academic_achievement ?? '-',
                     'job_title' => optional($employee->jobTitle)->job_title ?? '-',

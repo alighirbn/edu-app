@@ -336,7 +336,7 @@
                 notes: document.getElementById('editNotes').value || null,
             };
 
-            fetch(`/hr/acceleration-import/${importId}`, {
+            fetch('{{ route('hr.acceleration-import.update', 987654321) }}'.replace('987654321', importId), {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',
@@ -367,7 +367,7 @@
                 return;
             }
 
-            fetch(`/hr/acceleration-import/${importId}`, {
+            fetch('{{ route('hr.acceleration-import.update', 987654321) }}'.replace('987654321', importId), {
                 method: 'DELETE',
                 headers: {
                     'Content-Type': 'application/json',
@@ -399,7 +399,7 @@
             const loadingMsg = 'جاري إنشاء أمر الاحتساب...';
             alert(loadingMsg);
 
-            fetch('/hr/acceleration-import/create-placement-order', {
+            fetch('{{ route('hr.acceleration-import.create-placement-order') }}', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -411,7 +411,7 @@
                 if (data.success) {
                     alert(`${data.message}\n\nرقم الأمر: ${data.order_id}\nعدد الموظفين: ${data.employees_count}\n\nسيتم الانتقال إلى صفحة الأمر...`);
                     // إعادة التوجيه لصفحة الأمر
-                    window.location.href = `/hr/academic-placement/${data.order_id}`;
+                    window.location.href = '{{ route('hr.academic-placement.show', 987654321) }}'.replace('987654321', data.order_id);
                 } else {
                     // عرض تفاصيل السجلات غير المكتملة إن وجدت
                     let errorMessage = 'خطأ: ' + data.message;

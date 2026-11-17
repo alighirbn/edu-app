@@ -123,7 +123,8 @@
                 searchResults.classList.add('hidden');
 
                 searchTimeout = setTimeout(() => {
-                    fetch(`/hr/employee-details/search?q=${encodeURIComponent(query)}`)
+                    // ✅ route() بدل مسار ثابت: الموقع يشتغل تحت /edu-app/public/{lang}/
+                    fetch(`{{ route('hr.employee-details.search') }}?q=${encodeURIComponent(query)}`)
                         .then(response => response.json())
                         .then(data => {
                             loadingState.classList.add('hidden');
@@ -137,7 +138,7 @@
                                 `;
                             } else {
                                 resultsContainer.innerHTML = data.map((employee, index) => `
-                                    <a href="/hr/employee-details/${employee.id}"
+                                    <a href="${'{{ route('hr.employee-details.show', 987654321) }}'.replace('987654321', employee.id)}"
                                        data-result-item="${index}"
                                        class="block p-4 hover:bg-gray-50 border-b last:border-b-0 transition-colors">
                                         <div class="flex items-center justify-between">
@@ -145,7 +146,7 @@
                                                 <div class="font-semibold text-gray-900">${employee.full_name}</div>
                                                 <div class="text-sm text-gray-600 mt-1">
                                                     <span class="inline-block ml-4">
-                                                        <span class="text-gray-500">رقم الوظيفة:</span> ${employee.job_number}
+                                                        <span class="text-gray-500">رقم الوظيفة:</span> ${employee.job_number || '-'}
                                                     </span>
                                                     <span class="inline-block ml-4">
                                                         <span class="text-gray-500">المسمى:</span> ${employee.job_title || 'غير محدد'}

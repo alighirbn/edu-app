@@ -966,34 +966,9 @@ class AllowanceCalculationService
      */
     protected function canEmployeeBePromoted(Employee $employee): bool
     {
-        // الدرجة الأولى (أعلى درجة) - لا يمكن ترفيعه
-        if ($employee->job_grade_id <= 1) {
-            return false;
-        }
-
-        // ✅ التحقق من حدود الترفيع حسب الشهادة (جديد)
-        if ($this->promotionLimitService->hasReachedMaxGrade($employee)) {
-            return false;
-        }
-
-        // التحقق من قاعدة الدرجة
-        $gradeRule = JobGradeRule::forGrade($employee->job_grade_id);
-        if (!$gradeRule || !$gradeRule->can_promote) {
-            return false;
-        }
-
-        // ✅ التحقق من وجود عنوان وظيفي تالي
-        $nextJobTitleId = JobTitleRule::getNextJobTitle(
-            $employee->job_title_id,
-            $employee->job_grade_id
-        );
-
-        if (!$nextJobTitleId) {
-            // وصل لسقف مساره الوظيفي
-            return false;
-        }
-
-        // ✅ يمكن ترفيعه
-        return true;
+        // ✅ نفس قرار قائمة الترفيع وحساب تاريخ الترفيع (PromotionLimitService)
+        // ⚠️ قبل كان نقص "العنوان الوظيفي التالي" يخلي الموظف ما يقدر يترفّع، فيكمل بالعلاوات
+        //    بينما قائمة الترفيع تعرضه مستحق ترفيع، فيظهر بالقائمتين سوية
+        return $this->promotionLimitService->canBePromotedStructurally($employee);
     }
 }

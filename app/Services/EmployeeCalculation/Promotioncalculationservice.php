@@ -45,15 +45,12 @@ class PromotionCalculationService
             return null; // الموظف في فترة تسريع، لا يستحق ترفيع حتى ينتهي التسريع
         }
 
-        if ($employee->job_grade_id <= 1) {
+        // ✅ نفس قرار حساب العلاوة وقائمة المستحقين (يشمل حد الشهادة، قبل كان ناقص هنا)
+        if (!$this->promotionLimitService->canBePromotedStructurally($employee)) {
             return null;
         }
 
         $gradeRule = JobGradeRule::forGrade($employee->job_grade_id);
-
-        if (!$gradeRule || !$gradeRule->can_promote) {
-            return null;
-        }
 
         $gradeStartDate = $this->determineGradeStartDate($employee);
         $requiredMonths = $gradeRule->required_months;
@@ -151,22 +148,8 @@ class PromotionCalculationService
      */
     public function isEligibleForPromotion(Employee $employee): bool
     {
-        if ($employee->job_grade_id <= 1) {
-            return false;
-        }
-
-        // ✅ التحقق من حدود الترفيع حسب الشهادة (جديد)
-        if ($this->promotionLimitService->hasReachedMaxGrade($employee)) {
-            return false;
-        }
-
-        $gradeRule = JobGradeRule::forGrade($employee->job_grade_id);
-
-        if (!$gradeRule) {
-            return false;
-        }
-
-        if (!$gradeRule->can_promote) {
+        // ✅ الدرجة 1، حد الشهادة، قاعدة الدرجة: نفس القرار بكل مكان
+        if (!$this->promotionLimitService->canBePromotedStructurally($employee)) {
             return false;
         }
 

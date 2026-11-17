@@ -457,7 +457,7 @@ document.addEventListener('DOMContentLoaded', function() {
     async function monitorImportProgress(batchId) {
         const checkStatus = async () => {
             try {
-                const response = await fetch(`/hr/employee-import/status/${batchId}`, {
+                const response = await fetch('{{ route('hr.employee-import.status', 987654321) }}'.replace('987654321', batchId), {
                     headers: {
                         'X-CSRF-TOKEN': '{{ csrf_token() }}'
                     }
@@ -504,7 +504,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             for (const imp of imports) {
                 try {
-                    const response = await fetch(`/hr/employee-import/status/${imp.batch_id}`, {
+                    const response = await fetch('{{ route('hr.employee-import.status', 987654321) }}'.replace('987654321', imp.batch_id), {
                         headers: {
                             'X-CSRF-TOKEN': '{{ csrf_token() }}'
                         }

@@ -474,6 +474,11 @@
                         rowClass = 'bg-red-50';
                     }
 
+                    // ✅ تنبيه: ما معرّف عنوان وظيفي تالي، فما يدخل الأمر حتى يتصحح العنوان
+                    let titleWarning = emp.has_next_job_title === false
+                        ? `<span class="block mt-1 px-2 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800" title="${emp.next_title_status_text || ''}"><i class="fas fa-exclamation-circle ml-1"></i>لا يوجد عنوان تالي</span>`
+                        : '';
+
                     html += `
                         <tr data-appreciation="${emp.appreciation_count || 0}"
                             data-training-status="${emp.training_status || 'unknown'}"
@@ -481,7 +486,7 @@
                             <td class="px-3 py-2 whitespace-nowrap">${index + 1}</td>
                             <td class="px-3 py-2 whitespace-nowrap">${emp.full_name}</td>
                             <td class="px-3 py-2 whitespace-nowrap">${emp.job_number}</td>
-                            <td class="px-3 py-2 whitespace-nowrap text-xs">${emp.job_title || '-'}</td>
+                            <td class="px-3 py-2 whitespace-nowrap text-xs">${emp.job_title || '-'}${titleWarning}</td>
                             <td class="px-3 py-2 whitespace-nowrap text-xs">${emp.academic_achievement || '-'}</td>
                             <td class="px-3 py-2 whitespace-nowrap">درجة ${emp.job_grade_id}</td>
                             <td class="px-3 py-2 whitespace-nowrap">

@@ -239,7 +239,7 @@
                 searchResultsFilter.classList.remove('hidden');
 
                 searchTimeoutFilter = setTimeout(() => {
-                    fetch(`/hr/employee-details/search?q=${encodeURIComponent(query)}`)
+                    fetch(`{{ route('hr.employee-details.search') }}?q=${encodeURIComponent(query)}`)
                         .then(response => response.json())
                         .then(data => {
                             if (data.length === 0) {

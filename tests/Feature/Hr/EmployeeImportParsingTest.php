@@ -67,6 +67,25 @@ test('the imported baseline does not overwrite the recalculated next allowance d
     expect(DB::table('employees')->where('id', $id)->value('next_allowance_date'))->toStartWith('2026-10-30');
 });
 
+test('a title matched at another grade is resolved on the same ladder', function () {
+    foreach (range(1, 10) as $g) {
+        DB::table('job_grade')->insert(['id' => $g, 'job_grade' => "G{$g}"]);
+    }
+    DB::table('job_categories')->insert(['id' => 19, 'category_name' => 'معاون خدمة']);
+    // نفس سلّم النظام: موظف خدمات (8) → معاون خدمة اقدم (7) → معاون خدمة اقدم (6) → رئيس معاون خدمة اقدم (5)
+    DB::table('job_title')->insert([
+        ['id' => 127, 'job_title' => 'رئيس معاون خدمة اقدم', 'job_category_id' => 19, 'job_grade_id' => 5, 'next_job_title_id' => null],
+        ['id' => 126, 'job_title' => 'معاون خدمة اقدم', 'job_category_id' => 19, 'job_grade_id' => 6, 'next_job_title_id' => 127],
+        ['id' => 125, 'job_title' => 'معاون خدمة اقدم', 'job_category_id' => 19, 'job_grade_id' => 7, 'next_job_title_id' => 126],
+        ['id' => 124, 'job_title' => 'موظف خدمات', 'job_category_id' => 19, 'job_grade_id' => 8, 'next_job_title_id' => 125],
+    ]);
+
+    expect(importCall('findOrCreateJobTitle', 'م.خ.اقدم', 8))->toBe(124)   // للخلف: عنوان الدرجة 8
+        ->and(importCall('findOrCreateJobTitle', 'م.خ.اقدم', 7))->toBe(125)  // نفس الدرجة
+        ->and(importCall('findOrCreateJobTitle', 'موظف خدمات', 6))->toBe(126) // للأمام خطوتين (عنوان قديم بعد ترفيع)
+        ->and(importCall('findOrCreateJobTitle', 'موظف خدمات', 9))->toBe(124); // السلّم ما يوصل: يبقى المطابق مع تحذير
+});
+
 test('abbreviated titles are expanded', function () {
     expect(importCall('expandTitleAbbreviations', 'م.خ.اقدم'))->toBe('معاون خدمة اقدم')
         ->and(importCall('expandTitleAbbreviations', 'م.خ. اقدم'))->toBe('معاون خدمة اقدم')

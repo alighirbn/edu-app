@@ -1226,17 +1226,24 @@ class EmployeeImportService
         // 2. مطابقة كاملة بعد فك الاختصارات وتوحيد المسافات والألف (أ/إ/آ = ا)، ونفضّل نفس الدرجة
         $wanted = $this->normalizeTitleForMatch($this->expandTitleAbbreviations($titleName));
         $candidates = \App\Models\Basic\Employee\Job_Title::query()
-            ->get(['id', 'job_title', 'job_grade_id'])
+            ->get(['id', 'job_title', 'job_grade_id', 'next_job_title_id'])
             ->filter(fn ($t) => $this->normalizeTitleForMatch($t->job_title) === $wanted);
 
         $match = $candidates->firstWhere('job_grade_id', $jobGradeId) ?? $candidates->first();
 
+        // ✅ الاسم مطابق بس بدرجة ثانية: نمشي بنفس السلّم (next_job_title_id) لحد درجة الموظف.
+        // مثال: "م.خ.اقدم" بالدرجة 8 → "معاون خدمة اقدم" (7) ينزل خطوة لـ "موظف خدمات" (8)
         if ($match && $jobGradeId && (int) $match->job_grade_id !== (int) $jobGradeId) {
+            $onLadder = $this->walkTitleLadderToGrade($match, (int) $jobGradeId);
+
             Log::warning('عنوان وظيفي مطابق لكن بدرجة مختلفة', [
                 'job_title' => $titleName,
                 'employee_grade' => $jobGradeId,
                 'title_grade' => $match->job_grade_id,
+                'resolved_on_ladder' => $onLadder?->job_title,
             ]);
+
+            $match = $onLadder ?? $match;
         }
 
         if (!$match) {
@@ -1247,6 +1254,32 @@ class EmployeeImportService
         }
 
         return $this->jobTitlesCache[$cacheKey] = $match?->id;
+    }
+
+    /**
+     * يمشي بسلّم العناوين (next_job_title_id) من عنوان معيّن لحد عنوان بالدرجة المطلوبة.
+     * الدرجة الأعلى = رقم أصغر: للأمام (ترفيع) إذا الموظف أعلى من العنوان، وللخلف إذا أدنى.
+     */
+    protected function walkTitleLadderToGrade($title, int $targetGrade)
+    {
+        $current = $title;
+
+        for ($steps = 0; $steps < 12 && $current; $steps++) {
+            if ((int) $current->job_grade_id === $targetGrade) {
+                return $current;
+            }
+
+            $current = (int) $current->job_grade_id > $targetGrade
+                // الموظف أعلى من العنوان (العنوان قديم بعد ترفيع): العنوان التالي
+                ? ($current->next_job_title_id
+                    ? \App\Models\Basic\Employee\Job_Title::find($current->next_job_title_id, ['id', 'job_title', 'job_grade_id', 'next_job_title_id'])
+                    : null)
+                // الموظف أدنى من العنوان: العنوان اللي يؤدي لهذا العنوان
+                : \App\Models\Basic\Employee\Job_Title::where('next_job_title_id', $current->id)
+                    ->first(['id', 'job_title', 'job_grade_id', 'next_job_title_id']);
+        }
+
+        return null;
     }
 
     /**
