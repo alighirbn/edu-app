@@ -86,32 +86,22 @@ class AllowanceCalculationService
         $allowAfterMaxGrade = config('hr.allowances.allow_after_max_grade', true);
         $absoluteMaxStage = config('hr.allowances.absolute_max_career_stage', null);
 
+        // ✅ إذا اكتمل حد العلاوات والموظف يقدر يترفّع: العلاوة الإضافية لازم تطيح قبل الترفيع.
+        // القرار يُؤخذ بعد حساب تاريخ العلاوة (تحت)، مو بمقارنة now() مع الترفيع،
+        // حتى ما تختفي علاوة مستحقة متأخرة التنفيذ ولا تطلع علاوة بيوم الترفيع.
+        $promotionCutoff = null;
+
         // ✅ التحقق من عدد العلاوات (سواء من السجل أو ضمنية)
         if ($allowancesInGrade >= $gradeRule->max_allowances) {
             // ✅ التحقق: هل يمكن الترفيع؟
             $canPromote = $this->canEmployeeBePromoted($employee);
 
             if ($canPromote) {
-                // ✅ حساب تاريخ الترفيع القادم
-                $promotionService = new PromotionCalculationService();
-                $nextPromotionDate = $promotionService->calculateNextPromotionDate($employee);
-
-                if ($nextPromotionDate) {
-                    // ✅ حساب المدة المتبقية للترفيع بالأشهر
-                    $monthsUntilPromotion = now()->diffInMonths($nextPromotionDate, false);
-
-                    // ✅ الحد الأدنى للأشهر المتبقية قبل منع العلاوات (افتراضياً 12 شهر)
-                    $minMonthsBeforePromotion = config('hr.allowances.min_months_before_promotion_to_stop_allowances', 12);
-
-                    // ✅ إذا كان الترفيع بعيداً ويسمح بعلاوات بعد الحد الأقصى
-                    if ($monthsUntilPromotion >= $minMonthsBeforePromotion && $allowAfterMaxGrade) {
-                        // ✅ السماح بعلاوات إضافية حتى موعد الترفيع
-                        // نستمر في حساب العلاوة
-                    } else {
-                        // الترفيع قريب (خلال أقل من الحد الأدنى) → لا علاوة، يحتاج ترفيع
-                        return null;
-                    }
-                } else {
+                if (!$allowAfterMaxGrade) {
+                    return null;
+                }
+                $promotionCutoff = $this->promotionCutoffDate($employee);
+                if (!$promotionCutoff) {
                     // لا يوجد تاريخ ترفيع محدد → لا علاوة
                     return null;
                 }
@@ -140,24 +130,11 @@ class AllowanceCalculationService
                 $canPromote = $this->canEmployeeBePromoted($employee);
 
                 if ($canPromote) {
-                    // ✅ حساب تاريخ الترفيع القادم
-                    $promotionService = new PromotionCalculationService();
-                    $nextPromotionDate = $promotionService->calculateNextPromotionDate($employee);
-
-                    if ($nextPromotionDate) {
-                        $monthsUntilPromotion = now()->diffInMonths($nextPromotionDate, false);
-                        $minMonthsBeforePromotion = config('hr.allowances.min_months_before_promotion_to_stop_allowances', 12);
-
-                        // ✅ إذا كان الترفيع بعيداً ويسمح بعلاوات بعد الحد الأقصى
-                        if ($monthsUntilPromotion >= $minMonthsBeforePromotion && $allowAfterMaxGrade) {
-                            // ✅ السماح بعلاوات إضافية حتى موعد الترفيع
-                            // نستمر في حساب العلاوة
-                        } else {
-                            // الترفيع قريب → لا علاوة، يحتاج ترفيع
-                            return null;
-                        }
-                    } else {
-                        // لا يوجد تاريخ ترفيع محدد → لا علاوة
+                    if (!$allowAfterMaxGrade) {
+                        return null;
+                    }
+                    $promotionCutoff ??= $this->promotionCutoffDate($employee);
+                    if (!$promotionCutoff) {
                         return null;
                     }
                 } elseif (!$allowAfterMaxGrade) {
@@ -172,24 +149,11 @@ class AllowanceCalculationService
                 $canPromote = $this->canEmployeeBePromoted($employee);
 
                 if ($canPromote) {
-                    // ✅ حساب تاريخ الترفيع القادم
-                    $promotionService = new PromotionCalculationService();
-                    $nextPromotionDate = $promotionService->calculateNextPromotionDate($employee);
-
-                    if ($nextPromotionDate) {
-                        $monthsUntilPromotion = now()->diffInMonths($nextPromotionDate, false);
-                        $minMonthsBeforePromotion = config('hr.allowances.min_months_before_promotion_to_stop_allowances', 12);
-
-                        // ✅ إذا كان الترفيع بعيداً ويسمح بعلاوات بعد الحد الأقصى
-                        if ($monthsUntilPromotion >= $minMonthsBeforePromotion && $allowAfterMaxGrade) {
-                            // ✅ السماح بعلاوات إضافية حتى موعد الترفيع
-                            // نستمر في حساب العلاوة
-                        } else {
-                            // الترفيع قريب → لا علاوة
-                            return null;
-                        }
-                    } else {
-                        // لا يوجد تاريخ ترفيع محدد → لا علاوة
+                    if (!$allowAfterMaxGrade) {
+                        return null;
+                    }
+                    $promotionCutoff ??= $this->promotionCutoffDate($employee);
+                    if (!$promotionCutoff) {
                         return null;
                     }
                 } elseif (!$allowAfterMaxGrade) {
@@ -251,7 +215,30 @@ class AllowanceCalculationService
             $employee->career_stage_id      // فلترة بالمرحلة الحالية
         );
 
+        // ✅ علاوة بعد اكتمال الحد: تنعطى بس إذا تاريخها يسبق الترفيع بالحد الأدنى أو أكثر،
+        // وإلا الاستحقاق القادم ترفيع
+        if ($promotionCutoff && $nextAllowanceDate->gt($promotionCutoff)) {
+            return null;
+        }
+
         return $nextAllowanceDate;
+    }
+
+    /**
+     * آخر تاريخ (شامل) تنعطى بيه علاوة بعد اكتمال حد العلاوات:
+     * تاريخ الترفيع القادم − min_months_before_promotion_to_stop_allowances (افتراضياً 12 شهر).
+     * يُقاس من تاريخ العلاوة نفسها، مو من يوم إعادة الحساب.
+     */
+    protected function promotionCutoffDate(Employee $employee): ?Carbon
+    {
+        $nextPromotionDate = (new PromotionCalculationService())->calculateNextPromotionDate($employee);
+        if (!$nextPromotionDate) {
+            return null;
+        }
+
+        $minMonths = (int) config('hr.allowances.min_months_before_promotion_to_stop_allowances', 12);
+
+        return $nextPromotionDate->copy()->subMonths($minMonths);
     }
 
     /**
