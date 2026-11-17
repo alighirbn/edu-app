@@ -279,11 +279,19 @@ class AppreciationLetterController extends Controller
             true
         );
 
+        // ✅ الكتب الصادرة غير المستعملة وتاريخها قبل المرحلة الحالية = متأخرة (تعود لحدث منفّذ)
+        $late = new \App\Services\EmployeeCalculation\LateAppreciationLetterService();
+        $lateStatuses = collect($letters)
+            ->filter(fn ($letter) => ($letter['status'] ?? null) === 'issued' && empty($letter['usage']['is_used']))
+            ->mapWithKeys(fn ($letter) => [$letter['id'] => $late->plan($employee, AppreciationLetter::find($letter['id']))])
+            ->filter(fn ($plan) => in_array($plan['status'], ['applicable', 'over_cap'], true));
+
         return view('hr.appreciation_letters.employee_letters', compact(
             'employee',
             'letters',
             'year',
-            'effectiveMonths'
+            'effectiveMonths',
+            'lateStatuses'
         ));
     }
 
@@ -358,6 +366,17 @@ class AppreciationLetterController extends Controller
                 async: true
             );
             $message = 'تم إصدار كتاب الشكر بنجاح. ' . ($result['message'] ?? '');
+
+            // ✅ تنبيه: الكتاب يعود لعلاوة/ترفيع منفّذ لبعض الموظفين (ما ينحسب تلقائياً، يحتاج تطبيق)
+            $late = new \App\Services\EmployeeCalculation\LateAppreciationLetterService();
+            $letter->refresh();
+            $lateNames = Employee::whereIn('id', $employeeIds)->get()
+                ->filter(fn ($employee) => $late->plan($employee, $letter)['status'] === 'applicable')
+                ->pluck('full_name');
+            if ($lateNames->isNotEmpty()) {
+                $message .= ' ⚠️ الكتاب يعود لعلاوة أو ترفيع منفّذ لـ: ' . $lateNames->implode('، ')
+                    . '. طبّقه من صفحة كتب الشكر لكل موظف (زر "تطبيق على حدث سابق").';
+            }
         } else {
             $result = $this->recalculationService->recalculateAllEmployees(
                 reason: "issue_letter:{$id}",
@@ -368,5 +387,44 @@ class AppreciationLetterController extends Controller
 
         return redirect()->route('hr.appreciation-letters.show', $letter->id)
             ->with('success', $message);
+    }
+
+    /**
+     * كتاب شكر متأخر: معاينة الأثر على العلاوات/الترفيعات المنفّذة قبل التطبيق
+     */
+    public function lateForm($id, $employeeId)
+    {
+        $letter = AppreciationLetter::findOrFail($id);
+        $employee = Employee::findOrFail($employeeId);
+        $plan = (new \App\Services\EmployeeCalculation\LateAppreciationLetterService())->plan($employee, $letter);
+
+        return view('hr.appreciation_letters.late', compact('letter', 'employee', 'plan'));
+    }
+
+    /**
+     * كتاب شكر متأخر: التطبيق (يزيح الحدث وكل اللي بعده ويعيد الحساب)
+     */
+    public function applyLate(Request $request, $id, $employeeId)
+    {
+        $validated = $request->validate([
+            'order_number' => 'nullable|string|max:100',
+            'order_date' => 'nullable|date',
+        ]);
+
+        $letter = AppreciationLetter::findOrFail($id);
+        $employee = Employee::findOrFail($employeeId);
+
+        $result = (new \App\Services\EmployeeCalculation\LateAppreciationLetterService())->apply(
+            $employee,
+            $letter,
+            auth()->id(),
+            $validated['order_number'] ?? null,
+            $validated['order_date'] ?? null
+        );
+
+        return redirect()->route('hr.appreciation-letters.employee', [
+            'employeeId' => $employee->id,
+            'year' => \Carbon\Carbon::parse($letter->letter_date)->year,
+        ])->with($result['success'] ? 'success' : 'error', $result['message']);
     }
 }

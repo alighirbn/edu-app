@@ -6,6 +6,7 @@ use App\Models\Basic\Employee\Academic_Achievement;
 use App\Models\Basic\Employee\Employee;
 use App\Models\Financial\Salary_Scale;
 use App\Models\HR\AppreciationLetter;
+use App\Models\HR\AppreciationLetterUsage;
 use App\Models\HR\EmployeeImportLog;
 use App\Models\HR\EmployeeImportSource;
 use App\Models\HR\EmployeeLeave;
@@ -1401,6 +1402,7 @@ class EmployeeImportService
             // إنشاء أو تحديث كتب الشكر
             foreach ($letters as $letterData) {
                 $this->createOrUpdateAppreciationLetter($employee, $letterData);
+                $this->markLetterUsedBeforeImport($employee, $letterData);
             }
         } catch (\Exception $e) {
             Log::error('خطأ في معالجة كتب الشكر', [
@@ -1455,6 +1457,40 @@ class EmployeeImportService
         }
 
         return $letters;
+    }
+
+    /**
+     * كتاب بالملف تاريخه قبل بداية المرحلة الحالية = انصرف أصلاً بالاستحقاق اللي وصّل لهذي المرحلة
+     * (تاريخ المرحلة بالملف محسوب بيه). نسجّله مستعمل "قبل الاستيراد" حتى ما ينحسب مرتين
+     * (مثلاً زر "تطبيق على حدث سابق" لكتاب الشكر المتأخر).
+     * used_for = pre_import و months_credited = 0: ما يغيّر أي تاريخ، ولا ينحسب لترفيع الدرجة.
+     */
+    protected function markLetterUsedBeforeImport(Employee $employee, array $letterData): void
+    {
+        if (!$employee->career_stage_date
+            || !\Carbon\Carbon::parse($letterData['letter_date'])->lt(\Carbon\Carbon::parse($employee->career_stage_date))) {
+            return;
+        }
+
+        $letterId = AppreciationLetter::where('letter_number', $letterData['letter_number'])
+            ->whereDate('letter_date', $letterData['letter_date'])
+            ->value('id');
+
+        if (!$letterId || AppreciationLetterUsage::where('appreciation_letter_id', $letterId)->where('employee_id', $employee->id)->exists()) {
+            return;
+        }
+
+        AppreciationLetterUsage::create([
+            'appreciation_letter_id' => $letterId,
+            'employee_id' => $employee->id,
+            'used_for' => 'pre_import',
+            'used_date' => \Carbon\Carbon::parse($employee->career_stage_date)->toDateString(),
+            'year' => \Carbon\Carbon::parse($letterData['letter_date'])->year,
+            'used_at_grade' => $employee->job_grade_id,
+            'used_at_stage' => $employee->career_stage_id,
+            'months_credited' => 0,
+            'selected_by_user' => false,
+        ]);
     }
 
     /**

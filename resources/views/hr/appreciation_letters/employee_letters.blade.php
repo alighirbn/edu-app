@@ -89,30 +89,47 @@
                                         <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">رقم الكتاب</th>
                                         <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">التاريخ</th>
                                         <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">النوع</th>
+                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">الحالة</th>
                                         <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">الإجراءات</th>
                                     </tr>
                                 </thead>
                                 <tbody class="bg-white divide-y divide-gray-200">
+                                    {{-- getEmployeeAppreciationLetters يرجع مصفوفات (مو موديلات) --}}
                                     @foreach($letters as $letter)
-                                        <tr class="hover:bg-gray-50">
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ $letter->id }}</td>
-                                            <td class="px-6 py-4 text-sm text-gray-900">{{ $letter->title }}</td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ $letter->letter_number }}</td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ $letter->letter_date }}</td>
+                                        @php($lateStatus = $lateStatuses[$letter['id']] ?? null)
+                                        <tr class="hover:bg-gray-50 {{ $lateStatus && $lateStatus['status'] === 'applicable' ? 'bg-amber-50' : '' }}">
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ $letter['id'] }}</td>
+                                            <td class="px-6 py-4 text-sm text-gray-900">{{ $letter['title'] }}</td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ $letter['letter_number'] }}</td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ optional($letter['letter_date'])->format('Y-m-d') ?? $letter['letter_date'] }}</td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                @if($letter->type == 'individual')
-                                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
-                                                        فردي
-                                                    </span>
+                                                <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full {{ $letter['type'] === 'فردي' ? 'bg-blue-100 text-blue-800' : 'bg-green-100 text-green-800' }}">
+                                                    {{ $letter['type'] }}
+                                                </span>
+                                                <span class="text-xs text-gray-500">{{ $letter['category'] }}</span>
+                                            </td>
+                                            <td class="px-6 py-4 text-sm">
+                                                @if(($letter['status'] ?? null) !== 'issued')
+                                                    <span class="text-gray-500">مسودة</span>
+                                                @elseif(!empty($letter['usage']['is_used']))
+                                                    <span class="text-gray-500">مستعمل</span>
+                                                @elseif($lateStatus && $lateStatus['status'] === 'applicable')
+                                                    <span class="text-amber-800">يعود لحدث منفّذ</span>
+                                                @elseif($lateStatus && $lateStatus['status'] === 'over_cap')
+                                                    <span class="text-gray-500" title="{{ $lateStatus['message'] }}">متأخر - الحدث واصل السقف</span>
                                                 @else
-                                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
-                                                        جماعي
-                                                    </span>
+                                                    <span class="text-green-700">ينحسب للاستحقاق القادم</span>
                                                 @endif
                                             </td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                                                <a href="{{ route('hr.appreciation-letters.show', $letter->id) }}" 
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2 space-x-reverse">
+                                                <a href="{{ route('hr.appreciation-letters.show', $letter['id']) }}"
                                                    class="text-blue-600 hover:text-blue-900">عرض</a>
+                                                @if($lateStatus && $lateStatus['status'] === 'applicable')
+                                                    @can('hr-appreciation-apply-late')
+                                                        <a href="{{ route('hr.appreciation-letters.late.form', [$letter['id'], $employee->id]) }}"
+                                                           class="text-amber-700 hover:text-amber-900 font-semibold">تطبيق على حدث سابق</a>
+                                                    @endcan
+                                                @endif
                                             </td>
                                         </tr>
                                     @endforeach

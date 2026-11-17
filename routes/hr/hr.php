@@ -452,6 +452,16 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 Route::get('/employee/{employeeId}', [AppreciationLetterController::class, 'employeeLetters'])
                         ->middleware('permission:hr-appreciation-employee-letters')
                         ->name('employee');
+
+                // ✅ كتاب شكر متأخر: معاينة وتطبيق على علاوة/ترفيع منفّذ
+                Route::get('/{id}/late/{employeeId}', [AppreciationLetterController::class, 'lateForm'])
+                        ->whereNumber(['id', 'employeeId'])
+                        ->middleware('permission:hr-appreciation-apply-late')
+                        ->name('late.form');
+                Route::post('/{id}/late/{employeeId}', [AppreciationLetterController::class, 'applyLate'])
+                        ->whereNumber(['id', 'employeeId'])
+                        ->middleware('permission:hr-appreciation-apply-late')
+                        ->name('late.apply');
         });
 
         // العقوبات - Penalties

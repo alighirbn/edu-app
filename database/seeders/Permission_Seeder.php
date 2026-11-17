@@ -290,6 +290,7 @@ class Permission_Seeder extends Seeder
             'hr-career-timeline-show',
             'hr-career-timeline-correct',
             'hr-career-timeline-recalculate',
+            'hr-appreciation-apply-late', // migration: 2026_11_17_000002_add_late_appreciation_letter_permission
 
 
             // ************************ Users ************************

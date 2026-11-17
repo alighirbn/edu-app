@@ -86,6 +86,38 @@ test('a title matched at another grade is resolved on the same ladder', function
         ->and(importCall('findOrCreateJobTitle', 'موظف خدمات', 9))->toBe(124); // السلّم ما يوصل: يبقى المطابق مع تحذير
 });
 
+test('imported letters dated before the stage start are marked used before import (no date change)', function () {
+    foreach (range(1, 10) as $g) {
+        DB::table('job_grade')->insert(['id' => $g, 'job_grade' => "G{$g}"]);
+    }
+    foreach (range(1, 11) as $s) {
+        DB::table('career_stage')->insert(['id' => $s, 'career_stage' => "S{$s}"]);
+    }
+    $nullForeignKeys = array_fill_keys([
+        'academic_achievement_id', 'first_academic_achievement_id', 'agricultural_risk_id', 'assignment_type_id',
+        'children_count_id', 'contract_type_id', 'danager_provision_id', 'driver_allowance_id', 'electric_shock_id',
+        'employee_status_id', 'employment_type_id', 'facility_id', 'gender_id', 'marital_status_id',
+        'mother_language_id', 'nationality_id', 'night_watchman_id', 'scientific_title_stage_id',
+        'security_guard_id', 'spouse_job_id', 'university_service_id',
+    ], null);
+    $id = DB::table('employees')->insertGetId(array_merge($nullForeignKeys, [
+        'full_name' => 'مستورد', 'job_grade_id' => 5, 'career_stage_id' => 3, 'career_stage_date' => '2026-10-18',
+    ]));
+    $employee = \App\Models\Basic\Employee\Employee::find($id);
+
+    importCall('processAppreciationLetters', $employee, ['appreciation_letters' => '(1045 في 8/1/2026) (34601 في 14/11/2026)']);
+
+    $usage = DB::table('appreciation_letter_usage')->where('employee_id', $id)->get();
+    expect($usage)->toHaveCount(1)                                     // قبل المرحلة بس
+        ->and($usage->first()->used_for)->toBe('pre_import')
+        ->and((int) $usage->first()->months_credited)->toBe(0)
+        ->and(DB::table('appreciation_letters')->where('id', $usage->first()->appreciation_letter_id)->value('letter_number'))->toBe('1045');
+
+    // الكتاب المنصرف قبل الاستيراد ما يطلع "متأخر"
+    $letter = \App\Models\HR\AppreciationLetter::where('letter_number', '1045')->first();
+    expect((new \App\Services\EmployeeCalculation\LateAppreciationLetterService())->plan($employee, $letter)['status'])->toBe('already_used');
+});
+
 test('abbreviated titles are expanded', function () {
     expect(importCall('expandTitleAbbreviations', 'م.خ.اقدم'))->toBe('معاون خدمة اقدم')
         ->and(importCall('expandTitleAbbreviations', 'م.خ. اقدم'))->toBe('معاون خدمة اقدم')

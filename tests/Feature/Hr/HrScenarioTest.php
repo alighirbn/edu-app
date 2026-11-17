@@ -350,6 +350,206 @@ test('20 خلص علاواته ووصل حد شهادته: يكمل بالعلا
         ->and($service->getEligibleEmployeesForPromotion([$id])['employees'])->toHaveCount(0);
 });
 
+// ---------------------------------------------------------------- 4.2 تصويب المسار الوظيفي
+
+function scBaseline(int $employeeId): \App\Models\HR\EmployeeCareerTimeline
+{
+    return (new \App\Services\EmployeeCalculation\CareerTimelineService())
+        ->createInitialBaseline(Employee::findOrFail($employeeId));
+}
+
+function scGradeDate(int $employeeId): string
+{
+    return Carbon::parse(Employee::findOrFail($employeeId)->job_grade_date)->toDateString();
+}
+
+test('21 زر إعادة الحساب بالمسار ما يغيّر تاريخ الدرجة', function () {
+    $id = scEmployee();
+    $baseline = scBaseline($id);
+
+    (new \App\Services\EmployeeCalculation\CareerTimelineService())->cascadeRecalculate($baseline->id);
+
+    // قبل الإصلاح: تاريخ الدرجة يصير تاريخ المرحلة (2024-01-01) والترفيع ينزاح سنتين
+    expect(scGradeDate($id))->toBe('2022-01-01')
+        ->and(scDates($id))->toBe(['2025-01-01', '2026-01-01']);
+});
+
+test('22 تصويب تاريخ الحصول على الدرجة ينحفظ ويغيّر الترفيع', function () {
+    $id = scEmployee();
+    $baseline = scBaseline($id);
+
+    (new \App\Services\EmployeeCalculation\CareerTimelineService())
+        ->correctStage($baseline->id, ['imported_job_grade_date' => '2021-06-01']);
+
+    expect(scGradeDate($id))->toBe('2021-06-01')
+        ->and(Carbon::parse(Employee::find($id)->next_promotion_date)->toDateString())->toBe('2025-06-01');
+});
+
+test('23 كتب شكر مختارة بتصويب المرحلة الحالية تنحسب للعلاوة القادمة، ما تضيع', function () {
+    $id = scEmployee();
+    $letter = scLetter($id, '2024-03-01');
+    $baseline = scBaseline($id);
+    expect(scDates($id)[0])->toBe('2024-12-01'); // الكتاب يقدّم شهر
+
+    (new \App\Services\EmployeeCalculation\CareerTimelineService())->correctStage($baseline->id, [
+        'appreciation_letters_details' => [['letter_id' => $letter, 'months' => 1]],
+        'appreciation_letters_count' => 1,
+        'appreciation_months_credited' => 1,
+    ]);
+
+    expect(Carbon::parse(Employee::find($id)->next_allowance_date)->toDateString())->toBe('2024-12-01')
+        ->and(scDates($id)[0])->toBe('2024-12-01');
+});
+
+test('24 التصويب ما يرجّع تاريخ علاوة لموظف استحقاقه القادم ترفيع', function () {
+    DB::table('job_grade_rules')->where('job_grade', 5)->update(['max_allowances' => 2]);
+    $id = scEmployee();
+    $baseline = scBaseline($id);
+    expect(scDates($id))->toBe([null, '2026-01-01']);
+
+    (new \App\Services\EmployeeCalculation\CareerTimelineService())->cascadeRecalculate($baseline->id);
+
+    $e = Employee::find($id);
+    expect($e->next_allowance_date)->toBeNull()
+        ->and(Carbon::parse($e->next_promotion_date)->toDateString())->toBe('2026-01-01');
+});
+
+// ---------------------------------------------------------------- 4.3 كتاب شكر متأخر لحدث منفّذ
+
+function scUserId(): int
+{
+    return \App\Models\User::forceCreate([
+        'name' => 'hr', 'email' => uniqid() . '@test.local', 'password' => bcrypt('x'),
+        'department_id' => 1, 'url_address' => str_repeat('a', 60), 'Status' => 'active',
+    ])->id;
+}
+
+/** موظف بالدرجة 4 مرحلة 2 مع تاريخ: علاوتين بالدرجة 5، ترفيع، علاوة بالدرجة 4 */
+function scEmployeeWithHistory(): int
+{
+    $id = scEmployee([
+        'job_grade_id' => 4, 'career_stage_id' => 2, 'job_title_id' => 3,
+        'job_grade_date' => '2024-01-01', 'career_stage_date' => '2025-01-01',
+    ]);
+    $row = fn ($from, $to, $grade, $date) => ['employee_id' => $id, 'from_career_stage' => $from, 'to_career_stage' => $to,
+        'job_grade_id' => $grade, 'old_salary' => 0, 'new_salary' => 0, 'allowance_date' => $date, 'effective_date' => $date];
+    DB::table('allowance_history')->insert([
+        $row(1, 2, 5, '2022-01-01'),
+        $row(2, 3, 5, '2023-01-01'),
+        $row(1, 2, 4, '2025-01-01'),
+    ]);
+    DB::table('promotion_history')->insert([
+        'employee_id' => $id, 'from_job_grade' => 5, 'to_job_grade' => 4, 'from_career_stage' => 3, 'to_career_stage' => 1,
+        'old_salary' => 0, 'new_salary' => 0, 'promotion_date' => '2024-01-01', 'promotion_type' => 'regular',
+    ]);
+
+    return $id;
+}
+
+function scHistoryDates(int $id): array
+{
+    return [
+        'allowances' => DB::table('allowance_history')->where('employee_id', $id)->orderBy('id')->pluck('allowance_date')->map(fn ($d) => substr($d, 0, 10))->all(),
+        'promotion' => substr(DB::table('promotion_history')->where('employee_id', $id)->value('promotion_date'), 0, 10),
+        'grade_date' => scGradeDate($id),
+        'stage_date' => Carbon::parse(Employee::find($id)->career_stage_date)->toDateString(),
+    ];
+}
+
+test('26 كتاب متأخر لعلاوة منفّذة بأمر: العلاوة والمرحلة والعلاوة الجاية ترجع شهر', function () {
+    $id = scEmployee();
+    scDates($id);
+    $service = new AdministrativeOrderService();
+    $order = $service->createAllowanceOrder([$id]);
+    $service->issueOrder($order['order_id'], 'AO-1', '2025-06-01');
+    $service->executeOrder($order['order_id'], Carbon::parse('2025-06-01'));
+
+    $letter = \App\Models\HR\AppreciationLetter::find(scLetter($id, '2024-06-01'));
+    $result = (new \App\Services\EmployeeCalculation\LateAppreciationLetterService())
+        ->apply(Employee::find($id), $letter, scUserId(), 'COR-1', '2025-06-10');
+
+    expect($result['success'])->toBeTrue()
+        ->and(DB::table('allowance_history')->where('employee_id', $id)->value('allowance_date'))->toStartWith('2024-12-01')
+        ->and(Carbon::parse(Employee::find($id)->career_stage_date)->toDateString())->toBe('2024-12-01')
+        ->and(scDates($id)[0])->toBe('2025-12-01')
+        ->and(DB::table('appreciation_letter_usage')->where('appreciation_letter_id', $letter->id)->value('used_for'))->toBe('allowance')
+        ->and(DB::table('employee_data_corrections')->where('employee_id', $id)->where('field_name', 'late_appreciation_letter')->value('notes'))->toContain('COR-1');
+});
+
+test('27 علاوتين وترفيع: كتاب بفترة العلاوة الثانية يزيحها والترفيع وكل اللي بعده', function () {
+    $id = scEmployeeWithHistory();
+    $letter = \App\Models\HR\AppreciationLetter::find(scLetter($id, '2022-06-01'));
+
+    $result = (new \App\Services\EmployeeCalculation\LateAppreciationLetterService())->apply(Employee::find($id), $letter, scUserId());
+
+    expect($result['success'])->toBeTrue()
+        ->and(scHistoryDates($id))->toBe([
+            'allowances' => ['2022-01-01', '2022-12-01', '2024-12-01'],
+            'promotion' => '2023-12-01',
+            'grade_date' => '2023-12-01',
+            'stage_date' => '2024-12-01',
+        ])
+        // العلاوة الجاية بالدرجة 4 = آخر علاوة + 12، والترفيع الجاي = بداية الدرجة 4 + 4 سنوات
+        ->and(scDates($id))->toBe(['2025-12-01', '2027-12-01']);
+});
+
+test('28 كتاب بالفترة بعد آخر علاوة وقبل الترفيع: يزيح الترفيع واللي بعده بس', function () {
+    $id = scEmployeeWithHistory();
+    $letter = \App\Models\HR\AppreciationLetter::find(scLetter($id, '2023-06-01'));
+
+    $plan = (new \App\Services\EmployeeCalculation\LateAppreciationLetterService())->plan(Employee::find($id), $letter);
+    expect($plan['event']['type'])->toBe('promotion');
+
+    (new \App\Services\EmployeeCalculation\LateAppreciationLetterService())->apply(Employee::find($id), $letter, scUserId());
+
+    expect(scHistoryDates($id))->toBe([
+        'allowances' => ['2022-01-01', '2023-01-01', '2024-12-01'],
+        'promotion' => '2023-12-01',
+        'grade_date' => '2023-12-01',
+        'stage_date' => '2024-12-01',
+    ]);
+});
+
+test('29 العلاوة واصلة السقف (3 كتب): الكتاب ما يتطبق وما يتغيّر شي', function () {
+    $id = scEmployeeWithHistory();
+    foreach (['2022-02-01', '2022-03-01', '2022-04-01'] as $d) {
+        DB::table('appreciation_letter_usage')->insert([
+            'appreciation_letter_id' => scLetter($id, $d), 'employee_id' => $id, 'used_for' => 'allowance',
+            'used_date' => '2023-01-01', 'year' => 2023, 'used_at_grade' => 5, 'used_at_stage' => 2, 'months_credited' => 1,
+        ]);
+    }
+    $letter = \App\Models\HR\AppreciationLetter::find(scLetter($id, '2022-06-01'));
+    $before = scHistoryDates($id);
+
+    $result = (new \App\Services\EmployeeCalculation\LateAppreciationLetterService())->apply(Employee::find($id), $letter, scUserId());
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['status'])->toBe('over_cap')
+        ->and(scHistoryDates($id))->toBe($before)
+        ->and(DB::table('appreciation_letter_usage')->where('appreciation_letter_id', $letter->id)->exists())->toBeFalse();
+});
+
+test('30 موظف مستورد: كتاب قبل بداية مرحلته يرجّع المرحلة والعلاوة الجاية والترفيع', function () {
+    $id = scEmployee();
+    scBaseline($id);
+    $letter = \App\Models\HR\AppreciationLetter::find(scLetter($id, '2023-06-01'));
+
+    $result = (new \App\Services\EmployeeCalculation\LateAppreciationLetterService())->apply(Employee::find($id), $letter, scUserId());
+
+    expect($result['success'])->toBeTrue()
+        ->and(Carbon::parse(Employee::find($id)->career_stage_date)->toDateString())->toBe('2023-12-01')
+        ->and(scGradeDate($id))->toBe('2022-01-01')
+        // الكتاب انصرف لعلاوة بالدرجة 5 فيقدّم ترفيعها شهر
+        ->and(scDates($id))->toBe(['2024-12-01', '2025-12-01']);
+});
+
+test('31 كتاب ضمن المرحلة الحالية: مو متأخر، ينحسب تلقائياً', function () {
+    $id = scEmployee();
+    $letter = \App\Models\HR\AppreciationLetter::find(scLetter($id, '2024-06-01'));
+
+    expect((new \App\Services\EmployeeCalculation\LateAppreciationLetterService())->plan(Employee::find($id), $letter)['status'])->toBe('not_late');
+});
+
 // ---------------------------------------------------------------- 5. أوامر إدارية كاملة
 
 test('17 أمر علاوات: القائمة تاخذ المستحقين فقط، والتنفيذ يحدّث المرحلة والراتب والتواريخ', function () {

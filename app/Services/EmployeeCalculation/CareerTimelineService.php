@@ -494,22 +494,6 @@ class CareerTimelineService
         if ($currentStage) {
             $updateData = [];
 
-            // ✅ تحديث تاريخ استحقاق العلاوة القادمة باستخدام AllowanceCalculationService
-            // لضمان احتساب كتب الشكر والعقوبات والإجازات بشكل صحيح
-            $nextAllowanceDate = $this->allowanceService->calculateNextAllowanceDate($employee);
-            if ($nextAllowanceDate) {
-                $updateData['next_allowance_date'] = $nextAllowanceDate;
-            } elseif ($currentStage->adjusted_eligibility_date) {
-                // Fallback للمسار الوظيفي إذا لم يكن هناك تاريخ محسوب
-                $updateData['next_allowance_date'] = $currentStage->adjusted_eligibility_date;
-            }
-
-            // تحديث تاريخ الترفيع القادم من خدمة الترفيع
-            $nextPromotionDate = $this->promotionService->calculateNextPromotionDate($employee);
-            if ($nextPromotionDate) {
-                $updateData['next_promotion_date'] = $nextPromotionDate;
-            }
-
             // تحديث تاريخ دخول المرحلة الحالية
             if ($currentStage->start_date) {
                 $updateData['career_stage_date'] = $currentStage->start_date;
@@ -526,7 +510,9 @@ class CareerTimelineService
                 $updateData['nominal_salary'] = $currentStage->new_salary;
             }
 
-            // تحديث تاريخ دخول الدرجة (من آخر ترفيع أو التعيين)
+            // تاريخ دخول الدرجة: من آخر ترفيع بالمسار، وإلا من تاريخ الدرجة المستورد/المصحّح بنقطة البداية.
+            // ⚠️ قبل كان ياخذ start_date لأول مدخل (= تاريخ المرحلة للمستوردين)، فكل "إعادة حساب" أو "تصويب"
+            //    يمسح تاريخ الدرجة ويزيح الترفيع سنين، وتصويب "تاريخ الحصول على الدرجة" ما يثبت.
             $lastPromotion = EmployeeCareerTimeline::forEmployee($employee->id)
                 ->where('event_type', EmployeeCareerTimeline::EVENT_PROMOTION)
                 ->orderByDesc('sequence_number')
@@ -535,28 +521,34 @@ class CareerTimelineService
             if ($lastPromotion && $lastPromotion->start_date) {
                 $updateData['job_grade_date'] = $lastPromotion->start_date;
             } else {
-                // إذا لم يوجد ترفيع، نستخدم أول مدخل في المسار أو تاريخ التعيين
-                $firstEntry = EmployeeCareerTimeline::forEmployee($employee->id)
-                    ->orderBy('sequence_number')
-                    ->first();
-
-                if ($firstEntry && $firstEntry->start_date) {
-                    $updateData['job_grade_date'] = $firstEntry->start_date;
-                } elseif ($employee->appointment_date) {
-                    $updateData['job_grade_date'] = $employee->appointment_date;
+                $baseline = EmployeeCareerTimeline::forEmployee($employee->id)->importedBaseline()->first();
+                if ($baseline && $baseline->imported_job_grade_date) {
+                    $updateData['job_grade_date'] = $baseline->imported_job_grade_date;
                 }
+                // غير ذلك: نبقي تاريخ الدرجة الموجود
             }
 
             if (!empty($updateData)) {
                 $employee->update($updateData);
-
-                Log::info("تم تحديث تواريخ الموظف", [
-                    'employee_id' => $employee->id,
-                    'updated_fields' => array_keys($updateData),
-                    'next_allowance_date' => $updateData['next_allowance_date'] ?? null,
-                    'next_promotion_date' => $updateData['next_promotion_date'] ?? null,
-                ]);
             }
+
+            // ✅ التواريخ القادمة بعد تحديث الدرجة والمرحلة، وتنكتب مثل ما تنحسب حتى لو فارغة
+            // (علاوة فارغة = الاستحقاق القادم ترفيع؛ قبل كان ينكتب تاريخ المسار بدالها فيطلع بالقائمتين)
+            $employee->refresh();
+            $employee->update([
+                'next_allowance_date' => $this->allowanceService->calculateNextAllowanceDate($employee),
+                'next_promotion_date' => $this->promotionService->calculateNextPromotionDate($employee),
+                'total_appreciation_months' => $this->appreciationService->getTotalAdvancementMonths($employee),
+                'total_penalty_months' => $this->penaltyService->getTotalDelayMonths($employee),
+                'last_recalculation_date' => now(),
+            ]);
+
+            Log::info("تم تحديث تواريخ الموظف", [
+                'employee_id' => $employee->id,
+                'updated_fields' => array_keys($updateData),
+                'next_allowance_date' => $employee->next_allowance_date,
+                'next_promotion_date' => $employee->next_promotion_date,
+            ]);
         }
     }
 
@@ -727,20 +719,7 @@ class CareerTimelineService
         if (!empty($employeeUpdate)) {
             $employee->update($employeeUpdate);
 
-            // ✅ إعادة حساب next_allowance_date بعد تحديث البيانات
-            $employee->refresh();
-            $nextAllowanceDate = $this->allowanceService->calculateNextAllowanceDate($employee);
-            if ($nextAllowanceDate) {
-                $employee->update(['next_allowance_date' => $nextAllowanceDate]);
-                $employeeUpdate['next_allowance_date'] = $nextAllowanceDate;
-            }
-
-            // ✅ إعادة حساب next_promotion_date أيضاً
-            $nextPromotionDate = $this->promotionService->calculateNextPromotionDate($employee);
-            if ($nextPromotionDate) {
-                $employee->update(['next_promotion_date' => $nextPromotionDate]);
-                $employeeUpdate['next_promotion_date'] = $nextPromotionDate;
-            }
+            // التواريخ القادمة تنحسب بـ updateEmployeeDates (يشتغل بعدها مباشرة ضمن cascadeRecalculate)
 
             Log::info("تم تحديث سجل الموظف من التصحيح", [
                 'employee_id' => $employee->id,
@@ -784,7 +763,13 @@ class CareerTimelineService
                 ->delete();
         }
 
-        // إضافة استخدامات الكتب الجديدة
+        // ✅ المرحلة الحالية: الكتب ما تنسجّل "مستعملة" هسه. تنحسب للعلاوة/الترفيع القادم وتنصرف عند تنفيذ الأمر.
+        // قبل كانت تنسجّل مستعملة، فالحساب الحقيقي يتجاهلها والموظف يخسرها بدل ما تقدّمه.
+        if ($entry->is_current_stage) {
+            return;
+        }
+
+        // إضافة استخدامات الكتب الجديدة (مرحلة سابقة: الكتب انصرفت بيها)
         $lettersToAdd = array_diff($newLetterIds, $oldLetterIds);
         foreach ($lettersToAdd as $letterId) {
             $letterDetail = collect($newLettersDetails)
