@@ -1,7 +1,7 @@
 # موديول الموارد البشرية (HR)
 
 > مرجع للجلسات القادمة. يوثّق الحدود بين الطبقات ونقاط الدخول فقط، مو كل دالة.
-> آخر تحديث: 2026-11-17.
+> آخر تحديث: 2026-11-18.
 
 ## 1. الغرض وأهم الميزات
 
@@ -225,7 +225,7 @@ Artisan: `employees:recalculate`، `employees:import`، `acceleration:process`،
 17. **Lock عالق:** إذا انقطع طلب إعادة حساب مباشر بالنص (timeout أو خطأ fatal)، يبقى `RecalculationLock` على `processing` ويمنع أي إعادة حساب جماعية بعدها ("يوجد عملية قيد التنفيذ"). الحل `php artisan recalculation:clean-old` أو تحديث الـ lock يدوياً لـ `failed`. الحد الزمني للتنفيذ المباشر 600 ثانية.
 19. **سؤال مفتوح (قرار قانوني):** كتاب شكر صادر بالدرجة الحالية بس **قبل** دخول المرحلة الحالية وما انستعمل، ما ينحسب لا للعلاوة ولا للترفيع (`calculateAdvancementMonthsForPromotion` تحسب غير المستعمل من `career_stage_date` بس). شوف حالة 06 بـ `HrScenarioTest`.
 21. ✅ **انصلح (2026-11-17):** `CareerTimelineService::createInitialBaseline` كان يكتب `next_allowance_date = تاريخ المرحلة + 12` **بعد** إعادة الحساب، فيمسح أثر كتب الشكر والعقوبات لكل موظف مستورد، ويخفي الموظفين اللي استحقاقهم القادم ترفيع.
-20. `createAllowanceOrder`/`createPromotionOrder` يرجعون بدون `rollBack` إذا ماكو مستحقين، فتبقى transaction مفتوحة لآخر الطلب.
+20. ✅ **انصلح (2026-11-18):** `createAllowanceOrder`/`createPromotionOrder` كانوا يرجعون بدون `rollBack` إذا ماكو مستحقين (transaction مفتوحة لآخر الطلب)، وإذا كل المستحقين ما إلهم راتب بالسلّم كانوا يعملون `commit` قبل فحص `detailsAdded === 0`، فيبقى **أمر مسودة فارغ** بالقاعدة. هسه الحالتين `rollBack`، ومثبّت بـ `AdministrativeOrderCreationTest`. (فحصت `edu`: ماكو أوامر فارغة.)
 18. ✅ **انصلح (2026-11-17):** `last_recalculation_date` و`carried_service_months` ما كانوا بـ `Employee::$fillable`، فكانوا ينحذفون بصمت من كل `update()`. أي كود قديم يعتمد على `last_recalculation_date` كان يشوفه `null`.
 13. `ProcessDailyPromotionsAndAllowancesJob` و`acceleration:process` غير مجدولين، فالتحديث التلقائي اليومي **ما يصير**.
 14. ✅ **انصلح (2026-11-17):** تنفيذ الأمر الإداري كان عنده حساب inline منفصل (الترفيع دائماً 48 شهر، والعلاوة بعد الترفيع على الدرجة القديمة، وما يحدّث `next_promotion_date` بعد العلاوة)، وكان يستعمل `hiring_date` غير الموجود، ويقرأ بداية الدرجة القديمة بعد ما تتحدث فما ينسجل استخدام كتب الشكر. الإصلاح شال الحساب المكرر والكود الميت (`executeOrderDetail`، `executeAllowanceDetail`، `executePromotionDetail`، `calculateNext*DateInline`)، والتفاصيل بالقسم 4.1.

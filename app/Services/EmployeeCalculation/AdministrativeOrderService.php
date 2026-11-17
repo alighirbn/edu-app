@@ -175,6 +175,7 @@ class AdministrativeOrderService
             $eligibleEmployees = $result['employees'];
 
             if ($eligibleEmployees->isEmpty()) {
+                DB::rollBack();
                 return [
                     'success' => false,
                     'message' => 'لا يوجد موظفين مستحقين للعلاوة حالياً',
@@ -281,14 +282,16 @@ class AdministrativeOrderService
                 }
             }
 
-            DB::commit();
-
+            // ✅ بدون تفاصيل: نلغي الأمر بدل ما يبقى أمر مسودة فارغ بالقاعدة
             if ($detailsAdded === 0) {
+                DB::rollBack();
                 return [
                     'success' => false,
                     'message' => 'تعذر إنشاء القائمة، لعدم توفر بيانات سلم رواتب مناسبة للموظفين المستحقين.',
                 ];
             }
+
+            DB::commit();
 
             return [
                 'success'          => true,
@@ -321,6 +324,7 @@ class AdministrativeOrderService
             $eligibleEmployees = $result['employees'];
 
             if ($eligibleEmployees->isEmpty()) {
+                DB::rollBack();
                 return [
                     'success' => false,
                     'message' => 'لا يوجد موظفين مستحقين للترفيع حالياً',
@@ -438,14 +442,15 @@ class AdministrativeOrderService
                 }
             }
 
-            DB::commit();
-
             if ($detailsAdded === 0) {
+                DB::rollBack();
                 return [
                     'success' => false,
                     'message' => 'تعذر إنشاء قائمة الترفيعات، لعدم توفر بيانات سلم رواتب مناسبة للموظفين المستحقين.',
                 ];
             }
+
+            DB::commit();
 
             return [
                 'success'          => true,
