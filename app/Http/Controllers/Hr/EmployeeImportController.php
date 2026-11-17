@@ -66,20 +66,54 @@ class EmployeeImportController extends Controller
             'user_id' => auth()->id(),
         ]);
 
-        // إرسال المهمة إلى Queue للمعالجة في الخلفية
-        ImportEmployeesJob::dispatch(
-            $fullPath,
-            $request->input('strategy'),
-            auth()->id(),
-            $importLog->id
-        );
+        $ok = $this->runImport($fullPath, $request->input('strategy'), $importLog->id);
 
         return response()->json([
-            'success' => true,
-            'message' => 'تم رفع الملف بنجاح. جاري المعالجة في الخلفية...',
+            'success' => $ok,
+            'message' => $this->importMessage($ok, $importLog->id),
             'import_log_id' => $importLog->id,
             'batch_id' => $importLog->batch_id,
         ]);
+    }
+
+    /**
+     * تشغيل الاستيراد: بالخلفية إذا config('hr.use_queue')، وإلا مباشرة داخل الطلب.
+     * يرجع false إذا فشل التنفيذ المباشر (السجل ينعلّم failed داخل الـ Job).
+     */
+    private function runImport(string $fullPath, string $strategy, int $importLogId): bool
+    {
+        if (config('hr.use_queue', false)) {
+            ImportEmployeesJob::dispatch($fullPath, $strategy, auth()->id(), $importLogId);
+            return true;
+        }
+
+        @set_time_limit(0);
+
+        try {
+            ImportEmployeesJob::dispatchSync($fullPath, $strategy, auth()->id(), $importLogId);
+            return true;
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('فشل الاستيراد المباشر', [
+                'import_log_id' => $importLogId,
+                'error' => $e->getMessage(),
+            ]);
+            return false;
+        }
+    }
+
+    private function importMessage(bool $ok, int $importLogId): string
+    {
+        if (config('hr.use_queue', false)) {
+            return 'تم رفع الملف بنجاح. جاري المعالجة في الخلفية...';
+        }
+
+        if (!$ok) {
+            // markAsFailed يخزن السبب بـ notes
+            $error = EmployeeImportLog::find($importLogId)?->notes;
+            return 'فشل الاستيراد' . ($error ? ': ' . $error : '');
+        }
+
+        return 'تم الاستيراد بنجاح';
     }
 
     /**
@@ -110,24 +144,23 @@ class EmployeeImportController extends Controller
                 'user_id' => auth()->id(),
             ]);
 
-            // إرسال المهمة إلى Queue
-            ImportEmployeesJob::dispatch(
-                $fullPath,
-                $request->input('strategy'),
-                auth()->id(),
-                $importLog->id
-            );
+            $ok = $this->runImport($fullPath, $request->input('strategy'), $importLog->id);
 
             $importLogs[] = [
                 'id' => $importLog->id,
                 'batch_id' => $importLog->batch_id,
                 'file_name' => $fileName,
+                'success' => $ok,
             ];
         }
 
+        $failed = count(array_filter($importLogs, fn ($log) => !$log['success']));
+
         return response()->json([
-            'success' => true,
-            'message' => 'تم رفع الملفات بنجاح. جاري المعالجة في الخلفية...',
+            'success' => $failed === 0,
+            'message' => config('hr.use_queue', false)
+                ? 'تم رفع الملفات بنجاح. جاري المعالجة في الخلفية...'
+                : ($failed === 0 ? 'تم استيراد جميع الملفات بنجاح' : "فشل استيراد {$failed} من " . count($importLogs) . ' ملف'),
             'imports' => $importLogs,
         ]);
     }

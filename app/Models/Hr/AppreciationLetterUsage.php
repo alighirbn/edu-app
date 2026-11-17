@@ -223,7 +223,8 @@ class AppreciationLetterUsage extends Model
         Carbon $penaltyDate
     ) {
         // الحصول على كتب الشكر الصادرة بتاريخ العقوبة أو بعدها والمنطبقة على الموظف
-        $availableLetters = AppreciationLetter::where('letter_date', '>=', $penaltyDate)
+        $availableLetters = AppreciationLetter::issued()
+            ->where('letter_date', '>=', $penaltyDate)
             ->orderBy('letter_date', 'desc')
             ->get()
             ->filter(function ($letter) use ($employee) {
@@ -252,6 +253,10 @@ class AppreciationLetterUsage extends Model
 
         if (!$letter) {
             return [false, 'كتاب الشكر غير موجود'];
+        }
+
+        if ($letter->status !== 'issued') {
+            return [false, 'كتاب الشكر غير صادر بعد (مسودة)'];
         }
 
         // التحقق من التاريخ (يجب أن يكون تاريخ الكتاب >= تاريخ العقوبة)

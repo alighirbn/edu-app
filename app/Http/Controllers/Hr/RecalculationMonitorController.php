@@ -354,7 +354,7 @@ class RecalculationMonitorController extends Controller
                     reason: 'manual_all',
                     async: true
                 );
-                $message = "تم إرسال Jobs لإعادة حساب جميع الموظفين. {$result['message']}";
+                $message = $result['message'];
                 break;
 
             case 'facility':
@@ -362,7 +362,7 @@ class RecalculationMonitorController extends Controller
                     $validated['facility_id'],
                     async: true
                 );
-                $message = "تم إرسال Jobs لإعادة حساب موظفي الدائرة. {$result['message']}";
+                $message = $result['message'];
                 break;
 
             case 'employees':
@@ -370,7 +370,7 @@ class RecalculationMonitorController extends Controller
                     $validated['employee_ids'],
                     async: true
                 );
-                $message = "تم إرسال Jobs لإعادة حساب " . count($validated['employee_ids']) . " موظف";
+                $message = $result['message'];
                 break;
 
             default:

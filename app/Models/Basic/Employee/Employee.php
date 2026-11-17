@@ -355,6 +355,8 @@ class Employee extends Model
         'promotion_credit_months',
         'total_appreciation_months',
         'total_penalty_months',
+        'last_recalculation_date', // كانت تنحذف بصمت من كل update() لأنها مو بـ fillable
+        'carried_service_months',  // نفس الشي (executePromotion يصفّرها)
         'has_complete_career_history',
 
         //political_dismissal

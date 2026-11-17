@@ -33,163 +33,6 @@ class AdministrativeOrderService
     }
 
     /**
-     * ✅ تنفيذ علاوة - مع تسجيل استخدام كتب الشكر (محدّث مع حساب مباشر)
-     */
-    private function executeAllowanceDetail(
-        Employee $employee,
-        AdministrativeOrderDetail $detail,
-        AdministrativeOrder $order,
-        Carbon $executionDate
-    ): array {
-        // ✅ تحديد تاريخ المرحلة الجديدة حسب الإعدادات
-        $newCareerStageDate = $this->determineAllowanceDate(
-            $detail,
-            $employee,
-            $order,
-            $executionDate
-        );
-
-        // تسجيل في سجل العلاوات
-        AllowanceHistory::create([
-            'employee_id'        => $employee->id,
-            'from_career_stage'  => $detail->from_career_stage,
-            'to_career_stage'    => $detail->to_career_stage,
-            'job_grade_id'       => $detail->to_job_grade,
-            'old_salary'         => $detail->old_salary,
-            'new_salary'         => $detail->new_salary,
-            'allowance_date'     => $newCareerStageDate, // ✅ تاريخ الاستحقاق
-            'effective_date'     => $executionDate,      // تاريخ التنفيذ الفعلي
-            'notes'              => "تنفيذ أمر إداري رقم {$order->order_number}",
-        ]);
-
-        // ✅ تسجيل استخدام كتب الشكر أولاً (قبل حساب التاريخ القادم)
-        $this->recordAppreciationUsageForAllowance($employee, $order, $newCareerStageDate);
-
-        // ✅ حساب تاريخ العلاوة القادمة بعد تسجيل كتب الشكر (لتجنب التكرار)
-        $nextAllowanceDate = $this->calculateNextAllowanceDateInline(
-            $employee,
-            $detail->to_career_stage,
-            $newCareerStageDate
-        );
-
-        // تحديث بيانات الموظف
-        $employee->update([
-            'career_stage_id'      => $detail->to_career_stage,
-            'nominal_salary'       => $detail->new_salary,
-            'career_stage_date'    => $newCareerStageDate, // ✅ تاريخ الاستحقاق وليس التنفيذ
-            'next_allowance_date'  => $nextAllowanceDate,  // ✅ محسوب بعد تسجيل كتب الشكر
-            'last_recalculation_date' => now(),
-        ]);
-
-        return [
-            'success' => true,
-            'message' => 'تم تنفيذ العلاوة بنجاح',
-        ];
-    }
-
-    /**
-     * ✅ تنفيذ ترفيع - مع تسجيل استخدام كتب الشكر وتحديث العنوان الوظيفي (محدّث مع حساب مباشر)
-     */
-    private function executePromotionDetail(
-        Employee $employee,
-        AdministrativeOrderDetail $detail,
-        AdministrativeOrder $order,
-        Carbon $executionDate
-    ): array {
-        // ✅ حفظ معرف الدرجة والعنوان القديم قبل التحديث
-        $oldJobGradeId = $employee->job_grade_id;
-        $oldJobTitleId = $employee->job_title_id;
-
-        // ✅ تحديد تاريخ الدرجة الجديدة حسب الإعدادات
-        $newJobGradeDate = $this->determinePromotionDate(
-            $detail,
-            $employee,
-            $order,
-            $executionDate
-        );
-
-        // ✅ تحديث العنوان الوظيفي
-        $newJobTitleId = $this->promotionService->updateJobTitleOnPromotion(
-            $employee,
-            $detail->to_job_grade
-        );
-
-        // ✅ حساب تاريخ الترفيع القادم مباشرة
-        $nextPromotionDate = $this->calculateNextPromotionDateInline(
-            $employee,
-            $detail->to_job_grade,
-            $detail->to_career_stage,
-            $newJobGradeDate
-        );
-
-        // ✅ حساب تاريخ العلاوة القادمة بعد الترفيع
-        $nextAllowanceDate = $this->calculateNextAllowanceDateInline(
-            $employee,
-            $detail->to_career_stage,
-            $newJobGradeDate
-        );
-
-        // تحديث بيانات الموظف
-        $updateData = [
-            'job_grade_id'           => $detail->to_job_grade,
-            'career_stage_id'        => $detail->to_career_stage,
-            'nominal_salary'         => $detail->new_salary,
-            'job_grade_date'         => $newJobGradeDate,
-            'career_stage_date'      => $newJobGradeDate,
-            'next_promotion_date'    => $nextPromotionDate,  // ✅ محسوب مباشرة
-            'next_allowance_date'    => $nextAllowanceDate,  // ✅ محسوب مباشرة
-            'last_recalculation_date' => now(),
-        ];
-
-        // ✅ إضافة العنوان الوظيفي الجديد إذا وُجد
-        if ($newJobTitleId) {
-            $updateData['job_title_id'] = $newJobTitleId;
-        }
-
-        $employee->update($updateData);
-
-        // تسجيل في سجل الترفيعات
-        PromotionHistory::create([
-            'employee_id'        => $employee->id,
-            'from_job_grade'     => $detail->from_job_grade,
-            'to_job_grade'       => $detail->to_job_grade,
-            'from_career_stage'  => $detail->from_career_stage,
-            'to_career_stage'    => $detail->to_career_stage,
-            'old_salary'         => $detail->old_salary,
-            'new_salary'         => $detail->new_salary,
-            'promotion_date'     => $newJobGradeDate,
-            'promotion_type'     => 'regular',
-            'order_number'       => $order->order_number,
-            'order_date'         => $order->order_date,
-            'notes'              => 'ترفيع دوري',
-        ]);
-
-        // ✅ تسجيل استخدام كتب الشكر (باستخدام الدرجة القديمة وتاريخ الاستحقاق)
-        $this->recordAppreciationUsageForPromotion($employee, $order, $newJobGradeDate, $oldJobGradeId);
-
-        // ✅ لا حاجة لإعادة الحساب المنفصلة - تم الحساب أعلاه
-
-        // ✅ Log التحديث
-        if ($newJobTitleId && $newJobTitleId !== $oldJobTitleId) {
-            Log::info("تم تحديث العنوان الوظيفي عند الترفيع", [
-                'employee_id' => $employee->id,
-                'old_job_title_id' => $oldJobTitleId,
-                'new_job_title_id' => $newJobTitleId,
-                'order_id' => $order->id,
-            ]);
-        }
-
-        return [
-            'success' => true,
-            'message' => 'تم تنفيذ الترفيع بنجاح',
-            'job_title_updated' => $newJobTitleId && $newJobTitleId !== $oldJobTitleId,
-        ];
-    }
-
-
-
-
-    /**
      * ✅ تسجيل استخدام كتب الشكر للعلاوة (محدّث - يستخدم AppreciationService)
      *
      * القواعد:
@@ -235,18 +78,15 @@ class AdministrativeOrderService
      *
      * @param Employee $employee
      * @param AdministrativeOrder $order
-     * @param Carbon $executionDate
+     * @param Carbon $gradeStartDate تاريخ بداية الدرجة القديمة (يُحسب قبل تحديث بيانات الموظف)
      * @param int $oldJobGradeId معرف الدرجة القديمة (قبل التحديث)
      */
     private function recordAppreciationUsageForPromotion(
         Employee $employee,
         AdministrativeOrder $order,
-        Carbon $executionDate,
+        Carbon $gradeStartDate,
         int $oldJobGradeId
     ): void {
-        // ✅ تحديد تاريخ بداية الدرجة القديمة
-        $gradeStartDate = $this->determineGradeStartDateForOldGrade($employee->id, $oldJobGradeId);
-
         // ✅ تسجيل كتب الشكر التي تاريخها >= تاريخ بداية الدرجة
         $this->appreciationService->recordLetterUsageForOrder(
             $employee,
@@ -276,7 +116,7 @@ class AdministrativeOrderService
             return Carbon::parse($employee->job_grade_date);
         }
 
-        return Carbon::parse($employee->hiring_date);
+        return Carbon::parse($employee->appointment_date);
     }
 
     /**
@@ -299,7 +139,26 @@ class AdministrativeOrderService
             return Carbon::parse($employee->job_grade_date);
         }
 
-        return Carbon::parse($employee->hiring_date);
+        return Carbon::parse($employee->appointment_date);
+    }
+
+    /**
+     * ✅ تحديث التواريخ المحسوبة للموظف بنفس منطق EmployeeRecalculationService::recalculateSingleEmployee
+     *
+     * يُستدعى بعد تحديث الدرجة/المرحلة وتسجيل السجل وكتب الشكر.
+     * بعكس recalculateSingleEmployee: يرمي exception عند الفشل (حتى يرجع savepoint الموظف) بدل ما يفشل بصمت.
+     */
+    private function refreshCalculatedDates(Employee $employee): void
+    {
+        $employee->refresh();
+
+        $employee->update([
+            'next_allowance_date'       => $this->allowanceService->calculateNextAllowanceDate($employee),
+            'next_promotion_date'       => $this->promotionService->calculateNextPromotionDate($employee),
+            'total_appreciation_months' => $this->appreciationService->getTotalAdvancementMonths($employee),
+            'total_penalty_months'      => $this->penaltyService->getTotalDelayMonths($employee),
+            'last_recalculation_date'   => now(),
+        ]);
     }
 
     /**
@@ -925,30 +784,6 @@ class AdministrativeOrderService
     }
 
     /**
-     * تنفيذ تفصيل واحد من الأمر
-     */
-    private function executeOrderDetail(
-        AdministrativeOrderDetail $detail,
-        AdministrativeOrder $order,
-        Carbon $executionDate
-    ): array {
-        try {
-            $employee = $detail->employee;
-
-            if ($order->order_type === 'allowance') {
-                return $this->executeAllowanceDetail($employee, $detail, $order, $executionDate);
-            }
-
-            return $this->executePromotionDetail($employee, $detail, $order, $executionDate);
-        } catch (\Exception $e) {
-            return [
-                'success' => false,
-                'message' => $e->getMessage(),
-            ];
-        }
-    }
-
-    /**
      * ⚡ تنفيذ تفصيل محسّن (مع خيار تعطيل إعادة الحساب)
      */
     private function executeOrderDetailOptimized(
@@ -959,23 +794,26 @@ class AdministrativeOrderService
         bool $shouldRecalculate = false
     ): array {
         try {
-            if ($order->order_type === 'allowance') {
-                return $this->executeAllowanceDetailOptimized(
+            // ✅ savepoint لكل موظف: إذا فشل، تنلغي كل كتاباته فقط وتكمل الدفعة
+            return DB::transaction(function () use ($employee, $detail, $order, $executionDate, $shouldRecalculate) {
+                if ($order->order_type === 'allowance') {
+                    return $this->executeAllowanceDetailOptimized(
+                        $employee,
+                        $detail,
+                        $order,
+                        $executionDate,
+                        $shouldRecalculate
+                    );
+                }
+
+                return $this->executePromotionDetailOptimized(
                     $employee,
                     $detail,
                     $order,
                     $executionDate,
                     $shouldRecalculate
                 );
-            }
-
-            return $this->executePromotionDetailOptimized(
-                $employee,
-                $detail,
-                $order,
-                $executionDate,
-                $shouldRecalculate
-            );
+            });
         } catch (\Exception $e) {
             return [
                 'success' => false,
@@ -1015,24 +853,17 @@ class AdministrativeOrderService
             'notes'              => "تنفيذ أمر إداري رقم {$order->administrative_order_number}",
         ]);
 
-        // ✅ تسجيل استخدام كتب الشكر أولاً (قبل حساب التاريخ القادم)
+        // ✅ تسجيل استخدام كتب الشكر أولاً (قبل حساب التاريخ القادم، وقبل تغيير career_stage_date)
         $this->recordAppreciationUsageForAllowance($employee, $order, $newCareerStageDate);
 
-        // ✅ حساب تاريخ العلاوة القادمة بعد تسجيل كتب الشكر (لتجنب التكرار)
-        $nextAllowanceDate = $this->calculateNextAllowanceDateInline(
-            $employee,
-            $detail->to_career_stage,
-            $newCareerStageDate
-        );
-
-        // تحديث بيانات الموظف (مع التاريخ التالي)
         $employee->update([
             'career_stage_id'      => $detail->to_career_stage,
             'nominal_salary'       => $detail->new_salary,
             'career_stage_date'    => $newCareerStageDate,
-            'next_allowance_date'  => $nextAllowanceDate, // ✅ محسوب بعد تسجيل كتب الشكر
-            'last_recalculation_date' => now(),
         ]);
+
+        // ✅ نفس حساب إعادة الحساب العادية (بعد تسجيل السجل وكتب الشكر)
+        $this->refreshCalculatedDates($employee);
 
         // ✅ إضافة حدث للمسار الوظيفي
         try {
@@ -1075,6 +906,9 @@ class AdministrativeOrderService
         $oldJobGradeId = $employee->job_grade_id;
         $oldJobTitleId = $employee->job_title_id;
 
+        // ✅ بداية الدرجة القديمة لازم تنحسب قبل تحديث job_grade_date (لتسجيل كتب الشكر)
+        $oldGradeStartDate = $this->determineGradeStartDateForOldGrade($employee->id, $oldJobGradeId);
+
         // ✅ تحديد تاريخ الدرجة الجديدة حسب الإعدادات
         $newJobGradeDate = $this->determinePromotionDate(
             $detail,
@@ -1088,30 +922,12 @@ class AdministrativeOrderService
             $detail->to_job_grade
         );
 
-        // ✅ حساب تاريخ الترفيع القادم مباشرة
-        $nextPromotionDate = $this->calculateNextPromotionDateInline(
-            $employee,
-            $detail->to_job_grade,
-            $detail->to_career_stage,
-            $newJobGradeDate
-        );
-
-        // ✅ حساب تاريخ العلاوة القادمة بعد الترفيع
-        $nextAllowanceDate = $this->calculateNextAllowanceDateInline(
-            $employee,
-            $detail->to_career_stage,
-            $newJobGradeDate
-        );
-
         $updateData = [
             'job_grade_id'           => $detail->to_job_grade,
             'career_stage_id'        => $detail->to_career_stage,
             'nominal_salary'         => $detail->new_salary,
             'job_grade_date'         => $newJobGradeDate,
             'career_stage_date'      => $newJobGradeDate,
-            'next_promotion_date'    => $nextPromotionDate,  // ✅ محسوب مباشرة
-            'next_allowance_date'    => $nextAllowanceDate,  // ✅ محسوب مباشرة
-            'last_recalculation_date' => now(),
         ];
 
         if ($newJobTitleId) {
@@ -1135,7 +951,10 @@ class AdministrativeOrderService
             'notes'              => 'ترفيع دوري',
         ]);
 
-        $this->recordAppreciationUsageForPromotion($employee, $order, $newJobGradeDate, $oldJobGradeId);
+        $this->recordAppreciationUsageForPromotion($employee, $order, $oldGradeStartDate, $oldJobGradeId);
+
+        // ✅ نفس حساب إعادة الحساب العادية (بعد تحديث الدرجة وتسجيل السجل وكتب الشكر)
+        $this->refreshCalculatedDates($employee);
 
         // ✅ إضافة حدث للمسار الوظيفي
         try {
@@ -1214,170 +1033,6 @@ class AdministrativeOrderService
                 }
             }
         }
-    }
-
-    /**
-     * ⚡ حساب تاريخ العلاوة القادمة بشكل مباشر (Inline - محسّن)
-     *
-     * ✅ محدّث ليتطابق مع منطق AllowanceCalculationService.calculateNextAllowanceDate
-     *
-     * @param Employee $employee
-     * @param int $newCareerStageId المرحلة الجديدة بعد العلاوة
-     * @param Carbon $newCareerStageDate تاريخ المرحلة الجديدة
-     * @return Carbon|null
-     */
-    private function calculateNextAllowanceDateInline(
-        Employee $employee,
-        int $newCareerStageId,
-        Carbon $newCareerStageDate
-    ): ?Carbon {
-        // التحقق من قاعدة الدرجة
-        $gradeRule = JobGradeRule::forGrade($employee->job_grade_id);
-        if (!$gradeRule) {
-            return null;
-        }
-
-        // ✅ الحصول على الإعدادات من config
-        $maxCareerStage = config('hr.allowances.max_career_stage', 11);
-        $allowAfterMaxGrade = config('hr.allowances.allow_after_max_grade', true);
-
-        // التحقق من عدد العلاوات في الدرجة
-        $allowancesInGrade = AllowanceHistory::where('employee_id', $employee->id)
-            ->where('job_grade_id', $employee->job_grade_id)
-            ->count() + 1; // +1 لأننا أضفنا علاوة جديدة للتو
-
-        // التحقق من الوصول للحد الأقصى
-        if ($allowancesInGrade >= $gradeRule->max_allowances) {
-            // التحقق من إمكانية الترفيع
-            if ($employee->job_grade_id > 1 && $gradeRule->can_promote) {
-                return null; // يحتاج ترفيع
-            } elseif (!$allowAfterMaxGrade) {
-                return null; // لا يسمح بعلاوة بعد الحد الأقصى
-            }
-        }
-
-        // التحقق من المرحلة القصوى
-        if ($newCareerStageId >= $maxCareerStage) {
-            if ($employee->job_grade_id > 1 && $gradeRule->can_promote) {
-                return null; // يحتاج ترفيع
-            } elseif (!$allowAfterMaxGrade) {
-                return null;
-            }
-        }
-
-        // حساب الأشهر المطلوبة
-        $baseMonths = 12;
-
-        // ✅ حساب القدم من كتب الشكر (مع التحقق من الاستخدام السابق)
-        $advancementMonths = $this->appreciationService->calculateAdvancementMonths(
-            $employee,
-            $newCareerStageDate,
-            'allowance',
-            true // ✅ التحقق من الاستخدام السابق
-        );
-
-        // حساب التأخير من العقوبات (مع فلترة بالدرجة والمرحلة الجديدة)
-        $delayMonths = $this->penaltyService->calculateDelayMonths(
-            $employee,
-            $newCareerStageDate,
-            'allowance',
-            true,                           // applySeverestRule
-            $employee->job_grade_id,        // فلترة بالدرجة
-            $newCareerStageId               // فلترة بالمرحلة الجديدة
-        );
-
-        $totalMonths = $baseMonths - $advancementMonths + $delayMonths;
-
-        // حساب التاريخ التالي
-        $nextDate = $newCareerStageDate->copy()->addMonths($totalMonths);
-
-        // ✅ تعديل حسب الإجازات (مع تمرير startDate)
-        $leaveService = new LeaveService();
-        $nextDate = $leaveService->adjustDateForLeaves(
-            $nextDate,
-            $employee,
-            'allowance',
-            $newCareerStageDate,            // ✅ تمرير تاريخ البداية
-            $employee->job_grade_id,        // فلترة بالدرجة
-            $newCareerStageId               // فلترة بالمرحلة الجديدة
-        );
-
-        // ✅ تعديل إضافي بسبب الغيابات (مع فلترة بالدرجة والمرحلة الجديدة)
-        $absenceService = new AbsenceService();
-        $nextDate = $absenceService->adjustDateForAbsences(
-            $nextDate,
-            $employee,
-            $employee->job_grade_id,        // فلترة بالدرجة
-            $newCareerStageId               // فلترة بالمرحلة الجديدة
-        );
-
-        return $nextDate;
-    }
-
-    /**
-     * ⚡ حساب تاريخ الترفيع القادم بشكل مباشر (Inline - محسّن)
-     *
-     * @param Employee $employee
-     * @param int $newJobGradeId الدرجة الجديدة بعد الترفيع
-     * @param int $newCareerStageId المرحلة الجديدة بعد الترفيع
-     * @param Carbon $newJobGradeDate تاريخ الدرجة الجديدة
-     * @return Carbon|null
-     */
-    private function calculateNextPromotionDateInline(
-        Employee $employee,
-        int $newJobGradeId,
-        int $newCareerStageId,
-        Carbon $newJobGradeDate
-    ): ?Carbon {
-        // التحقق من إمكانية الترفيع التالي
-        if ($newJobGradeId <= 1) {
-            return null; // وصل لأعلى درجة
-        }
-
-        // التحقق من قاعدة الدرجة الجديدة
-        $gradeRule = JobGradeRule::forGrade($newJobGradeId);
-        if (!$gradeRule || !$gradeRule->can_promote) {
-            return null;
-        }
-
-        // حساب الأشهر المطلوبة حسب قاعدة الدرجة
-        $requiredMonths = $gradeRule->promotion_months ?? 48; // افتراضياً 4 سنوات
-
-        // حساب القدم من كتب الشكر (لجميع السنوات من الآن للمستقبل)
-        $advancementMonths = $this->appreciationService->calculateAdvancementMonths(
-            $employee,
-            $newJobGradeDate,
-            'promotion',
-            false
-        );
-
-        // حساب التأخير من العقوبات (مع فلترة بالدرجة الجديدة فقط)
-        $delayMonths = $this->penaltyService->calculateDelayMonths(
-            $employee,
-            $newJobGradeDate,
-            'promotion',
-            true,                           // applySeverestRule
-            $newJobGradeId,                 // فلترة بالدرجة الجديدة
-            null                            // بدون فلترة بالمرحلة (للترفيع)
-        );
-
-        $totalMonths = $requiredMonths - $advancementMonths + $delayMonths;
-
-        // حساب التاريخ التالي
-        $nextDate = $newJobGradeDate->copy()->addMonths($totalMonths);
-
-        // تعديل حسب الإجازات (مع فلترة بالدرجة الجديدة فقط)
-        $leaveService = new LeaveService();
-        $nextDate = $leaveService->adjustDateForLeaves(
-            $nextDate,
-            $employee,
-            'promotion',
-            null,                           // startDate
-            $newJobGradeId,                 // فلترة بالدرجة الجديدة
-            null                            // بدون فلترة بالمرحلة (للترفيع)
-        );
-
-        return $nextDate;
     }
 
     /**

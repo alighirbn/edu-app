@@ -214,7 +214,7 @@ class AppreciationLetterController extends Controller
         $letter = AppreciationLetter::select('id', 'type')->findOrFail($id);
 
         // ✅ التحقق من عدم استخدام الكتاب قبل الحذف (قيد إداري وقانوني)
-        $usageCount = $letter->regularUsages()->count() + $letter->pmUsages()->count();
+        $usageCount = $letter->usages()->count();
 
         if ($usageCount > 0) {
             return redirect()->route('hr.appreciation-letters.index')
@@ -240,11 +240,11 @@ class AppreciationLetterController extends Controller
         // ✅ إعادة حساب تواريخ الاستحقاق في الخلفية
         if ($letter->type === 'individual' && !empty($affectedEmployeeIds)) {
             // كتاب فردي - إعادة حساب الموظفين المحددين فقط
-            $this->recalculationService->recalculateSpecificEmployees(
+            $result = $this->recalculationService->recalculateSpecificEmployees(
                 $affectedEmployeeIds,
                 async: true
             );
-            $message = 'تم حذف كتاب الشكر بنجاح. جاري إعادة حساب تواريخ الموظفين في الخلفية...';
+            $message = 'تم حذف كتاب الشكر بنجاح. ' . ($result['message'] ?? '');
         } else {
             // كتاب جماعي - إعادة حساب الكل
             $result = $this->recalculationService->recalculateAllEmployees(
@@ -353,11 +353,11 @@ class AppreciationLetterController extends Controller
         // ✅ إعادة حساب الموظفين المتأثرين
         if ($letter->type === 'individual') {
             $employeeIds = $letter->employees()->pluck('employee_id')->toArray();
-            $this->recalculationService->recalculateSpecificEmployees(
+            $result = $this->recalculationService->recalculateSpecificEmployees(
                 $employeeIds,
                 async: true
             );
-            $message = 'تم إصدار كتاب الشكر بنجاح. جاري إعادة حساب تواريخ الموظفين في الخلفية...';
+            $message = 'تم إصدار كتاب الشكر بنجاح. ' . ($result['message'] ?? '');
         } else {
             $result = $this->recalculationService->recalculateAllEmployees(
                 reason: "issue_letter:{$id}",

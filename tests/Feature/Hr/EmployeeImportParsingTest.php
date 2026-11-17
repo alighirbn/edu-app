@@ -1,0 +1,134 @@
+<?php
+
+use App\Services\Import\EmployeeImportService;
+use Database\Seeders\TeacherJobTitlesSeeder;
+use Illuminate\Support\Facades\DB;
+
+/*
+ * تحليل ملف Excel الحقيقي: التواريخ، كتب الشكر، أسماء الأعمدة، والعناوين الوظيفية.
+ */
+
+function importCall(string $method, ...$args)
+{
+    $service = new EmployeeImportService();
+    $ref = new ReflectionMethod($service, $method);
+    $ref->setAccessible(true);
+
+    return $ref->invoke($service, ...$args);
+}
+
+test('text dates are day/month/year (Iraqi), never American', function () {
+    expect(importCall('parseExcelDate', '1/3/2026'))->toBe('2026-03-01')
+        ->and(importCall('parseExcelDate', '22/4/2026'))->toBe('2026-04-22')
+        ->and(importCall('parseExcelDate', '05/09/2024'))->toBe('2024-09-05')
+        ->and(importCall('parseExcelDate', '2025/3/1'))->toBe('2025-03-01')
+        ->and(importCall('parseExcelDate', '2025-12-04'))->toBe('2025-12-04')
+        ->and(importCall('parseExcelDate', '31/2/2026'))->toBeNull()
+        ->and(importCall('parseExcelDate', 46225))->toBe('2026-07-22'); // رقم Excel
+});
+
+test('appreciation letters are read in the file format and the old format', function () {
+    expect(importCall('parseAppreciationLetters', ' (7211 في 1/3/2026) (4016 في 22/4/2026) (14209 في 26/4/2026)'))->toBe([
+        ['letter_number' => '7211', 'letter_date' => '2026-03-01', 'category' => 'regular'],
+        ['letter_number' => '4016', 'letter_date' => '2026-04-22', 'category' => 'regular'],
+        ['letter_number' => '14209', 'letter_date' => '2026-04-26', 'category' => 'regular'],
+    ])
+        ->and(importCall('parseAppreciationLetters', '3300في2025/3/1 10832في2025/2/27'))->toBe([
+            ['letter_number' => '3300', 'letter_date' => '2025-03-01', 'category' => 'regular'],
+            ['letter_number' => '10832', 'letter_date' => '2025-02-27', 'category' => 'regular'],
+        ])
+        ->and(importCall('parseAppreciationLetters', '(11115 )في 10/3/2026'))->toHaveCount(1)
+        // رقم بدون تاريخ ما ينضاف (قبل كان ينأرخ بتاريخ اليوم)
+        ->and(importCall('parseAppreciationLetters', '18410'))->toBe([]);
+});
+
+test('the imported baseline does not overwrite the recalculated next allowance date', function () {
+    foreach (range(1, 10) as $g) {
+        DB::table('job_grade')->insert(['id' => $g, 'job_grade' => "G{$g}"]);
+    }
+    foreach (range(1, 11) as $s) {
+        DB::table('career_stage')->insert(['id' => $s, 'career_stage' => "S{$s}"]);
+    }
+    $nullForeignKeys = array_fill_keys([
+        'academic_achievement_id', 'first_academic_achievement_id', 'agricultural_risk_id', 'assignment_type_id',
+        'children_count_id', 'contract_type_id', 'danager_provision_id', 'driver_allowance_id', 'electric_shock_id',
+        'employee_status_id', 'employment_type_id', 'facility_id', 'gender_id', 'marital_status_id',
+        'mother_language_id', 'nationality_id', 'night_watchman_id', 'scientific_title_stage_id',
+        'security_guard_id', 'spouse_job_id', 'university_service_id',
+    ], null);
+    $id = DB::table('employees')->insertGetId(array_merge($nullForeignKeys, [
+        'full_name' => 'Baseline', 'job_grade_id' => 5, 'career_stage_id' => 3,
+        'career_stage_date' => '2026-01-30', 'next_allowance_date' => '2026-10-30', // بعد خصم 3 كتب شكر
+    ]));
+
+    (new \App\Services\EmployeeCalculation\CareerTimelineService())->createInitialBaseline(\App\Models\Basic\Employee\Employee::find($id));
+
+    // قبل: كان يكتب 2027-01-30 (تاريخ المرحلة + 12) فوق الحساب
+    expect(DB::table('employees')->where('id', $id)->value('next_allowance_date'))->toStartWith('2026-10-30');
+});
+
+test('abbreviated titles are expanded', function () {
+    expect(importCall('expandTitleAbbreviations', 'م.خ.اقدم'))->toBe('معاون خدمة اقدم')
+        ->and(importCall('expandTitleAbbreviations', 'م.خ. اقدم'))->toBe('معاون خدمة اقدم')
+        ->and(importCall('expandTitleAbbreviations', 'م. ر.حراس'))->toBe('معاون رئيس حراس')
+        ->and(importCall('expandTitleAbbreviations', 'م.ر.سواق'))->toBe('معاون رئيس سواق')
+        ->and(importCall('expandTitleAbbreviations', 'م.ملاحظ'))->toBe('معاون ملاحظ')
+        ->and(importCall('expandTitleAbbreviations', 'م.مدير حسابات'))->toBe('معاون مدير حسابات')
+        ->and(importCall('expandTitleAbbreviations', 'محاسب اقدم'))->toBe('محاسب اقدم');
+});
+
+test('a bare number in the penalties column becomes the penalty type with that delay', function () {
+    foreach ([['attention', 'لفت النظر', 3, 1], ['warning', 'الإنذار', 6, 2], ['reprimand', 'التوبيخ', 12, 4]] as [$code, $name, $months, $sev]) {
+        \App\Models\HR\PenaltyType::create([
+            'penalty_code' => $code, 'penalty_name' => $name, 'base_delay_months' => $months,
+            'affects_allowance' => true, 'affects_promotion' => true, 'severity_level' => $sev, 'is_active' => true,
+        ]);
+    }
+    $employee = new \App\Models\Basic\Employee\Employee(['career_stage_date' => '2026-06-30']);
+    $employee->id = 1;
+
+    expect(importCall('penaltyFromMonthsColumn', $employee, ['penalties' => '3']))
+        ->toMatchArray(['penalty_type_name' => 'لفت النظر', 'penalty_date' => '2026-06-30', 'delay_months' => 3])
+        ->and(importCall('penaltyFromMonthsColumn', $employee, ['penalties' => 6])['penalty_type_name'])->toBe('الإنذار')
+        // الرقم مع إجازة بالملاحظات = تأخير إجازة، مو عقوبة
+        ->and(importCall('penaltyFromMonthsColumn', $employee, ['penalties' => '3', 'notes' => 'مجاز بدون راتب']))->toBeNull()
+        // رقم ما يطابق أي نوع
+        ->and(importCall('penaltyFromMonthsColumn', $employee, ['penalties' => '7']))->toBeNull();
+});
+
+test('header variants are normalised', function () {
+    $row = importCall('normalizeRowKeys', ['استحقاق قديم' => 46225, 'التحصيل العلمي ' => 'x', ' الاسم الثلاثي' => ' أحمد علي ']);
+
+    expect($row)->toHaveKey('أستحقاق قديم', 46225)
+        ->toHaveKey('التحصيل العلمي', 'x')
+        ->toHaveKey('الاسم الثلاثي', 'أحمد علي');
+});
+
+test('teacher titles come from track + grade; other titles need an exact match', function () {
+    foreach (range(1, 10) as $g) {
+        DB::table('job_grade')->insert(['id' => $g, 'job_grade' => "G{$g}"]);
+    }
+    DB::table('job_categories')->insert(['id' => 20, 'category_name' => 'سائق']);
+    DB::table('job_title')->insert([
+        ['id' => 500, 'job_title' => 'سائق اقدم', 'job_category_id' => 20, 'job_grade_id' => 8],
+        ['id' => 501, 'job_title' => 'امين صندوق اقدم', 'job_category_id' => 20, 'job_grade_id' => 7],
+    ]);
+    (new TeacherJobTitlesSeeder())->run();
+    (new TeacherJobTitlesSeeder())->run(); // التكرار ما ينشئ نسخ
+
+    $title = fn (string $name, int $grade) => DB::table('job_title')->where('id', importCall('findOrCreateJobTitle', $name, $grade))->value('job_title');
+
+    expect(DB::table('job_title')->where('job_title', 'like', 'معلم%')->count())->toBe(12)
+        ->and($title('معلم 2', 5))->toBe('معلم ثاني')
+        ->and($title('معلم 2', 4))->toBe('معلم أول')            // ترفّع والعنوان بالملف قديم
+        ->and($title('معلم  3', 6))->toBe('معلم ثالث')          // مسافتين
+        ->and($title('معلم جامعي 3', 6))->toBe('معلم جامعي ثالث')
+        ->and($title('سائق أقدم', 8))->toBe('سائق اقدم')         // أ = ا
+        ->and(importCall('findOrCreateJobTitle', 'سائق اقدم', 7))->toBe(500) // نفس الاسم بدرجة ثانية (مع تحذير بالسجل)
+        ->and(importCall('findOrCreateJobTitle', 'م.خ. اقدم', 7))->toBeNull(); // قبل: "امين صندوق اقدم"
+
+    // سلسلة الترفيع: معلم ثاني → معلم أول
+    $second = DB::table('job_title')->where('job_title', 'معلم ثاني')->first();
+    expect(DB::table('job_title')->where('id', $second->next_job_title_id)->value('job_title'))->toBe('معلم أول')
+        ->and(DB::table('job_title_rules')->where('job_title_id', $second->id)->value('next_job_title_id'))->toBe($second->next_job_title_id);
+});

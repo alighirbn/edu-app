@@ -417,10 +417,12 @@ class AdministrativeOrderController extends Controller
         }
 
         $executionDate = Carbon::parse($request->execution_date);
-        $useQueue = $request->input('use_queue', true); // افتراضياً استخدام Queue
+        // ✅ الـ Queue فقط إذا مفعّل بـ config('hr.use_queue')، وإلا التنفيذ مباشر دائماً
+        $queueEnabled = (bool) config('hr.use_queue', false);
+        $useQueue = $queueEnabled && $request->boolean('use_queue', true);
 
-        // ✅ للأوامر الكبيرة (أكثر من 1000 موظف)، استخدم Queue دائماً
-        if ($order->employee_count > 1000) {
+        // ✅ للأوامر الكبيرة (أكثر من 1000 موظف)، استخدم Queue دائماً (إذا كان مفعّلاً)
+        if ($queueEnabled && $order->employee_count > 1000) {
             $useQueue = true;
         }
 

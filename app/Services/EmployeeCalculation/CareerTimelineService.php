@@ -965,9 +965,10 @@ class CareerTimelineService
         ]);
 
         // تحديث الموظف
+        // ⚠️ next_allowance_date ما ينكتب هنا: إعادة الحساب هي المصدر الوحيد للتواريخ.
+        // قبل كان ينكتب (تاريخ المرحلة + 12 شهر) بعد إعادة الحساب، فيمسح أثر كتب الشكر والعقوبات والإجازات
         $employee->update([
             'has_complete_career_history' => false,
-            'next_allowance_date' => $adjustedEligibilityDate,
         ]);
 
         Log::info("تم إنشاء نقطة البداية المستوردة", [

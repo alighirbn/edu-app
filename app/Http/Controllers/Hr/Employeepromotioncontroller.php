@@ -379,20 +379,23 @@ class EmployeePromotionController extends Controller
 
 
     /**
-     * إعادة حساب جميع الموظفين (في الخلفية)
+     * إعادة حساب جميع الموظفين (مباشرة أو بالخلفية حسب config('hr.use_queue'))
      */
     public function recalculateAll()
     {
         try {
-            $employees = Employee::pluck('id');
+            // ✅ نفس مسار إعادة الحساب الجماعية (دفعات + RecalculationLock + صفحة المراقبة)
+            $result = $this->recalculationService->dispatchRecalculationJobs(null, 'manual');
 
-            foreach ($employees as $id) {
-                \App\Jobs\RecalculateEmployeeJob::dispatch($id);
+            if (!$result['success']) {
+                return redirect()
+                    ->back()
+                    ->with('error', $result['message']);
             }
 
             return redirect()
                 ->back()
-                ->with('success', 'تم إرسال جميع الموظفين للمعالجة في الخلفية');
+                ->with('success', $result['message']);
         } catch (\Exception $e) {
             Log::error('خطأ في إعادة حساب الكل: ' . $e->getMessage());
 

@@ -58,7 +58,9 @@ class AppreciationLetter extends Model
      */
     public function regularUsages(): HasMany
     {
-        return $this->usages()->where('months_credited', '!=', 6);
+        // ✅ أي استخدام = الكتاب مستعمل. قبل كانت تفلتر بـ months_credited، فاستخدام كتاب رئيس وزراء
+        // لإلغاء عقوبة (months_credited = 0) ما ينحسب بـ pmUsages، والكتاب يرجع يعطي 6 أشهر
+        return $this->usages();
     }
 
     /**
@@ -67,7 +69,15 @@ class AppreciationLetter extends Model
      */
     public function pmUsages(): HasMany
     {
-        return $this->usages()->where('months_credited', 6);
+        return $this->usages();
+    }
+
+    /**
+     * ✅ الكتب الصادرة فقط (المسودات ما تعطي قدم ولا تنستعمل)
+     */
+    public function scopeIssued($query)
+    {
+        return $query->where('status', 'issued');
     }
 
     /**

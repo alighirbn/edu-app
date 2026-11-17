@@ -326,6 +326,9 @@ class EmployeeImportService
      */
     public function processData(array $data, EmployeeImportLog $importLog, string $strategy): void
     {
+        // توحيد أسماء الأعمدة (مسافات زائدة، واختلاف الهمزة)
+        $data = array_map([$this, 'normalizeRowKeys'], $data);
+
         // تحميل البيانات المرجعية مسبقاً (مرة واحدة فقط)
         $this->preloadReferenceData();
 
@@ -351,6 +354,12 @@ class EmployeeImportService
                     try {
                         // تحويل صف Excel إلى بيانات موظف
                         $employeeData = $this->mapExcelRowToEmployee($row);
+
+                        // ✅ صف فارغ (مثلاً بس عمود التسلسل "ت" معبّى): قبل كان ينشئ موظف فارغ
+                        if (empty($employeeData['full_name']) && empty($employeeData['job_number'])) {
+                            $importLog->incrementStats('skipped');
+                            continue;
+                        }
 
                         // البحث عن موظف موجود (من الـ Cache)
                         $existingEmployee = $this->findExistingEmployee($employeeData);
@@ -473,6 +482,31 @@ class EmployeeImportService
                 'error' => $e->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * أسماء أعمدة بديلة → الاسم اللي يتوقعه mapExcelRowToEmployee
+     */
+    protected array $headerAliases = [
+        'استحقاق قديم' => 'أستحقاق قديم',
+    ];
+
+    /**
+     * توحيد مفاتيح الصف: حذف المسافات الزائدة وتطبيق الأسماء البديلة
+     */
+    protected function normalizeRowKeys(array $row): array
+    {
+        $normalized = [];
+        foreach ($row as $key => $value) {
+            $key = preg_replace('/\s+/u', ' ', trim((string) $key));
+            $key = $this->headerAliases[$key] ?? $key;
+            // ما نكتب فوق عمود موجود بالاسم الأصلي
+            if (!array_key_exists($key, $normalized)) {
+                $normalized[$key] = is_string($value) ? trim($value) : $value;
+            }
+        }
+
+        return $normalized;
     }
 
     /**
@@ -870,6 +904,23 @@ class EmployeeImportService
         // تحويل إلى نص
         $excelDate = trim((string) $excelDate);
 
+        // ✅ تواريخ رقمية بفواصل (مع أو بدون أصفار): السنة أولاً = سنة/شهر/يوم، غير ذلك = يوم/شهر/سنة (الصيغة العراقية).
+        // قبل كان "1/3/2026" يفشل بالصيغ (لأنها تتوقع 01/03/2026) وينقرأ بالآخر أمريكي (3 كانون الثاني بدل 1 آذار)
+        if (preg_match('/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/', $excelDate, $m)) {
+            [$year, $month, $day] = [(int) $m[1], (int) $m[2], (int) $m[3]];
+        } elseif (preg_match('/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/', $excelDate, $m)) {
+            [$day, $month, $year] = [(int) $m[1], (int) $m[2], (int) $m[3]];
+        }
+
+        if (isset($year)) {
+            if (checkdate($month, $day, $year) && $year >= 1950 && $year <= 2100) {
+                return sprintf('%04d-%02d-%02d', $year, $month, $day);
+            }
+
+            Log::warning('تاريخ Excel غير صالح', ['excel_value' => $excelDate]);
+            return null;
+        }
+
         // قائمة بصيغ التواريخ المحتملة
         $formats = [
             'Y-m-d',      // 2016-01-01
@@ -1150,92 +1201,94 @@ class EmployeeImportService
             return null;
         }
 
-        // تنظيف النص
-        $titleName = trim($titleName);
+        $titleName = preg_replace('/\s+/u', ' ', trim($titleName));
 
-        // التحقق من الـ cache أولاً
         $cacheKey = $titleName . '_' . ($jobGradeId ?? 'null');
-        if (isset($this->jobTitlesCache[$cacheKey])) {
+        if (array_key_exists($cacheKey, $this->jobTitlesCache)) {
             return $this->jobTitlesCache[$cacheKey];
         }
 
-        // بناء الاستعلام الأساسي
-        $query = \App\Models\Basic\Employee\Job_Title::query();
+        // ⚠️ بدون مطابقة جزئية: قبل كانت "سائق اقدم" تنربط بـ "امين صندوق اقدم" لأن كلمة "اقدم" تطابق.
+        // العنوان يحدد العنوان التالي بالترفيع، فالأفضل يبقى فارغ ويتصحح يدوياً من عنوان غلط.
 
-        // إذا كانت الدرجة متاحة، نبحث ضمن نفس الدرجة أولاً
-        if ($jobGradeId) {
-            $query->where('job_grade_id', $jobGradeId);
-        }
+        // 1. مسار المعلمين: العنوان ينحسب من المسار + الدرجة (الرقم بالملف ممكن يكون قديم بعد ترفيع)
+        $teacherTitle = $this->resolveTeacherTitleName($titleName, $jobGradeId);
+        if ($teacherTitle) {
+            $id = \App\Models\Basic\Employee\Job_Title::where('job_title', $teacherTitle)
+                ->where('job_grade_id', $jobGradeId)
+                ->value('id');
 
-        // 1. البحث الدقيق
-        $jobTitle = (clone $query)->where('job_title', $titleName)->first();
-        if ($jobTitle) {
-            $this->jobTitlesCache[$cacheKey] = $jobTitle->id;
-            return $jobTitle->id;
-        }
-
-        // 2. البحث عن تطابق جزئي (الاسم المدخل موجود ضمن العنوان)
-        // نرتب النتائج حسب طول العنوان لإعطاء الأولوية للتطابق الأقصر (الأكثر دقة)
-        $jobTitle = (clone $query)
-            ->where('job_title', 'LIKE', '%' . $titleName . '%')
-            ->orderByRaw('LENGTH(job_title)')
-            ->first();
-        if ($jobTitle) {
-            $this->jobTitlesCache[$cacheKey] = $jobTitle->id;
-            return $jobTitle->id;
-        }
-
-        // 3. البحث عن أول حرف من كل كلمة (للاختصارات)
-        // مثلاً: "م م" يطابق "مدير مشروع"
-        if (strlen($titleName) <= 5) {
-            $titles = (clone $query)->get();
-            foreach ($titles as $title) {
-                $words = explode(' ', $title->job_title);
-                $initials = '';
-                foreach ($words as $word) {
-                    if (!empty($word)) {
-                        $initials .= mb_substr($word, 0, 1);
-                    }
-                }
-                // مقارنة الاختصار (مع وبدون مسافات)
-                $titleNameNoSpaces = str_replace(' ', '', $titleName);
-                if ($initials === $titleNameNoSpaces || str_replace(' ', '', $titleName) === $initials) {
-                    $this->jobTitlesCache[$cacheKey] = $title->id;
-                    return $title->id;
-                }
+            if ($id) {
+                return $this->jobTitlesCache[$cacheKey] = $id;
             }
         }
 
-        // 4. البحث في أي كلمة من العنوان
-        // مثلاً: "مدير" يطابق "مدير مشروع" أو "نائب مدير"
-        // نرتب النتائج حسب طول العنوان لإعطاء الأولوية للتطابق الأقصر (الأكثر دقة)
-        $words = explode(' ', $titleName);
-        foreach ($words as $word) {
-            $word = trim($word);
-            if (strlen($word) >= 3) {
-                $jobTitle = (clone $query)
-                    ->where('job_title', 'LIKE', '%' . $word . '%')
-                    ->orderByRaw('LENGTH(job_title)')
-                    ->first();
-                if ($jobTitle) {
-                    $this->jobTitlesCache[$cacheKey] = $jobTitle->id;
-                    return $jobTitle->id;
-                }
-            }
+        // 2. مطابقة كاملة بعد فك الاختصارات وتوحيد المسافات والألف (أ/إ/آ = ا)، ونفضّل نفس الدرجة
+        $wanted = $this->normalizeTitleForMatch($this->expandTitleAbbreviations($titleName));
+        $candidates = \App\Models\Basic\Employee\Job_Title::query()
+            ->get(['id', 'job_title', 'job_grade_id'])
+            ->filter(fn ($t) => $this->normalizeTitleForMatch($t->job_title) === $wanted);
+
+        $match = $candidates->firstWhere('job_grade_id', $jobGradeId) ?? $candidates->first();
+
+        if ($match && $jobGradeId && (int) $match->job_grade_id !== (int) $jobGradeId) {
+            Log::warning('عنوان وظيفي مطابق لكن بدرجة مختلفة', [
+                'job_title' => $titleName,
+                'employee_grade' => $jobGradeId,
+                'title_grade' => $match->job_grade_id,
+            ]);
         }
 
-        // 5. إذا لم نجد ضمن الدرجة، نبحث في كل الدرجات
-        if ($jobGradeId) {
-            return $this->findOrCreateJobTitle($titleName, null);
+        if (!$match) {
+            Log::warning('لم يتم العثور على عنوان وظيفي مطابق', [
+                'job_title' => $titleName,
+                'job_grade_id' => $jobGradeId,
+            ]);
         }
 
-        // لم يتم العثور على العنوان الوظيفي
-        Log::warning('لم يتم العثور على عنوان وظيفي مطابق', [
-            'job_title' => $titleName,
-            'job_grade_id' => $jobGradeId,
-        ]);
+        return $this->jobTitlesCache[$cacheKey] = $match?->id;
+    }
 
-        return null;
+    /**
+     * "معلم 2" أو "معلم جامعي ثالث" + الدرجة → اسم العنوان الصحيح حسب الدرجة (مثلاً "معلم أول" للدرجة 4)
+     */
+    protected function resolveTeacherTitleName(string $titleName, ?int $jobGradeId): ?string
+    {
+        $ranksByGrade = [8 => 'خامس', 7 => 'رابع', 6 => 'ثالث', 5 => 'ثاني', 4 => 'أول', 3 => 'أقدم'];
+
+        if (!$jobGradeId || !isset($ranksByGrade[$jobGradeId])) {
+            return null;
+        }
+
+        if (!preg_match('/^(معلم(?: جامعي)?)(?:\s+\S+)?$/u', $titleName, $m)) {
+            return null;
+        }
+
+        return $m[1] . ' ' . $ranksByGrade[$jobGradeId];
+    }
+
+    /**
+     * فك اختصارات العناوين بالملفات: "م.خ.اقدم" → "معاون خدمة اقدم"، "م. ر.حراس" → "معاون رئيس حراس"،
+     * "م.مدير حسابات" → "معاون مدير حسابات". (معتمدة من المستخدم 2026-11-17)
+     */
+    protected function expandTitleAbbreviations(string $title): string
+    {
+        $title = preg_replace('/\s*\.\s*/u', '.', trim($title));
+
+        if (!str_starts_with($title, 'م.')) {
+            return $title;
+        }
+
+        $title = preg_replace(['/^م\.ر\./u', '/^م\.خ\./u', '/^م\./u'], ['معاون رئيس ', 'معاون خدمة ', 'معاون '], $title);
+
+        return preg_replace('/\s+/u', ' ', trim($title));
+    }
+
+    protected function normalizeTitleForMatch(string $title): string
+    {
+        $title = preg_replace('/\s+/u', ' ', trim($title));
+
+        return str_replace(['أ', 'إ', 'آ'], 'ا', $title);
     }
 
     /**
@@ -1328,8 +1381,8 @@ class EmployeeImportService
     /**
      * تحليل نص كتب الشكر من Excel
      *
-     * التنسيق المتوقع: "3300في2025/3/1 10832في2025/2/27 30301في2025/12/4"
-     * حيث: رقم_الكتاب في التاريخ (مفصول بمسافات لكتب متعددة)
+     * التنسيقات المدعومة: "3300في2025/3/1 10832في2025/2/27" أو "(7211 في 1/3/2026) (4016 في 22/4/2026)"
+     * التاريخ بالصيغة العراقية يوم/شهر/سنة، أو سنة/شهر/يوم
      *
      * @param string $text
      * @return array
@@ -1344,45 +1397,27 @@ class EmployeeImportService
 
         $letters = [];
 
-        // تقسيم النص حسب المسافات للحصول على كتب الشكر المنفصلة
-        $parts = preg_split('/\s+/', $text);
+        // رقم الكتاب ثم "في" ثم التاريخ، مع أقواس ومسافات اختيارية:
+        //   "3300في2025/3/1"   "(7211 في 1/3/2026)"   "(11115 )في 10/3/2026"
+        // ⚠️ الكتاب بدون تاريخ ما ينضاف (قبل كان ينأرخ بتاريخ اليوم، فيعطي قدم من تاريخ غلط)
+        preg_match_all(
+            '/(\d+)\s*\)?\s*في\s*(\d{1,4}[\/\-.]\d{1,2}[\/\-.]\d{1,4})/u',
+            $text,
+            $matches,
+            PREG_SET_ORDER
+        );
 
-        foreach ($parts as $part) {
-            $part = trim($part);
+        foreach ($matches as [, $number, $date]) {
+            $parsedDate = $this->parseExcelDate($date);
 
-            if (empty($part)) {
-                continue;
-            }
-
-            // تجاهل النصوص الوصفية (مثل "دورة تدريبية بالأمر")
-            if (!preg_match('/\d/', $part)) {
-                continue;
-            }
-
-            // تقسيم الرقم والتاريخ حسب كلمة "في"
-            $components = preg_split('/في/', $part, 2);
-
-            if (count($components) >= 2) {
-                $number = trim($components[0]);
-                $date = trim($components[1]);
-
-                // تحويل التاريخ
-                $parsedDate = $this->parseExcelDate($date);
-
-                if ($parsedDate && !empty($number)) {
-                    $letters[] = [
-                        'letter_number' => $number,
-                        'letter_date' => $parsedDate,
-                        'category' => 'regular', // افتراضي
-                    ];
-                }
-            } elseif (count($components) === 1 && preg_match('/^\d+$/', $components[0])) {
-                // رقم فقط بدون تاريخ
+            if ($parsedDate) {
                 $letters[] = [
-                    'letter_number' => trim($components[0]),
-                    'letter_date' => now()->format('Y-m-d'),
-                    'category' => 'regular',
+                    'letter_number' => $number,
+                    'letter_date' => $parsedDate,
+                    'category' => 'regular', // افتراضي
                 ];
+            } else {
+                Log::warning('تاريخ كتاب شكر غير مفهوم', ['letter_number' => $number, 'date' => $date]);
             }
         }
 
@@ -2342,6 +2377,15 @@ class EmployeeImportService
             // تحليل الملاحظات للبحث عن العقوبات
             $penalties = $this->parsePenalties($combinedNotes);
 
+            // ✅ عمود العقوبات رقم فقط (أشهر تأخير) وما بالملاحظات إجازة (processLeaves يتعامل وياها):
+            // نحوّله لعقوبة نوعها حسب مدة التأخير (3 = لفت نظر، 6 = إنذار، 12 = توبيخ)، بتاريخ بداية المرحلة
+            if (empty($penalties)) {
+                $fromColumn = $this->penaltyFromMonthsColumn($employee, $data);
+                if ($fromColumn) {
+                    $penalties[] = $fromColumn;
+                }
+            }
+
             if (empty($penalties)) {
                 return;
             }
@@ -2357,6 +2401,44 @@ class EmployeeImportService
                 'notes' => $combinedNotes,
             ]);
         }
+    }
+
+    /**
+     * عمود "العقوبات" = رقم أشهر فقط → بيانات عقوبة بالنوع اللي مدته تساوي الرقم
+     */
+    protected function penaltyFromMonthsColumn(Employee $employee, array $data): ?array
+    {
+        $value = trim((string) ($data['penalties'] ?? ''));
+        if (!preg_match('/^\d+$/', $value)) {
+            return null;
+        }
+
+        $notes = (string) ($data['notes'] ?? '');
+        if (preg_match('/اجازة|إجازة|مجاز/u', $notes)) {
+            return null; // الرقم هنا تأخير إجازة (processLeaves)
+        }
+
+        $months = (int) $value;
+        $type = \App\Models\HR\PenaltyType::where('base_delay_months', $months)
+            ->where('is_active', true)
+            ->orderBy('severity_level')
+            ->first();
+
+        if (!$type || !$employee->career_stage_date) {
+            Log::warning('عمود العقوبات: ما ينطابق مع نوع عقوبة', [
+                'employee_id' => $employee->id,
+                'months' => $months,
+            ]);
+            return null;
+        }
+
+        return [
+            'penalty_type_name' => $type->penalty_name,
+            'penalty_date' => \Carbon\Carbon::parse($employee->career_stage_date)->toDateString(),
+            'delay_months' => $months,
+            'order_number' => 'مستورد',
+            'notes' => "مستورد من عمود العقوبات ({$months} شهر) - النوع والتاريخ مستنتجان، يحتاج تدقيق",
+        ];
     }
 
     /**

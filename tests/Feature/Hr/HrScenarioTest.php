@@ -1,0 +1,401 @@
+<?php
+
+use App\Models\Basic\Employee\Employee;
+use App\Models\HR\EmployeePenalty;
+use App\Models\HR\PenaltyType;
+use App\Services\EmployeeCalculation\AbsenceService;
+use App\Services\EmployeeCalculation\AdministrativeOrderService;
+use App\Services\EmployeeCalculation\EmployeeRecalculationService;
+use App\Services\EmployeeCalculation\LeaveService;
+use App\Services\EmployeeCalculation\PenaltyService;
+use App\Services\EmployeeCalculation\PromotionCalculationService;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+
+/*
+|--------------------------------------------------------------------------
+| سيناريو كامل: علاوات، ترفيعات، كتب شكر، عقوبات، إجازات، غيابات
+|--------------------------------------------------------------------------
+| "اليوم" = 2025-06-01
+| الموظف الافتراضي: درجة 5 مرحلة 3، بداية الدرجة 2022-01-01، بداية المرحلة 2024-01-01
+|   → العلاوة القادمة بدون أي مؤثر = 2024-01-01 + 12 شهر = 2025-01-01
+|   → الترفيع القادم بدون أي مؤثر = 2022-01-01 + 48 شهر = 2026-01-01
+| كل قيمة متوقعة محسوبة يدوياً من القواعد بـ docs/hr.md.
+*/
+
+beforeEach(function () {
+    Carbon::setTestNow('2025-06-01');
+
+    foreach (range(1, 10) as $g) {
+        DB::table('job_grade')->insert(['id' => $g, 'job_grade' => "G{$g}"]);
+    }
+    foreach (range(1, 11) as $s) {
+        DB::table('career_stage')->insert(['id' => $s, 'career_stage' => "S{$s}"]);
+    }
+    foreach ([3, 4, 5, 6] as $g) {
+        foreach (range(1, 11) as $s) {
+            DB::table('salary_scales')->insert([
+                'job_grade_id' => $g, 'career_stage_id' => $s, 'salary' => scSalary($g, $s),
+            ]);
+        }
+        DB::table('job_grade_rules')->insert([
+            'job_grade' => $g, 'required_service_years' => 4, 'max_allowances' => 10,
+            'allowance_amount' => 5000, 'can_promote' => true,
+        ]);
+    }
+
+    DB::table('job_categories')->insert(['id' => 1, 'category_name' => 'إداري']);
+    DB::table('job_title')->insert([
+        ['id' => 1, 'job_title' => 'T6', 'job_category_id' => 1, 'job_grade_id' => 6],
+        ['id' => 2, 'job_title' => 'T5', 'job_category_id' => 1, 'job_grade_id' => 5],
+        ['id' => 3, 'job_title' => 'T4', 'job_category_id' => 1, 'job_grade_id' => 4],
+        ['id' => 4, 'job_title' => 'T3', 'job_category_id' => 1, 'job_grade_id' => 3],
+    ]);
+    DB::table('job_title_rules')->insert([
+        ['job_category_id' => 1, 'job_title_id' => 1, 'job_grade_id' => 6, 'next_job_title_id' => 2, 'is_active' => true],
+        ['job_category_id' => 1, 'job_title_id' => 2, 'job_grade_id' => 5, 'next_job_title_id' => 3, 'is_active' => true],
+        ['job_category_id' => 1, 'job_title_id' => 3, 'job_grade_id' => 4, 'next_job_title_id' => 4, 'is_active' => true],
+    ]);
+    DB::table('academic_achievements')->insert([
+        ['id' => 4, 'academic_achievement' => 'متوسطة', 'amount' => 4],
+        ['id' => 7, 'academic_achievement' => 'بكالوريوس', 'amount' => 7],
+        ['id' => 9, 'academic_achievement' => 'ماجستير', 'amount' => 9],
+    ]);
+    DB::table('training_courses')->insert(['id' => 1, 'course_name' => 'دورة', 'course_code' => 'C1']);
+
+    foreach ([
+        ['attention', 'لفت النظر', 3, 1, true, 1],
+        ['warning', 'الإنذار', 6, 2, true, 2],
+        ['reprimand', 'التوبيخ', 12, 4, false, 0],
+    ] as [$code, $name, $months, $severity, $cancellable, $required]) {
+        PenaltyType::create([
+            'penalty_code' => $code, 'penalty_name' => $name, 'base_delay_months' => $months,
+            'requires_custom_calculation' => false, 'affects_allowance' => true, 'affects_promotion' => true,
+            'severity_level' => $severity, 'can_be_cancelled_by_appreciation' => $cancellable,
+            'appreciations_required_to_cancel' => $required, 'is_active' => true,
+        ]);
+    }
+});
+
+afterEach(function () {
+    Carbon::setTestNow();
+});
+
+// ---------------------------------------------------------------- helpers
+
+function scSalary(int $grade, int $stage): int
+{
+    return (11 - $grade) * 100000 + $stage * 5000;
+}
+
+function scEmployee(array $overrides = [], bool $trained = true): int
+{
+    $nullForeignKeys = array_fill_keys([
+        'first_academic_achievement_id', 'agricultural_risk_id', 'assignment_type_id', 'children_count_id',
+        'contract_type_id', 'danager_provision_id', 'driver_allowance_id', 'electric_shock_id',
+        'employee_status_id', 'employment_type_id', 'facility_id', 'gender_id', 'marital_status_id',
+        'mother_language_id', 'nationality_id', 'night_watchman_id', 'scientific_title_stage_id',
+        'security_guard_id', 'spouse_job_id', 'university_service_id',
+    ], null);
+
+    $data = array_merge([
+        'full_name' => 'موظف',
+        'job_grade_id' => 5,
+        'career_stage_id' => 3,
+        'job_title_id' => 2,
+        'academic_achievement_id' => 7,
+        'is_certificate_matching' => true,
+        'appointment_date' => '2015-01-01',
+        'job_grade_date' => '2022-01-01',
+        'career_stage_date' => '2024-01-01',
+    ], $overrides);
+    $data['nominal_salary'] = scSalary($data['job_grade_id'], $data['career_stage_id']);
+
+    $id = DB::table('employees')->insertGetId(array_merge($nullForeignKeys, $data));
+
+    if ($trained) {
+        DB::table('employee_training_course')->insert([
+            'employee_id' => $id, 'training_course_id' => 1, 'completion_date' => '2022-06-01',
+        ]);
+    }
+
+    return $id;
+}
+
+function scLetter(int $employeeId, string $date, string $category = 'regular', string $status = 'issued'): int
+{
+    static $n = 0;
+    $n++;
+
+    $letterId = DB::table('appreciation_letters')->insertGetId([
+        'title' => "شكر {$n}", 'letter_number' => "L-{$n}", 'letter_date' => $date,
+        'year' => (int) substr($date, 0, 4), 'type' => 'individual',
+        'status' => $status, 'letter_category' => $category,
+    ]);
+    DB::table('appreciation_letter_employees')->insert([
+        'appreciation_letter_id' => $letterId, 'employee_id' => $employeeId,
+    ]);
+
+    return $letterId;
+}
+
+function scPenalty(int $employeeId, string $code, string $date): EmployeePenalty
+{
+    $typeId = PenaltyType::where('penalty_code', $code)->value('id');
+
+    return (new PenaltyService())->addPenalty(Employee::findOrFail($employeeId), $typeId, Carbon::parse($date), "P-{$code}");
+}
+
+function scLeaveTypeId(string $name): int
+{
+    return (int) DB::table('leave_types')->where('name', $name)->value('id');
+}
+
+/** يعيد الحساب ويرجع [العلاوة القادمة، الترفيع القادم] */
+function scDates(int $employeeId): array
+{
+    (new EmployeeRecalculationService())->recalculateSingleEmployee($employeeId);
+    $e = Employee::findOrFail($employeeId);
+
+    return [
+        $e->next_allowance_date ? Carbon::parse($e->next_allowance_date)->toDateString() : null,
+        $e->next_promotion_date ? Carbon::parse($e->next_promotion_date)->toDateString() : null,
+    ];
+}
+
+// ---------------------------------------------------------------- 1. بدون مؤثرات
+
+test('01 موظف بدون أي مؤثر: علاوة بعد 12 شهر وترفيع بعد 4 سنوات', function () {
+    expect(scDates(scEmployee()))->toBe(['2025-01-01', '2026-01-01']);
+});
+
+// ---------------------------------------------------------------- 2. كتب الشكر
+
+test('02 كتابين شكر اعتياديين: تقديم شهرين للعلاوة والترفيع', function () {
+    $id = scEmployee();
+    scLetter($id, '2024-03-01');
+    scLetter($id, '2024-08-01');
+
+    expect(scDates($id))->toBe(['2024-11-01', '2025-11-01']);
+});
+
+test('03 خمسة كتب اعتيادية: الحد 3 أشهر فقط', function () {
+    $id = scEmployee();
+    foreach (['2024-02-01', '2024-03-01', '2024-04-01', '2024-05-01', '2024-06-01'] as $d) {
+        scLetter($id, $d);
+    }
+
+    expect(scDates($id))->toBe(['2024-10-01', '2025-10-01']);
+});
+
+test('04 كتاب رئيس وزراء + 3 اعتيادية: 6 + 2 = 8 أشهر', function () {
+    $id = scEmployee();
+    scLetter($id, '2024-02-01', 'prime_minister');
+    foreach (['2024-03-01', '2024-04-01', '2024-05-01'] as $d) {
+        scLetter($id, $d);
+    }
+
+    expect(scDates($id))->toBe(['2024-05-01', '2025-05-01']);
+});
+
+test('05 كتابين رئيس وزراء: 12 شهر (العلاوة تستحق من يوم دخول المرحلة)', function () {
+    $id = scEmployee();
+    scLetter($id, '2024-02-01', 'prime_minister');
+    scLetter($id, '2024-03-01', 'prime_minister');
+
+    expect(scDates($id))->toBe(['2024-01-01', '2025-01-01']);
+});
+
+test('06 كتاب شكر قبل دخول المرحلة الحالية: ما ينحسب', function () {
+    $id = scEmployee();
+    scLetter($id, '2023-06-01');
+
+    expect(scDates($id))->toBe(['2025-01-01', '2026-01-01']);
+});
+
+test('07 كتاب شكر مسودة (غير صادر): لازم ما ينحسب', function () {
+    $id = scEmployee();
+    scLetter($id, '2024-06-01', 'regular', 'draft');
+
+    expect(scDates($id))->toBe(['2025-01-01', '2026-01-01']);
+});
+
+// ---------------------------------------------------------------- 3. العقوبات
+
+test('08 لفت نظر: تأخير 3 أشهر', function () {
+    $id = scEmployee();
+    scPenalty($id, 'attention', '2024-03-01');
+
+    expect(scDates($id))->toBe(['2025-04-01', '2026-04-01']);
+});
+
+test('09 لفت نظر + إنذار: تنطبق الأشد فقط (6 أشهر) مو المجموع', function () {
+    $id = scEmployee();
+    scPenalty($id, 'attention', '2024-03-01');
+    scPenalty($id, 'warning', '2024-05-01');
+
+    expect(scDates($id))->toBe(['2025-07-01', '2026-07-01']);
+});
+
+test('10 توبيخ بالمرحلة السابقة: ما يأخر العلاوة الحالية بس يأخر الترفيع سنة', function () {
+    $id = scEmployee();
+    scPenalty($id, 'reprimand', '2023-06-01');
+
+    expect(scDates($id))->toBe(['2025-01-01', '2027-01-01']);
+});
+
+test('11 كتاب شكر + لفت نظر: 12 − 1 + 3 = 14 شهر', function () {
+    $id = scEmployee();
+    scLetter($id, '2024-06-01');
+    scPenalty($id, 'attention', '2024-03-01');
+
+    expect(scDates($id))->toBe(['2025-03-01', '2026-03-01']);
+});
+
+test('12 إلغاء لفت نظر بكتاب شكر اعتيادي: تروح العقوبة ويروح الكتاب', function () {
+    $id = scEmployee();
+    $penalty = scPenalty($id, 'attention', '2024-03-01');
+    $letter = scLetter($id, '2024-04-01');
+
+    (new PenaltyService())->cancelPenaltyByAppreciation($penalty->id, [$letter], 'C-1');
+
+    expect($penalty->fresh()->status)->toBe('cancelled')
+        ->and(scDates($id))->toBe(['2025-01-01', '2026-01-01']);
+});
+
+test('13 إلغاء لفت نظر بكتاب رئيس وزراء: الكتاب لازم ينحسب مستعمل', function () {
+    $id = scEmployee();
+    $penalty = scPenalty($id, 'attention', '2024-03-01');
+    $letter = scLetter($id, '2024-04-01', 'prime_minister');
+
+    (new PenaltyService())->cancelPenaltyByAppreciation($penalty->id, [$letter], 'C-1');
+
+    expect($penalty->fresh()->status)->toBe('cancelled')
+        ->and(scDates($id))->toBe(['2025-01-01', '2026-01-01']);
+});
+
+// ---------------------------------------------------------------- 4. الإجازات والغيابات
+
+test('14 إجازة سنة بدون راتب: ما تأثر قبل الانفكاك، وبعد الانفكاك والمباشرة تأخر سنة', function () {
+    $id = scEmployee();
+    $leaves = new LeaveService();
+    $leave = $leaves->addLeave(
+        Employee::findOrFail($id), scLeaveTypeId('إجازة سنة بدون راتب'),
+        Carbon::parse('2024-03-01'), Carbon::parse('2025-02-28'), 'LV-1', Carbon::parse('2024-02-20')
+    );
+
+    expect(scDates($id))->toBe(['2025-01-01', '2026-01-01']);
+
+    $leaves->recordRelease($leave->id, Carbon::parse('2024-03-01'), 'R-1', Carbon::parse('2024-03-01'));
+    $leaves->recordReturn($leave->id, Carbon::parse('2025-03-01'), 'B-1', Carbon::parse('2025-03-01'));
+
+    expect(scDates($id))->toBe(['2026-01-01', '2027-01-01']);
+});
+
+test('15 إجازة براتب: ما تأثر حتى بعد الانفكاك', function () {
+    $id = scEmployee();
+    $leaves = new LeaveService();
+    $leave = $leaves->addLeave(
+        Employee::findOrFail($id), scLeaveTypeId('إجازة براتب'),
+        Carbon::parse('2024-03-01'), Carbon::parse('2024-09-01'), 'LV-2', Carbon::parse('2024-02-20')
+    );
+    $leaves->recordRelease($leave->id, Carbon::parse('2024-03-01'), 'R-2', Carbon::parse('2024-03-01'));
+    $leaves->recordReturn($leave->id, Carbon::parse('2024-09-01'), 'B-2', Carbon::parse('2024-09-01'));
+
+    expect(scDates($id))->toBe(['2025-01-01', '2026-01-01']);
+});
+
+test('16 غياب 30 يوم: تأخير شهر', function () {
+    $id = scEmployee();
+    (new AbsenceService())->addAbsence(
+        Employee::findOrFail($id), Carbon::parse('2024-05-01'), Carbon::parse('2024-05-30'),
+        [], 'AB-1', Carbon::parse('2024-06-01')
+    );
+
+    expect(scDates($id))->toBe(['2025-02-01', '2026-02-01']);
+});
+
+// ---------------------------------------------------------------- 5. أوامر إدارية كاملة
+
+test('17 أمر علاوات: القائمة تاخذ المستحقين فقط، والتنفيذ يحدّث المرحلة والراتب والتواريخ', function () {
+    $clean   = scEmployee(['full_name' => 'بدون مؤثر']);                       // مستحق 2025-01-01
+    $penal   = scEmployee(['full_name' => 'عنده لفت نظر']);                    // مستحق 2025-04-01
+    $notYet  = scEmployee(['full_name' => 'غير مستحق', 'career_stage_date' => '2024-09-01']); // 2025-09-01
+    $letters = scEmployee(['full_name' => 'عنده كتابين شكر']);                 // مستحق 2024-11-01
+    scPenalty($penal, 'attention', '2024-03-01');
+    scLetter($letters, '2024-03-01');
+    scLetter($letters, '2024-08-01');
+    foreach ([$clean, $penal, $notYet, $letters] as $id) {
+        scDates($id);
+    }
+
+    $service = new AdministrativeOrderService();
+    $created = $service->createAllowanceOrder([$clean, $penal, $notYet, $letters]);
+    expect($created['success'])->toBeTrue()
+        ->and($created['employees_count'])->toBe(3);
+
+    $service->issueOrder($created['order_id'], 'AO-ALW-1', '2025-06-01');
+    $result = $service->executeOrder($created['order_id'], Carbon::parse('2025-06-01'));
+    expect($result['executed'])->toBe(3)->and($result['failed'])->toBe(0);
+
+    // بدون مؤثر: المرحلة 4 من تاريخ الاستحقاق، والعلاوة القادمة بعد سنة
+    $e = Employee::find($clean);
+    expect($e->career_stage_id)->toBe(4)
+        ->and((int) $e->nominal_salary)->toBe(scSalary(5, 4))
+        ->and(Carbon::parse($e->career_stage_date)->toDateString())->toBe('2025-01-01')
+        ->and(scDates($clean))->toBe(['2026-01-01', '2026-01-01']);
+
+    // لفت النظر كان على المرحلة السابقة، فما يأخر العلاوة الجديدة
+    expect(Carbon::parse(Employee::find($penal)->career_stage_date)->toDateString())->toBe('2025-04-01')
+        ->and(scDates($penal)[0])->toBe('2026-04-01');
+
+    // الكتابين انصرفوا بالعلاوة (ما ينعاد استعمالهم للعلاوة الجاية)،
+    // بس يبقون محسوبين للترفيع لأنهم بنفس الدرجة: 2026-01-01 − 2 = 2025-11-01
+    expect(Carbon::parse(Employee::find($letters)->career_stage_date)->toDateString())->toBe('2024-11-01')
+        ->and(scDates($letters))->toBe(['2025-11-01', '2025-11-01'])
+        ->and(DB::table('appreciation_letter_usage')->where('employee_id', $letters)->where('used_for', 'allowance')->count())->toBe(2);
+
+    expect(Employee::find($notYet)->career_stage_id)->toBe(3);
+});
+
+test('18 أمر ترفيعات: الدورة التدريبية وحد الشهادة يستبعدون، والماجستير معفى من الدورة', function () {
+    $ok        = scEmployee(['full_name' => 'مستحق ومتدرب', 'job_grade_date' => '2021-01-01']);
+    $noCourse  = scEmployee(['full_name' => 'بدون دورة', 'job_grade_date' => '2021-01-01'], trained: false);
+    $masters   = scEmployee(['full_name' => 'ماجستير بدون دورة', 'job_grade_date' => '2021-01-01', 'academic_achievement_id' => 9], trained: false);
+    $capped    = scEmployee([
+        'full_name' => 'متوسطة بالدرجة 4', 'job_grade_id' => 4, 'job_title_id' => 3,
+        'academic_achievement_id' => 4, 'job_grade_date' => '2020-01-01',
+    ]);
+    foreach ([$ok, $noCourse, $masters, $capped] as $id) {
+        scDates($id);
+    }
+
+    $promotion = new PromotionCalculationService();
+    expect($promotion->isEligibleForPromotion(Employee::find($ok)))->toBeTrue()
+        ->and($promotion->isEligibleForPromotion(Employee::find($noCourse)))->toBeFalse()
+        ->and($promotion->isEligibleForPromotion(Employee::find($masters)))->toBeTrue()
+        ->and($promotion->isEligibleForPromotion(Employee::find($capped)))->toBeFalse();
+
+    $service = new AdministrativeOrderService();
+    $created = $service->createPromotionOrder([$ok, $noCourse, $masters, $capped]);
+    expect($created['success'])->toBeTrue()
+        ->and($created['employees_count'])->toBe(2);
+
+    $service->issueOrder($created['order_id'], 'AO-PRM-1', '2025-06-01');
+    $result = $service->executeOrder($created['order_id'], Carbon::parse('2025-06-01'));
+    expect($result['executed'])->toBe(2)->and($result['failed'])->toBe(0);
+
+    // ترفيع من تاريخ الاستحقاق: درجة 4 مرحلة 1، عنوان T4، الترفيع الجاي بعد 4 سنوات، العلاوة بعد سنة
+    foreach ([$ok, $masters] as $id) {
+        $e = Employee::find($id);
+        expect($e->job_grade_id)->toBe(4)
+            ->and($e->career_stage_id)->toBe(1)
+            ->and($e->job_title_id)->toBe(3)
+            ->and((int) $e->nominal_salary)->toBe(scSalary(4, 1))
+            ->and(Carbon::parse($e->job_grade_date)->toDateString())->toBe('2025-01-01')
+            ->and(scDates($id))->toBe(['2026-01-01', '2029-01-01']);
+    }
+
+    expect(Employee::find($noCourse)->job_grade_id)->toBe(5)
+        ->and(Employee::find($capped)->job_grade_id)->toBe(4);
+});

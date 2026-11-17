@@ -141,12 +141,31 @@ class EmployeeRecalculationService
 
         $query = Employee::query();
 
-        if ($employeeIds) {
+        // ✅ null = كل الموظفين، [] = ولا موظف (قبل كانت [] تعيد حساب الكل)
+        if ($employeeIds !== null) {
             $query->whereIn('id', $employeeIds);
         }
 
         $totalCount = $query->count();
         $jobsToDispatch = (int)ceil($totalCount / $batchSize);
+
+        // ✅ بدون موظفين: لا ننشئ lock (total_jobs = 0 يخلي الـ lock عالق على processing)
+        if ($totalCount === 0) {
+            return [
+                'success' => true,
+                'total_employees' => 0,
+                'jobs_dispatched' => 0,
+                'queued' => false,
+                'message' => 'لا يوجد موظفين لإعادة حسابهم',
+            ];
+        }
+
+        $useQueue = (bool) config('hr.use_queue', false);
+
+        if (!$useQueue && !app()->runningInConsole()) {
+            // التنفيذ المباشر يصير داخل طلب HTTP
+            @set_time_limit(600);
+        }
 
         // ✅ إنشاء Lock قبل dispatch الـ Jobs (إذا لم يكن هناك عملية جارية)
         $lockKey = uniqid($reason . '_', true);
@@ -164,11 +183,21 @@ class EmployeeRecalculationService
 
         // تقسيم إلى دفعات وإرسال Jobs
         $query->select('id')
-            ->chunk($batchSize, function ($employees) use (&$jobsDispatched, $reason, $lockKey) {
+            ->chunk($batchSize, function ($employees) use (&$jobsDispatched, $reason, $lockKey, $useQueue) {
                 $ids = $employees->pluck('id')->toArray();
 
-                // ✅ تمرير lockKey للـ Job
-                RecalculateEmployeesBatchJob::dispatch($ids, $reason, $lockKey);
+                if ($useQueue) {
+                    // ✅ تمرير lockKey للـ Job
+                    RecalculateEmployeesBatchJob::dispatch($ids, $reason, $lockKey);
+                } else {
+                    try {
+                        // ✅ تنفيذ مباشر: نفس الـ Job ونفس تحديث الـ lock، بس بدون Queue
+                        RecalculateEmployeesBatchJob::dispatchSync($ids, $reason, $lockKey);
+                    } catch (\Throwable $e) {
+                        // failed() بالـ Job حدّث تقدم الـ lock، نكمل باقي الدفعات
+                        Log::error('فشلت دفعة إعادة حساب (تنفيذ مباشر): ' . $e->getMessage(), ['lock_key' => $lockKey]);
+                    }
+                }
                 $jobsDispatched++;
             });
 
@@ -180,6 +209,23 @@ class EmployeeRecalculationService
             'reason' => $reason,
             'queued_due_to_active_recalculation' => $hasActiveRecalculation,
         ]);
+
+        if (!$useQueue) {
+            $lock->refresh();
+            $failedJobs = (int) $lock->failed_jobs;
+
+            return [
+                'success' => true,
+                'lock_id' => $lock->id,
+                'lock_key' => $lockKey,
+                'total_employees' => $totalCount,
+                'jobs_dispatched' => $jobsDispatched,
+                'queued' => false,
+                'message' => $failedJobs > 0
+                    ? "تمت إعادة حساب {$totalCount} موظف مع فشل {$failedJobs} دفعة (راجع السجلات)"
+                    : "تمت إعادة حساب {$totalCount} موظف",
+            ];
+        }
 
         $message = $hasActiveRecalculation
             ? "تم إضافة {$jobsDispatched} وظيفة لقائمة الانتظار. سيتم المعالجة بعد انتهاء العملية الحالية."

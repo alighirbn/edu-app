@@ -77,7 +77,7 @@ class AppreciationService
         $regularLettersCount = 0;
 
         // ✅ جلب الكتب الفردية التي تاريخها >= تاريخ دخول المرحلة (وليس حسب السنة)
-        $individualLettersQuery = AppreciationLetter::where('type', 'individual')
+        $individualLettersQuery = AppreciationLetter::issued()->where('type', 'individual')
             ->whereDate('letter_date', '>=', $fromDate)
             ->whereHas('employees', fn($q) => $q->where('employee_id', $employee->id));
 
@@ -111,7 +111,7 @@ class AppreciationService
         }
 
         // ✅ جلب الكتب الجماعية التي تاريخها >= تاريخ دخول المرحلة
-        $collectiveLettersQuery = AppreciationLetter::with('criteria')
+        $collectiveLettersQuery = AppreciationLetter::issued()->with('criteria')
             ->where('type', 'collective')
             ->whereDate('letter_date', '>=', $fromDate);
 
@@ -178,7 +178,7 @@ class AppreciationService
         $regularCollectiveCount = 0;
 
         // استعلام واحد لكل الكتب الفردية
-        $individualLettersQuery = AppreciationLetter::where('type', 'individual')
+        $individualLettersQuery = AppreciationLetter::issued()->where('type', 'individual')
             ->where('year', $year)
             ->whereHas('employees', fn($q) => $q->where('employee_id', $employee->id));
 
@@ -215,7 +215,7 @@ class AppreciationService
         }
 
         // استعلام للكتب الجماعية
-        $collectiveLettersQuery = AppreciationLetter::with('criteria')
+        $collectiveLettersQuery = AppreciationLetter::issued()->with('criteria')
             ->where('type', 'collective')
             ->where('year', $year);
 
@@ -280,7 +280,7 @@ class AppreciationService
         bool $checkUsage = true
     ): int {
         // كتب فردية من رئيس الوزراء
-        $pmIndividualQuery = AppreciationLetter::where('type', 'individual')
+        $pmIndividualQuery = AppreciationLetter::issued()->where('type', 'individual')
             ->where('letter_category', 'prime_minister')
             ->where('year', $year)
             ->whereHas('employees', function ($q) use ($employee) {
@@ -290,7 +290,7 @@ class AppreciationService
         $pmIndividualLetters = $pmIndividualQuery->get();
 
         // كتب جماعية من رئيس الوزراء
-        $pmCollectiveLetters = AppreciationLetter::with('criteria')
+        $pmCollectiveLetters = AppreciationLetter::issued()->with('criteria')
             ->where('type', 'collective')
             ->where('letter_category', 'prime_minister')
             ->where('year', $year)
@@ -326,7 +326,7 @@ class AppreciationService
         string $purpose = 'allowance',
         bool $checkUsage = true
     ): int {
-        $query = AppreciationLetter::where('type', 'individual')
+        $query = AppreciationLetter::issued()->where('type', 'individual')
             ->where('letter_category', 'regular')
             ->where('year', $year)
             ->whereHas('employees', function ($q) use ($employee) {
@@ -359,7 +359,7 @@ class AppreciationService
         string $purpose = 'allowance',
         bool $checkUsage = true
     ): int {
-        $collectiveLetters = AppreciationLetter::with('criteria')
+        $collectiveLetters = AppreciationLetter::issued()->with('criteria')
             ->where('type', 'collective')
             ->where('letter_category', 'regular')
             ->where('year', $year)
@@ -402,6 +402,7 @@ class AppreciationService
         };
 
         // كتب الشكر الفردية مع Eager Loading
+        // للعرض: يرجع المسودات أيضاً (مع status)، والفلترة على الصادر بس عند اختيار كتب للاستخدام
         $individualQuery = AppreciationLetter::where('type', 'individual')
             ->whereHas('employees', function ($query) use ($employee) {
                 $query->where('employee_id', $employee->id);
@@ -426,6 +427,7 @@ class AppreciationService
                 'letter_date' => $letter->letter_date,
                 'year' => $letter->year,
                 'type' => 'فردي',
+                'status' => $letter->status,
                 'category' => $letter->letter_category === 'prime_minister' ? 'رئيس وزراء' : 'اعتيادي',
                 'credit_months' => $letter->letter_category === 'prime_minister' ? 6 : 1,
                 'usage' => $this->getLetterUsageInfoFromLoaded($letter, $purpose),
@@ -456,6 +458,7 @@ class AppreciationService
                     'letter_date' => $letter->letter_date,
                     'year' => $letter->year,
                     'type' => 'جماعي',
+                    'status' => $letter->status,
                     'category' => $letter->letter_category === 'prime_minister' ? 'رئيس وزراء' : 'اعتيادي',
                     'credit_months' => $letter->letter_category === 'prime_minister' ? 6 : 1,
                     'usage' => $this->getLetterUsageInfoFromLoaded($letter, $purpose),
@@ -629,7 +632,7 @@ class AppreciationService
 
         // ✅ التحقق من أي استخدام سابق (مطلقاً - بغض النظر عن الغرض)
         return array_filter($allLetters, function ($letter) {
-            if ($letter['category'] !== 'رئيس وزراء') {
+            if ($letter['category'] !== 'رئيس وزراء' || $letter['status'] !== 'issued') {
                 return false;
             }
 
@@ -655,7 +658,7 @@ class AppreciationService
 
         // ✅ التحقق من أي استخدام سابق (مطلقاً - بغض النظر عن الغرض)
         return array_filter($allLetters, function ($letter) {
-            if ($letter['category'] !== 'اعتيادي') {
+            if ($letter['category'] !== 'اعتيادي' || $letter['status'] !== 'issued') {
                 return false;
             }
 
@@ -776,7 +779,7 @@ class AppreciationService
         });
 
         // ⚡ جلب كل الكتب الفردية التي تاريخها >= أقدم تاريخ
-        $individualLetters = AppreciationLetter::where('type', 'individual')
+        $individualLetters = AppreciationLetter::issued()->where('type', 'individual')
             ->whereDate('letter_date', '>=', $minDate)
             ->whereHas('employees', fn($q) => $q->whereIn('employee_id', $employeeIds))
             ->with([
@@ -787,7 +790,7 @@ class AppreciationService
             ->get();
 
         // ⚡ جلب كل الكتب الجماعية التي تاريخها >= أقدم تاريخ
-        $collectiveLetters = AppreciationLetter::where('type', 'collective')
+        $collectiveLetters = AppreciationLetter::issued()->where('type', 'collective')
             ->whereDate('letter_date', '>=', $minDate)
             ->with([
                 'criteria',
