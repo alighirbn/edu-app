@@ -101,20 +101,9 @@ class PromotionCalculationService
 
     public function determineGradeStartDate(Employee $employee): Carbon
     {
-        $lastPromotion = PromotionHistory::where('employee_id', $employee->id)
-            ->where('to_job_grade', $employee->job_grade_id)
-            ->orderBy('promotion_date', 'desc')
-            ->first();
-
-        if ($lastPromotion) {
-            return Carbon::parse($lastPromotion->promotion_date);
-        }
-
-        if ($employee->job_grade_date) {
-            return Carbon::parse($employee->job_grade_date);
-        }
-
-        return Carbon::parse($employee->appointment_date);
+        // ✅ آخر ترفيع للدرجة بفترته الحالية، وإلا job_grade_date (ترفيع من فترة سابقة بنفس الدرجة ما ينحسب)
+        return PromotionHistory::currentGradeEntryDate($employee)
+            ?? Carbon::parse($employee->appointment_date);
     }
 
     /**
@@ -472,12 +461,7 @@ class PromotionCalculationService
 
     protected function getGradeStartDateSource(Employee $employee): string
     {
-        $lastPromotion = PromotionHistory::where('employee_id', $employee->id)
-            ->where('to_job_grade', $employee->job_grade_id)
-            ->orderBy('promotion_date', 'desc')
-            ->first();
-
-        if ($lastPromotion) {
+        if (PromotionHistory::lastIntoCurrentGrade($employee)) {
             return 'آخر ترفيع في السجل';
         }
 

@@ -3,6 +3,7 @@
 namespace App\Models\HR;
 
 use App\Models\Basic\Employee\Employee;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -45,5 +46,38 @@ class PromotionHistory extends Model
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    /**
+     * آخر ترفيع للدرجة الحالية **بفترته الحالية بيها**.
+     * إذا job_grade_date بعد تاريخ الترفيع، فالموظف طلع من الدرجة ورجعلها بطريق ثاني
+     * (تسريع بعد احتساب شهادة)، والترفيع قديم ما يخص الفترة الحالية ← null.
+     */
+    public static function lastIntoCurrentGrade(Employee $employee): ?self
+    {
+        $last = static::where('employee_id', $employee->id)
+            ->where('to_job_grade', $employee->job_grade_id)
+            ->orderBy('promotion_date', 'desc')
+            ->first();
+
+        if ($last && $employee->job_grade_date
+            && Carbon::parse($employee->job_grade_date)->startOfDay()->gt($last->promotion_date->copy()->startOfDay())) {
+            return null;
+        }
+
+        return $last;
+    }
+
+    /**
+     * بداية فترة الموظف الحالية بالدرجة: آخر ترفيع إلها (إذا يخص الفترة الحالية)، وإلا job_grade_date.
+     */
+    public static function currentGradeEntryDate(Employee $employee): ?Carbon
+    {
+        $last = static::lastIntoCurrentGrade($employee);
+        if ($last) {
+            return $last->promotion_date->copy()->startOfDay();
+        }
+
+        return $employee->job_grade_date ? Carbon::parse($employee->job_grade_date)->startOfDay() : null;
     }
 }

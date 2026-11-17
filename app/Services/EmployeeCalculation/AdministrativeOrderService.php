@@ -103,20 +103,8 @@ class AdministrativeOrderService
      */
     private function determineGradeStartDate(Employee $employee): Carbon
     {
-        $lastPromotion = PromotionHistory::where('employee_id', $employee->id)
-            ->where('to_job_grade', $employee->job_grade_id)
-            ->orderBy('promotion_date', 'desc')
-            ->first();
-
-        if ($lastPromotion) {
-            return Carbon::parse($lastPromotion->promotion_date);
-        }
-
-        if ($employee->job_grade_date) {
-            return Carbon::parse($employee->job_grade_date);
-        }
-
-        return Carbon::parse($employee->appointment_date);
+        return PromotionHistory::currentGradeEntryDate($employee)
+            ?? Carbon::parse($employee->appointment_date);
     }
 
     /**

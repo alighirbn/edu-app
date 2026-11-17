@@ -254,8 +254,7 @@ class AllowanceCalculationService
     {
         // الحالة 1: يوجد سجل تاريخي للعلاوات
         if ($allowancesInGrade > 0) {
-            $lastAllowance = AllowanceHistory::where('employee_id', $employee->id)
-                ->where('job_grade_id', $employee->job_grade_id)
+            $lastAllowance = AllowanceHistory::inCurrentGrade($employee)
                 ->orderBy('allowance_date', 'desc') // ✅ تاريخ الاستحقاق وليس التنفيذ
                 ->first();
 
@@ -294,9 +293,7 @@ class AllowanceCalculationService
     public function countAllowancesInCurrentGrade(Employee $employee): int
     {
         // عد العلاوات من السجل
-        $allowancesFromHistory = AllowanceHistory::where('employee_id', $employee->id)
-            ->where('job_grade_id', $employee->job_grade_id)
-            ->count();
+        $allowancesFromHistory = AllowanceHistory::inCurrentGrade($employee)->count();
 
         // معرفة المرحلة التي بدأ بها في الدرجة الحالية
         $startingStage = $this->getStartingStageInCurrentGrade($employee);
@@ -322,10 +319,7 @@ class AllowanceCalculationService
     public function getStartingStageInCurrentGrade(Employee $employee): int
     {
         // 1. البحث عن آخر ترفيع للدرجة الحالية
-        $lastPromotion = \App\Models\HR\PromotionHistory::where('employee_id', $employee->id)
-            ->where('to_job_grade', $employee->job_grade_id)
-            ->orderBy('promotion_date', 'desc')
-            ->first();
+        $lastPromotion = \App\Models\HR\PromotionHistory::lastIntoCurrentGrade($employee);
 
         if ($lastPromotion) {
             // وجد ترفيع - استخدام المرحلة التي ترفع إليها
@@ -333,9 +327,7 @@ class AllowanceCalculationService
         }
 
         // 2. لا يوجد ترفيع - حساب المرحلة البدائية من العلاوات
-        $allowanceCount = AllowanceHistory::where('employee_id', $employee->id)
-            ->where('job_grade_id', $employee->job_grade_id)
-            ->count();
+        $allowanceCount = AllowanceHistory::inCurrentGrade($employee)->count();
 
         if ($allowanceCount > 0) {
             // حصل على علاوات - يعني بدأ من مرحلة أدنى

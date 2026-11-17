@@ -79,6 +79,7 @@ Artisan: `employees:recalculate`، `employees:import`، `acceleration:process`،
 **العقوبات:** تُطبَّق **العقوبة الأشد فقط** (المادة 9 ثانياً)، مو مجموعها. الإلغاء بالشكر (المادة 21): لفت نظر يحتاج كتاب واحد، والإنذار يحتاج كتابين، فقط إذا `can_be_cancelled_by_appreciation`. الدرجة والمرحلة وقت العقوبة تُحفظ ويُفلتر عليها، والـ `null` القديم يدخل بالفلترة.
 
 **الإجازة:** ما تأثر إلا **بعد الانفكاك** (`recordRelease`)، والمباشرة (`recordReturn`) تحدد نهايتها. التأثير حسب `LeaveType.affects_service`.
+- ⚠️ **سؤال مفتوح:** مدة الإجازة تنحسب بـ `diffInMonths` (Carbon 2)، وهي ترجع **أشهر كاملة** وتشيل الكسر لكل إجازة، فإجازة 24 يوم = صفر. أما الغياب فينحسب بالأيام ÷ 30 ويتقرّب للأعلى، يعني 24 يوم غياب = شهر. هذا مو مصلَّح لأنه قرار قانوني. على `edu` إجازة مؤثرة وحدة (سنة كاملة، #155)، فما يأثر هسه.
 
 **حالات الطلبات:**
 - Leave / Absence: `active → completed | cancelled`.
@@ -138,7 +139,14 @@ Artisan: `employees:recalculate`، `employees:import`، `acceleration:process`،
 **"يقدر يترفّع؟" قرار واحد:** `PromotionLimitService::canBePromotedStructurally` = درجة > 1 + ما واصل حد الشهادة + `JobGradeRule.can_promote`. يستعمله `AllowanceCalculationService::canEmployeeBePromoted` (علاوة أو ترفيع؟)، و`PromotionCalculationService` (تاريخ وأهلية الترفيع)، و`AdministrativeOrderService::getEligibleEmployeesForPromotion` (القائمة). **لا تضيف شرط بمكان واحد بس.**
 - **العنوان التالي مو شرط استحقاق:** `hasNextJobTitle` تنبيه بيانات. الموظف بدونه يظهر بقائمة الترفيع مع "لا يوجد عنوان تالي" (`has_next_job_title`) و`createPromotionOrder` يستبعده (مثل الدورات). قبل، نقص العنوان كان يحوّله لمستحق علاوة بصمت ويطلع بالقائمتين (حالة هناء عبد زيد عودة، 2026-11-17). مثبّت بحالات 19 و20 بـ `HrScenarioTest`.
 
-**عدد العلاوات بالدرجة** (`countAllowancesInCurrentGrade`) = سجلات `AllowanceHistory` بالدرجة + **علاوات ضمنية** (`startingStage − 1`). المرحلة اللي بدأ بيها بالدرجة تُحدد هيچ:
+**الفترة الحالية بالدرجة:** كل حسابات العلاوة والترفيع تقرأ السجل التاريخي **لفترة الموظف الحالية بالدرجة** بس:
+- `PromotionHistory::lastIntoCurrentGrade`: آخر ترفيع للدرجة، **إلا إذا `job_grade_date` بعده**، يعني الموظف طلع من الدرجة ورجعلها.
+- `currentGradeEntryDate`: تاريخ الترفيع، وإلا `job_grade_date`.
+- `AllowanceHistory::inCurrentGrade`: علاوات الدرجة اللي تاريخها **بعد** بداية الفترة.
+
+السبب إن التسريع (`same_category`) يرجّع الموظف لدرجته السابقة، وبيها سجلات من فترته الأولى. قبل الإصلاح (2026-11-18) كان الترفيع ينحسب من الترفيع القديم والعلاوة من آخر علاوة قديمة، فيطلعون مستحقين فوراً. مثبّت بـ `ReturnToPreviousGradeTest`. على `edu` ما أثّر (ماكو سجلات تاريخية ولا تسريع لحد 2026-11-18). **أي استعلام جديد على السجل التاريخي للدرجة الحالية لازم يستعمل هالدوال.**
+
+**عدد العلاوات بالدرجة** (`countAllowancesInCurrentGrade`) = سجلات `AllowanceHistory::inCurrentGrade` + **علاوات ضمنية** (`startingStage − 1`). المرحلة اللي بدأ بيها بالدرجة تُحدد هيچ:
 1. من `to_career_stage` لآخر ترفيع للدرجة.
 2. إذا ماكو ترفيع: `stage − عدد العلاوات`.
 3. إذا ماكو سجل (بيانات مستوردة): من الفرق بين `job_grade_date` و`career_stage_date`. إذا الفرق 6 أشهر أو أقل يُعتبر تسكين (بدأ بنفس المرحلة)، وإلا كل 12 شهر تُحسب علاوة.
