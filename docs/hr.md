@@ -96,7 +96,7 @@ Artisan: `employees:recalculate`، `employees:import`، `acceleration:process`،
 **Queue أو تنفيذ مباشر:** مفتاح واحد هو `config('hr.use_queue')` (`HR_USE_QUEUE` بـ `.env`، **الافتراضي `false`**، يعني تنفيذ مباشر وما يحتاج `queue:work`). يتحكم بأربع أماكن:
 1. **إعادة الحساب الجماعية:** كلها تمر بـ `EmployeeRecalculationService::dispatchRecalculationJobs`. المباشر ينفذ نفس `RecalculateEmployeesBatchJob` بـ `dispatchSync` (مع نفس الـ lock والتقدم)، ويرجع `message` "تمت إعادة حساب N موظف". المستدعون (كتب الشكر، صفحة المراقبة، `promotions.recalculate.all`) يعرضون `$result['message']`.
 2. **تنفيذ الأمر الإداري:** `AdministrativeOrderController::execute`، والـ Queue فقط إذا المفتاح مفعّل.
-3. **استيراد Excel:** `EmployeeImportController::runImport` (`dispatchSync` + `set_time_limit(0)`).
+3. **استيراد Excel:** `EmployeeImportController::runImport` (`dispatchSync` + `set_time_limit(0)`). **ما يحتاج `queue:work`** (تأكد 2026-11-18): الصفحة تبقى "جاري المعالجة" لحد ما يخلص الطلب، وبعدها أول فحص لـ `status` يلكاه `completed`. مثبّت بـ `EmployeeImportWithoutQueueTest` (رفع ملف حقيقي والـ queue = `database`، وجدول `jobs` يبقى فارغ). Node يشتغل عادي تحت Apache (SYSTEM، الـ PATH بيه nodejs). الاستيراد الوحيد اللي احتاج worker كان قبل ما ينضاف المفتاح (commit `475862d`).
 4. **إعادة حساب الكل:** `EmployeePromotionController::recalculateAll` يستدعي `dispatchRecalculationJobs(null)` (قبل كان يرسل Job لكل موظف).
 
 مفاتيح `hr.recalculation.use_queue` و`administrative_orders.use_queue_for_recalculation` **ما تحدد Queue**؛ تحدد بس إذا إعادة الحساب تمر بالـ lock أو بحلقة بسيطة. `dispatchRecalculationJobs([])` = ولا موظف، و`null` = الكل.
