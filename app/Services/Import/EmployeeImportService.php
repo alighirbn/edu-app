@@ -296,10 +296,12 @@ class EmployeeImportService
      */
     public function readExcelFile(string $filePath): array
     {
-        // استخدام مكتبة xlsx من Node.js
+        // مكتبة xlsx من Node.js. السكربت يقص النطاق المعلن للشيت على البيانات الفعلية
+        // (بعض الملفات تعلن مليون صف، فالقراءة كانت تعلق دقائق والصفحة تبقى "جاري الاستيراد").
         $command = sprintf(
-            'node -e "const XLSX = require(\'xlsx\'); const workbook = XLSX.readFile(\'%s\'); const sheetName = workbook.SheetNames[0]; const worksheet = workbook.Sheets[sheetName]; const data = XLSX.utils.sheet_to_json(worksheet); console.log(JSON.stringify(data));"',
-            addslashes($filePath)
+            'node %s %s',
+            escapeshellarg(resource_path('scripts/read-excel.cjs')),
+            escapeshellarg($filePath)
         );
 
         $output = shell_exec($command);
