@@ -4,60 +4,46 @@ namespace App\Http\Requests\Financial;
 
 use App\Models\Financial\Financial_Accountant;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class FinancialAccountantRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         return true;
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, \Illuminate\Contracts\Validation\Rule|array|string>
-     */
     public function rules(): array
     {
+        $current = $this->route('url_address')
+            ? Financial_Accountant::where('url_address', $this->route('url_address'))->value('id')
+            : null;
+
         return [
-             'name'=>['required'],
-             'url_address'=>['required'],
-             'department_id'=>['required'],
-             'user_id'=>['required',\Illuminate\Validation\Rule::unique(Financial_Accountant::class, 'user_id')->ignore($this->id)],
-             'status' => ['required'],
-             'user_id_create'=>['Numeric'],
-             'user_id_update'=>['Numeric'],
+            'name' => ['required', 'string', 'max:50'],
+            'url_address' => ['required'],
+            'department_id' => ['required', 'exists:department,id'],
+            'user_id' => ['required', 'exists:users,id', Rule::unique('financial_accountant', 'user_id')->ignore($current)],
+            'status' => ['required', Rule::in(array_keys(Financial_Accountant::STATUSES))],
+            'user_id_create' => ['nullable', 'integer'],
+            'user_id_update' => ['nullable', 'integer'],
+            'facility' => ['nullable', 'array'],
+            'facility.*' => ['integer', 'exists:facilitys,id'],
         ];
     }
-      protected function prepareForValidation()
+
+    public function messages(): array
     {
-        $this->mergeIfMissing(['url_address' => $this->get_random_string(60)]);
-        //add user_id base on route
-         if (request()->routeIs('financial_accountant.store')) { 
-            $this->mergeIfMissing(['user_id_create' => auth()->user()->id ]);
-
-         }elseif(request()->routeIs('financial_accountant.update')) 
-        {
-            $this->mergeIfMissing(['user_id_update' =>  auth()->user()->id ]);
-        
-        }
-
+        return ['user_id.unique' => 'هذا المستخدم مربوط بمحاسب آخر.'];
     }
 
-    function get_random_string($length)
+    protected function prepareForValidation()
     {
-      $array = array(0,1,2,3,4,5,6,7,8,9, 'a', 'b','c' , 'd', 'e', 'f','g', 'h', 'i','j','k','l','m','n','o','p','q','r','s','t','u','v','w','x','y','z','A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z');
-      $text = "";
-      $length = rand(22, $length);
-
-      for($i=0;$i<$length;$i++) {
-         $random = rand(0,61);
-         $text .=$array[$random];
+        if ($this->routeIs('financial_accountant.store')) {
+            $this->merge(['url_address' => Str::random(60), 'user_id_create' => auth()->id()]);
+        } else {
+            $this->merge(['url_address' => $this->route('url_address'), 'user_id_update' => auth()->id()]);
         }
-      return $text;
     }
-
 }

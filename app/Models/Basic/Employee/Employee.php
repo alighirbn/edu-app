@@ -69,11 +69,12 @@ class Employee extends Model
     }
     public function get_last_payroll()
     {
-        return $this->hasOne(Payroll::class)->latest();
+        // آخر راتب حسب الشهر المالي (مو created_at)، وبالـ eager loading يجيب سجل واحد لكل موظف
+        return $this->hasOne(Payroll::class)->ofMany(['payroll_year' => 'max', 'payroll_month' => 'max', 'id' => 'max']);
     }
     public function get_payroll_last_values()
     {
-        return $this->hasOne(Payroll_Last_Values::class)->latest();
+        return $this->hasOne(Payroll_Last_Values::class)->latestOfMany();
     }
     public function get_payroll()
     {
@@ -88,6 +89,23 @@ class Employee extends Model
     public function get_payroll_facility()
     {
         return $this->hasone(Facility::class, 'id', 'salary_address_id');
+    }
+
+    /** جهة الراتب بالـ SQL: عنوان الراتب، وإلا جهة الملاك. */
+    public const PAYROLL_FACILITY_SQL = 'COALESCE(employees.salary_address_id, employees.facility_id)';
+
+    /** جهة الراتب: عنوان الراتب (salary_address_id)، وإلا جهة الملاك (facility_id). */
+    public function getPayrollFacilityIdAttribute(): ?int
+    {
+        $id = $this->salary_address_id ?? $this->facility_id;
+
+        return $id === null ? null : (int) $id;
+    }
+
+    /** موديل جهة الراتب (حمّل get_payroll_facility و get_facility لتجنّب N+1). */
+    public function getPayrollFacilityAttribute(): ?Facility
+    {
+        return $this->salary_address_id ? $this->get_payroll_facility : $this->get_facility;
     }
 
     public function get_agricultural_risk()

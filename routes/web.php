@@ -60,9 +60,8 @@ Route::group(['middleware' => 'checkStatus'], function () {
     require __DIR__ . '/basic/tables_edit.php';
 
     //********************************basic info group*************************************
-    Route::get('/financial/index', function () {
-        return view('financial.index');
-    })->middleware(['auth', 'verified', 'permission:dashboard-financial'])->name('financial.index');
+    Route::get('/financial/index', [\App\Http\Controllers\Financial\FinancialController::class, 'index'])
+        ->middleware(['auth', 'verified', 'permission:dashboard-financial'])->name('financial.index');
 
     //financial_organizer routes
     require __DIR__ . '/financial/financial_accountant.php';

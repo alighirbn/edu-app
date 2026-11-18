@@ -9,9 +9,36 @@ use Illuminate\Database\Eloquent\Model;
 class Payroll_Date extends Model
 {
     use HasFactory;
-     protected $table = 'payroll_date';
+    protected $table = 'payroll_date';
 
-      public function get_user_create()
+    public const STATUSES = ['active' => 'مفتوح', 'closed' => 'مغلق'];
+
+    /** الشهر المالي الحالي = أحدث سنة/شهر (مو آخر سجل مضاف). */
+    public static function current(): ?self
+    {
+        return static::query()
+            ->orderByDesc('payroll_year')
+            ->orderByDesc('payroll_month')
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    public function isActive(): bool
+    {
+        return $this->status === 'active';
+    }
+
+    public function getLabelAttribute(): string
+    {
+        return sprintf('%d / %02d', $this->payroll_year, $this->payroll_month);
+    }
+
+    public function payrolls()
+    {
+        return $this->hasMany(Payroll::class, 'financial_month_id');
+    }
+
+    public function get_user_create()
     {
         return $this->hasone(User::class, 'id', 'user_id_create');
     }
@@ -20,8 +47,7 @@ class Payroll_Date extends Model
         return $this->hasone(User::class, 'id', 'user_id_update');
     }
 
-     protected $fillable = [
-
+    protected $fillable = [
         'payroll_year',
         'payroll_month',
         'url_address',
@@ -29,5 +55,4 @@ class Payroll_Date extends Model
         'user_id_create',
         'user_id_update',
     ];
-
 }

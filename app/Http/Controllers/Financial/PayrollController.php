@@ -5,21 +5,17 @@ namespace App\Http\Controllers\Financial;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Financial\FinancialEmployeeRequest;
 use App\Http\Requests\Financial\PayrollRequest;
-use App\Models\Basic\Employee\Academic_Achievement;
 use App\Models\Basic\Employee\Agricultural_Risk;
 use App\Models\Basic\Employee\Assignment_Type;
 use App\Models\Basic\Employee\Bank_Name;
-use App\Models\Basic\Employee\Career_Stage;
 use App\Models\Basic\Employee\Children_Count;
 use App\Models\Basic\Employee\Contract_Type;
 use App\Models\Basic\Employee\Danager_Provision;
 use App\Models\Basic\Employee\Driver_Allowance;
 use App\Models\Basic\Employee\Electric_Shock;
-use App\Models\Basic\Employee\Employee;
 use App\Models\Basic\Employee\Employee_Status;
+use App\Models\Basic\Employee\Employee;
 use App\Models\Basic\Employee\Employment_Type;
-use App\Models\Basic\Employee\Job_Grade;
-use App\Models\Basic\Employee\Job_Title;
 use App\Models\Basic\Employee\Marital_Status;
 use App\Models\Basic\Employee\Night_Watchman;
 use App\Models\Basic\Employee\Scientific_Title_Stage;
@@ -29,526 +25,362 @@ use App\Models\Basic\Facility\Facility;
 use App\Models\Financial\Financial_Accountant;
 use App\Models\Financial\Payroll;
 use App\Models\Financial\Payroll_Date;
-use App\Models\Financial\Salary_Scale;
 use App\Services\Financial\Payroll_Services;
+use App\Services\Financial\PayrollCalculator;
+use DomainException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
-use Yajra\DataTables\DataTables;
 
 class PayrollController extends Controller
 {
+    public function __construct(private Payroll_Services $service)
+    {
+    }
 
+    /** المحاسب الفعّال للمستخدم الحالي، وإلا 403. */
+    private function accountant(): Financial_Accountant
+    {
+        $accountant = Financial_Accountant::forUser(auth()->id());
+        abort_unless($accountant, 403, 'حسابك غير مربوط بمحاسب فعّال. راجع إدارة المحاسبين.');
+
+        return $accountant;
+    }
+
+    /** رواتب المحاسب لشهر معيّن (افتراضياً الشهر الحالي). */
     public function index(Request $request)
     {
-        // ajax response (DataTable DataSource)
-        if ($request->ajax()) {
-            $data = Payroll::select(['id', 'employee_id', 'url_address', 'payroll_month', 'net_salary', 'created_at'])
-                ->with('get_employee:id,job_number,full_name,mother_full_name,bank_account,card_id')
-                ->where('user_id_create', auth()->id());
+        $accountant = $this->accountant();
+        $months = Payroll_Date::orderByDesc('payroll_year')->orderByDesc('payroll_month')->get();
+        $month = $request->filled('month_id') ? $months->firstWhere('id', (int) $request->month_id) : Payroll_Date::current();
 
-            return DataTables::of($data)
-                ->addIndexColumn()
-                ->addColumn('action', function ($row) {
-                    return view('financial.payroll.action', compact(['row']));
-                })
-                ->rawColumns(['action'])
-                ->make(true);
-        }
-        return view('financial.payroll.index');
+        $payrolls = Payroll::query()
+            ->where('financial_accountent_id', $accountant->id)
+            ->where('financial_month_id', $month->id ?? 0)
+            ->with(['get_employee:id,job_number,full_name,bank_account', 'get_facility:id,name'])
+            ->when($request->filled('search'), function ($q) use ($request) {
+                $search = $request->search;
+                $q->whereHas('get_employee', fn ($e) => $e->where('full_name', 'like', "%{$search}%")->orWhere('job_number', 'like', "%{$search}%"));
+            })
+            ->orderBy('id')
+            ->paginate(25)
+            ->withQueryString();
+
+        return view('financial.payroll.index', compact('payrolls', 'months', 'month'));
     }
 
+    /** موظفين المحاسب وحالة رواتبهم للشهر الحالي. */
     public function employees_list(Request $request)
     {
-        // Cache payroll date for 5 minutes
-        $payroll_date = Cache::remember('latest_payroll_date', 300, function () {
-            return Payroll_Date::latest()->first();
-        });
+        $accountant = $this->accountant();
+        $month = Payroll_Date::current();
+        $facilitys = Facility::select('id', 'name')->where('facility_accountent_id', $accountant->id)->orderBy('name')->get();
 
-        // Cache financial accountant for this user
-        $financial_accountant = Cache::remember('financial_accountant_' . auth()->id(), 300, function () {
-            return Financial_Accountant::where('user_id', auth()->id())->first();
-        });
+        $sortable = ['job_number', 'full_name', 'bank_account'];
+        $sort = in_array($request->sort, $sortable, true) ? $request->sort : 'full_name';
+        $direction = $request->direction === 'desc' ? 'desc' : 'asc';
 
-        if (!isset($financial_accountant)) {
-            if ($request->ajax()) {
-                return response()->json(['error' => 'Access denied'], 403);
-            }
-            return view('financial.payroll.accessdenied', ['ip' => $request->ip()]);
-        }
-
-        // AJAX request for paginated data
-        if ($request->ajax()) {
-            if (isset($payroll_date) && $payroll_date->status == 'active') {
-                $query = Employee::select([
-                    'id',
-                    'job_number',
-                    'full_name',
-                    'mother_full_name',
-                    'salary_address_id',
-                    'url_address',
-                    'bank_account',
-                    'children_count_id',
-                    'marital_status_id',
-                    'driver_allowance_id',
-                    'agricultural_risk_id',
-                    'electric_shock_id',
-                    'University_service_id',
-                    'danager_provision_id',
-                    'night_watchman_id',
-                    'security_guard_id',
-                    'contract_type_id',
-                    'assignment_type_id',
-                    'job_grade_id',
-                    'career_stage_id',
-                    'academic_achievement_id',
-                    'scientific_title_stage_id',
-                    'nominal_salary',
-                    'total_salary'
-                ])
-                ->with([
-                    'get_payroll_facility:id,name,main_section_id',
-                    'get_last_payroll:id,employee_id,financial_month_id,url_address,currency_difference_allowance_amount,Debit_increases_1_allowance_amount,Debit_increases_2_allowance_amount,Previous_salary_allowance_amount,Tuition_expenses_allowance_amount,Trustees_amount,implementation_mail_1_amount,implementation_mail_2_amount,implementation_mail_3_amount,implementation_mail_4_amount,implementation_mail_5_amount,implementation_mail_6_amount,implementation_mail_7_amount,implementation_mail_8_amount,implementation_mail_9_amount,implementation_mail_10_amount,implementation_mail_11_amount,implementation_mail_12_amount,implementation_mail_13_amount,implementation_mail_14_amount,implementation_mail_15_amount,implementation_mail_16_amount,implementation_mail_17_amount,implementation_mail_18_amount,implementation_mail_19_amount,implementation_mail_20_amount,implementation_mail_21_amount',
-                    'get_payroll_last_values:id,employee_id,children_count_id,marital_status_id,driver_allowance_id,agricultural_risk_id,electric_shock_id,University_service_id,danager_provision_id,night_watchman_id,security_guard_id,contract_type_id,assignment_type_id,job_grade_id,career_stage_id,academic_achievement_id,scientific_title_stage_id,main_section_id'
-                ])
-                ->whereIn('salary_address_id', function ($query) use ($financial_accountant) {
-                    $query->select('id')
-                        ->from('facilitys')
-                        ->where('facility_accountent_id', $financial_accountant->id);
-                });
-
-                // Apply facility filter
-                if ($request->filled('facility_id')) {
-                    $query->where('salary_address_id', $request->facility_id);
-                }
-
-                // Apply search filter
-                if ($request->filled('search')) {
-                    $search = $request->search;
-                    $query->where(function ($q) use ($search) {
-                        $q->where('full_name', 'like', "%{$search}%")
-                          ->orWhere('job_number', 'like', "%{$search}%")
-                          ->orWhere('bank_account', 'like', "%{$search}%");
-                    });
-                }
-
-                // Apply sorting
-                $sortField = $request->get('sort_field', 'full_name');
-                $sortDirection = $request->get('sort_direction', 'asc');
-
-                // Validate sort field to prevent SQL injection
-                $allowedSortFields = ['job_number', 'full_name', 'bank_account'];
-                if (in_array($sortField, $allowedSortFields)) {
-                    $query->orderBy($sortField, $sortDirection);
-                }
-
-                $employees = $query->paginate($request->get('per_page', 25));
-
-                return response()->json([
-                    'data' => $employees->map(function ($employee) use ($payroll_date) {
-                        // Generate color indicator
-                        $hasPayroll = isset($employee->get_last_payroll->financial_month_id) &&
-                                     $employee->get_last_payroll->financial_month_id == $payroll_date->id;
-                        $color = $hasPayroll ? 'blue' : 'green';
-                        $colorHtml = '<div class="flex"><svg width="40" height="40"><circle cx="20" cy="20" r="15" stroke="'.$color.'" stroke-width="4" fill="'.$color.'" /></svg></div>';
-
-                        // Generate action buttons
-                        $actionHtml = '<div class="flex">';
-                        if (isset($employee->get_last_payroll->financial_month_id)) {
-                            if ($payroll_date->id == $employee->get_last_payroll->financial_month_id) {
-                                $actionHtml .= '<a href="'.route('payroll.edit', $employee->get_last_payroll->url_address).'" class="my-1 mx-1 view btn btn-warning">'.__('word.edit').'</a>';
-                            } else {
-                                $actionHtml .= '<a href="'.route('payroll.create', $employee->url_address).'" class="my-1 mx-1 view btn btn-success edit">'.__('word.recaclc').'</a>';
-                                $actionHtml .= '<a href="'.route('payroll.auto_fill', $employee->get_last_payroll->url_address).'" class="my-1 mx-1 view btn btn-danger">'.__('word.auto_fill').'</a>';
-                            }
-                        } else {
-                            $actionHtml .= '<a href="'.route('payroll.create', $employee->url_address).'" class="my-1 mx-1 view btn btn-success edit">'.__('word.recaclc').'</a>';
-                        }
-                        $actionHtml .= '</div>';
-
-                        // Generate notes
-                        $noteHtml = '';
-                        if (isset($employee->get_last_payroll) && isset($employee->get_payroll_last_values)) {
-                            $notes = [];
-                            if ($employee->get_payroll_last_values->children_count_id != $employee->children_count_id) $notes[] = __('word.children_count_id');
-                            if ($employee->get_payroll_last_values->main_section_id != $employee->get_payroll_facility->main_section_id) $notes[] = __('word.note_main_section_id');
-                            if ($employee->get_payroll_last_values->marital_status_id != $employee->marital_status_id) $notes[] = __('word.marital_status_id');
-                            if ($employee->get_payroll_last_values->driver_allowance_id != $employee->driver_allowance_id) $notes[] = __('word.driver_allowance_id');
-                            if ($employee->get_payroll_last_values->agricultural_risk_id != $employee->agricultural_risk_id) $notes[] = __('word.agricultural_risk_id');
-                            if ($employee->get_payroll_last_values->electric_shock_id != $employee->electric_shock_id) $notes[] = __('word.electric_shock_id');
-                            if ($employee->get_payroll_last_values->University_service_id != $employee->University_service_id) $notes[] = __('word.University_service_id');
-                            if ($employee->get_payroll_last_values->danager_provision_id != $employee->danager_provision_id) $notes[] = __('word.danager_provision_id');
-                            if ($employee->get_payroll_last_values->night_watchman_id != $employee->night_watchman_id) $notes[] = __('word.night_watchman_id');
-                            if ($employee->get_payroll_last_values->security_guard_id != $employee->security_guard_id) $notes[] = __('word.security_guard_id');
-                            if ($employee->get_payroll_last_values->contract_type_id != $employee->contract_type_id) $notes[] = __('word.note_contract_type_id');
-                            if ($employee->get_payroll_last_values->assignment_type_id != $employee->assignment_type_id) $notes[] = __('word.assignment_type_id');
-                            if ($employee->get_payroll_last_values->job_grade_id != $employee->job_grade_id) $notes[] = __('word.note_job_grade_id');
-                            if ($employee->get_payroll_last_values->career_stage_id != $employee->career_stage_id) $notes[] = __('word.note_career_stage_id');
-                            if ($employee->get_payroll_last_values->academic_achievement_id != $employee->academic_achievement_id) $notes[] = __('word.academic_achievement_id');
-                            if ($employee->get_payroll_last_values->scientific_title_stage_id != $employee->scientific_title_stage_id) $notes[] = __('word.scientific_title_stage_id');
-
-                            $allowanceSum = $employee->get_last_payroll->currency_difference_allowance_amount +
-                                          $employee->get_last_payroll->Debit_increases_1_allowance_amount +
-                                          $employee->get_last_payroll->Debit_increases_2_allowance_amount +
-                                          $employee->get_last_payroll->Previous_salary_allowance_amount +
-                                          $employee->get_last_payroll->Tuition_expenses_allowance_amount +
-                                          $employee->get_last_payroll->Trustees_amount;
-                            if ($allowanceSum != 0) $notes[] = __('word.note_allowance');
-
-                            $mailSum = $employee->get_last_payroll->implementation_mail_1_amount +
-                                      $employee->get_last_payroll->implementation_mail_2_amount +
-                                      $employee->get_last_payroll->implementation_mail_3_amount +
-                                      $employee->get_last_payroll->implementation_mail_4_amount +
-                                      $employee->get_last_payroll->implementation_mail_5_amount +
-                                      $employee->get_last_payroll->implementation_mail_6_amount +
-                                      $employee->get_last_payroll->implementation_mail_7_amount +
-                                      $employee->get_last_payroll->implementation_mail_8_amount +
-                                      $employee->get_last_payroll->implementation_mail_9_amount +
-                                      $employee->get_last_payroll->implementation_mail_10_amount +
-                                      $employee->get_last_payroll->implementation_mail_11_amount +
-                                      $employee->get_last_payroll->implementation_mail_12_amount +
-                                      $employee->get_last_payroll->implementation_mail_13_amount +
-                                      $employee->get_last_payroll->implementation_mail_14_amount +
-                                      $employee->get_last_payroll->implementation_mail_15_amount +
-                                      $employee->get_last_payroll->implementation_mail_16_amount +
-                                      $employee->get_last_payroll->implementation_mail_17_amount +
-                                      $employee->get_last_payroll->implementation_mail_18_amount +
-                                      $employee->get_last_payroll->implementation_mail_19_amount +
-                                      $employee->get_last_payroll->implementation_mail_20_amount +
-                                      $employee->get_last_payroll->implementation_mail_21_amount;
-                            if ($mailSum != 0) $notes[] = __('word.implementation');
-
-                            $noteHtml = implode('<br>', array_map(fn($n) => '<div>'.$n.'</div>', $notes));
-                        }
-
-                        return [
-                            'id' => $employee->id,
-                            'job_number' => $employee->job_number,
-                            'full_name' => $employee->full_name,
-                            'bank_account' => $employee->bank_account,
-                            'facility_name' => $employee->get_payroll_facility->name ?? '',
-                            'nominal_salary' => $employee->nominal_salary ?? 0,
-                            'total_salary' => $employee->total_salary ?? 0,
-                            'url_address' => $employee->url_address,
-                            'color_html' => $colorHtml,
-                            'action_html' => $actionHtml,
-                            'note_html' => $noteHtml,
-                        ];
-                    }),
-                    'pagination' => [
-                        'total' => $employees->total(),
-                        'per_page' => $employees->perPage(),
-                        'current_page' => $employees->currentPage(),
-                        'last_page' => $employees->lastPage(),
-                        'from' => $employees->firstItem(),
-                        'to' => $employees->lastItem(),
-                    ]
-                ]);
-            }
-
-            return response()->json(['data' => [], 'pagination' => ['total' => 0]]);
-        }
-
-        // Regular page load
-        $facilitys = Cache::remember('facilities_' . $financial_accountant->id, 300, function () use ($financial_accountant) {
-            return Facility::select('id', 'name')->where('facility_accountent_id', $financial_accountant->id)->get();
-        });
-
-        return view('financial.payroll.employees_list', compact('payroll_date', 'facilitys'));
-    }
-
-    public function create($url_address, Request $request)
-    {
-        // Use cached financial accountant
-        $financial_accountant = Cache::remember('financial_accountant_' . auth()->id(), 300, function () {
-            return Financial_Accountant::where('user_id', auth()->id())->first();
-        });
-
-        if (!isset($financial_accountant)) {
-            return view('financial.payroll.accessdenied', ['ip' => $request->ip()]);
-        }
-
-        // get employee with relationships using subquery - avoid N+1
-        $employee = Employee::with([
-            'get_job_title',
-            'get_contract_type',
-            'get_electric_shock',
-            'get_university_service',
-            'get_academic_achievement',
-            'get_assignment_type',
-            'get_danager_provision',
-            'get_payroll_facility',
-            'get_payroll_facility.get_main_section_id',
-            'get_scientific_title_stage',
-            'get_marital_status',
-            'get_children_count',
-            'get_security_guard',
-            'get_night_watchman',
-            'get_agricultural_risk',
-            'get_driver_allowance',
-            'get_payroll_last_values',
-        ])
-            ->where('url_address', $url_address)
-            ->whereIn('salary_address_id', function ($query) use ($financial_accountant) {
-                $query->select('id')
-                    ->from('facilitys')
-                    ->where('facility_accountent_id', $financial_accountant->id);
+        $employees = $accountant->employeesQuery()
+            ->select(['id', 'job_number', 'full_name', 'salary_address_id', 'facility_id', 'url_address', 'bank_account', 'nominal_salary', 'total_salary',
+                'children_count_id', 'marital_status_id', 'driver_allowance_id', 'agricultural_risk_id', 'electric_shock_id',
+                'university_service_id', 'danager_provision_id', 'night_watchman_id', 'security_guard_id', 'contract_type_id',
+                'assignment_type_id', 'job_grade_id', 'career_stage_id', 'academic_achievement_id', 'scientific_title_stage_id'])
+            ->with(['get_payroll_facility:id,name,main_section_id', 'get_facility:id,name,main_section_id', 'get_last_payroll', 'get_payroll_last_values'])
+            ->when($request->filled('facility_id'), fn ($q) => $q->whereRaw(Employee::PAYROLL_FACILITY_SQL . ' = ?', [(int) $request->facility_id]))
+            ->when($request->filled('search'), function ($q) use ($request) {
+                $search = $request->search;
+                $q->where(fn ($w) => $w->where('full_name', 'like', "%{$search}%")
+                    ->orWhere('job_number', 'like', "%{$search}%")
+                    ->orWhere('bank_account', 'like', "%{$search}%"));
             })
-            ->first();
+            ->when($request->status === 'done' && $month, fn ($q) => $q->whereIn('id', Payroll::select('employee_id')->where('financial_month_id', $month->id)))
+            ->when($request->status === 'pending' && $month, fn ($q) => $q->whereNotIn('id', Payroll::select('employee_id')->where('financial_month_id', $month->id)))
+            ->orderBy($sort, $direction)
+            ->paginate(in_array((int) $request->per_page, [25, 50, 100], true) ? (int) $request->per_page : 25)
+            ->withQueryString();
 
-        // if employee related to facility[] exist show view else access denied.
-        if (!isset($employee)) {
-            return view('financial.payroll.accessdenied', ['ip' => $request->ip()]);
+        $calculator = $this->service->calculator();
+        $notes = $employees->getCollection()->mapWithKeys(fn ($e) => [$e->id => $calculator->changeNotes($e)]);
+
+        $stats = ['total' => 0, 'done' => 0];
+        if ($month) {
+            $stats['total'] = $accountant->employeesQuery()->count();
+            $stats['done'] = Payroll::where('financial_month_id', $month->id)->whereIn('employee_id', $accountant->employeesQuery()->select('id'))->count();
         }
 
-        // get nominal salary value based on current job grade and career stage
-        $salary_scale = Cache::remember(
-            'salary_scale_' . $employee->job_grade_id . '_' . $employee->career_stage_id,
-            3600,
-            function () use ($employee) {
-                return Salary_Scale::where('job_grade_id', $employee->job_grade_id)
-                    ->where('career_stage_id', $employee->career_stage_id)
-                    ->first();
-            }
-        );
-
-        // get last financial month (cached)
-        $payroll_date = Cache::remember('latest_payroll_date', 300, function () {
-            return Payroll_Date::latest()->first();
-        });
-
-        return view('financial.payroll.create', compact(['employee', 'payroll_date', 'salary_scale', 'financial_accountant']));
+        return view('financial.payroll.employees_list', compact('employees', 'month', 'facilitys', 'notes', 'stats', 'sort', 'direction'));
     }
 
-    public function store(PayrollRequest $request, Payroll_Services $service)
+    public function create(string $url_address)
     {
+        $accountant = $this->accountant();
+        $employee = $this->service->employeeFor($accountant, $url_address);
+        abort_unless($employee, 404, 'الموظف غير موجود أو غير تابع لجهاتك.');
+
         try {
-            $service->store($request);
-        } catch (\Exception $ex) {
-            return redirect()->route('payroll.employees_list')
-                ->with('failure', $ex->getMessage());
-        }
-        return redirect()->route('payroll.employees_list')
-            ->with('success', 'تمت أضافة الراتب بنجاح ');
-    }
-
-    public function auto_fill($url_address, Payroll_Services $service)
-    {
-        $service->auto_fill($url_address);
-        return redirect()->route('payroll.employees_list')
-            ->with('success', 'تمت اضافة بيانات الراتب بنجاح  (راتب الشهر السابق) ');
-
-    }
-
-    public function add_all(Payroll_Services $service)
-    {
-        $service->add_all();
-        return redirect()->route('payroll.employees_list')
-            ->with('success', 'تم اضافة رواتب الشهر السابق لكل الموظفيين');
-
-    }
-
-    public function show($url_address, Request $request)
-    {
-        // get payroll for related user with necessary relationships
-        $payroll = Payroll::with('get_employee:id,job_number,full_name,mother_full_name')
-            ->where('url_address', $url_address)
-            ->where('user_id_create', auth()->id())
-            ->first();
-
-        if (!isset($payroll)) {
-            return view('financial.payroll.accessdenied', ['ip' => $request->ip()]);
+            $month = $this->service->activeMonth();
+            $nominal = $this->service->calculator()->nominalSalary($employee);
+        } catch (DomainException $e) {
+            return to_route('payroll.employees_list')->with('error', $e->getMessage());
         }
 
-        return view('financial.payroll.show', compact('payroll'));
+        if (Payroll::where('employee_id', $employee->id)->where('financial_month_id', $month->id)->exists()) {
+            return to_route('payroll.employees_list')->with('error', 'الراتب مضاف بالفعل لهذا الشهر.');
+        }
+
+        $expected = $this->service->calculator()->expectedAmounts($employee, $nominal);
+        $payroll = null;
+        $last = $employee->get_payroll_last_values;
+
+        return view('financial.payroll.form', compact('employee', 'month', 'nominal', 'expected', 'payroll', 'last'));
     }
 
-    public function sum_payrolls(Payroll_Services $service, Request $request)
+    public function store(PayrollRequest $request, string $url_address)
     {
+        $accountant = $this->accountant();
+        $employee = $this->service->employeeFor($accountant, $url_address);
+        abort_unless($employee, 404, 'الموظف غير موجود أو غير تابع لجهاتك.');
+
         try {
-            $payrolls = $service->sum_payrolls();
-        } catch (\Exception $ex) {
-            return view('financial.payroll.accessdenied', ['ip' => $request->ip()]);
-        }
-        return view('financial.payroll.sum', compact('payrolls'));
-    }
-
-    public function edit($url_address, Request $request)
-    {
-        // Use cached payroll date
-        $payroll_date = Cache::remember('latest_payroll_date', 300, function () {
-            return Payroll_Date::latest()->first();
-        });
-
-        $payroll = Payroll::where('url_address', $url_address)
-            ->where('user_id_create', auth()->id())
-            ->first();
-
-        if (!isset($payroll) || $payroll_date->id != $payroll->financial_month_id) {
-            return view('financial.payroll.accessdenied', ['ip' => $request->ip()]);
+            $this->service->store($accountant, $employee, $request->validated(), $request->overrides(), auth()->id());
+        } catch (DomainException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
         }
 
-        $employee = Employee::with([
-            'get_job_title',
-            'get_contract_type',
-            'get_electric_shock',
-            'get_university_service',
-            'get_academic_achievement',
-            'get_assignment_type',
-            'get_danager_provision',
-            'get_payroll_facility',
-            'get_payroll_facility.get_main_section_id',
-            'get_scientific_title_stage',
-            'get_marital_status',
-            'get_children_count',
-            'get_security_guard',
-            'get_night_watchman',
-            'get_agricultural_risk',
-            'get_driver_allowance',
-        ])->where('id', $payroll->employee_id)->first();
-
-        $salary_scale = Cache::remember(
-            'salary_scale_' . $employee->job_grade_id . '_' . $employee->career_stage_id,
-            3600,
-            function () use ($employee) {
-                return Salary_Scale::where('job_grade_id', $employee->job_grade_id)
-                    ->where('career_stage_id', $employee->career_stage_id)
-                    ->first();
-            }
-        );
-
-        return view('financial.payroll.edit', compact(['payroll', 'employee', 'payroll_date', 'salary_scale']));
+        return to_route('payroll.employees_list')->with('success', "تم حفظ راتب {$employee->full_name}.");
     }
 
-    public function update(PayrollRequest $request, $url_address, Payroll_Services $service)
+    public function edit(string $url_address)
     {
-        $service->update($request, $url_address);
-        // Notify related users
-        return redirect()->route('payroll.employees_list')
-            ->with('success', 'تمت تعديل بيانات الراتب بنجاح ');
-    }
+        $accountant = $this->accountant();
+        $payroll = $this->service->payrollFor($accountant, $url_address);
+        abort_unless($payroll, 404, 'الراتب غير موجود أو غير تابع لجهاتك.');
 
-    public function employee_edit(string $url_address, Request $request)
-    {
-        //get employee
-        $employee = Employee::where('url_address', $url_address)->first();
+        $employee = $accountant->employeesQuery()
+            ->with(array_merge(PayrollCalculator::EMPLOYEE_RELATIONS, ['get_job_title', 'get_job_grade', 'get_career_stage']))
+            ->findOrFail($payroll->employee_id);
 
-        if (!isset($employee)) {
-            return view('financial.payroll.accessdenied', ['ip' => $request->ip()]);
+        try {
+            $month = $this->service->activeMonth();
+            abort_unless((int) $payroll->financial_month_id === (int) $month->id, 403, 'يمكن تعديل رواتب الشهر الحالي فقط.');
+            $nominal = $this->service->calculator()->nominalSalary($employee);
+        } catch (DomainException $e) {
+            return to_route('payroll.employees_list')->with('error', $e->getMessage());
         }
 
-        // Cache all reference data for 1 hour (3600 seconds) - these rarely change
-        $contract_types = Cache::remember('contract_types', 3600, fn() => Contract_Type::all());
-        $employee_statuss = Cache::remember('employee_statuss', 3600, fn() => Employee_Status::all());
-        $employment_types = Cache::remember('employment_types', 3600, fn() => Employment_Type::all());
-        $assignment_types = Cache::remember('assignment_types', 3600, fn() => Assignment_Type::all());
-        $danager_provisions = Cache::remember('danager_provisions', 3600, fn() => Danager_Provision::all());
-        $scientific_title_stages = Cache::remember('scientific_title_stages', 3600, fn() => Scientific_Title_Stage::all());
-        $job_titles = Cache::remember('job_titles', 3600, fn() => Job_Title::all());
-        $job_grades = Cache::remember('job_grades', 3600, fn() => Job_Grade::all());
-        $career_stages = Cache::remember('career_stages', 3600, fn() => Career_Stage::all());
-        $university_services = Cache::remember('university_services', 3600, fn() => University_Service::all());
-        $electric_shocks = Cache::remember('electric_shocks', 3600, fn() => Electric_Shock::all());
-        $security_guards = Cache::remember('security_guards', 3600, fn() => Security_Guard::all());
-        $night_watchmans = Cache::remember('night_watchmans', 3600, fn() => Night_Watchman::all());
-        $driver_allowances = Cache::remember('driver_allowances', 3600, fn() => Driver_Allowance::all());
-        $agricultural_risks = Cache::remember('agricultural_risks', 3600, fn() => Agricultural_Risk::all());
-        $marital_statuss = Cache::remember('marital_statuss', 3600, fn() => Marital_Status::all());
-        $academic_achievements = Cache::remember('academic_achievements', 3600, fn() => Academic_Achievement::all());
-        $children_counts = Cache::remember('children_counts', 3600, fn() => Children_Count::all());
-        $bank_names = Cache::remember('bank_names', 3600, fn() => Bank_Name::where('is_active', true)->orderBy('name')->get());
+        $expected = $this->service->calculator()->expectedAmounts($employee, $nominal);
+        $last = null;
 
-        return view('financial.employee.edit', compact([
-            'employee',
-            'children_counts',
-            'contract_types',
-            'employee_statuss',
-            'employment_types',
-            'assignment_types',
-            'scientific_title_stages',
-            'job_titles',
-            'job_grades',
-            'career_stages',
-            'marital_statuss',
-            'academic_achievements',
-            'danager_provisions',
-            'university_services',
-            'electric_shocks',
-            'security_guards',
-            'night_watchmans',
-            'driver_allowances',
-            'agricultural_risks',
-            'bank_names',
-        ]));
+        return view('financial.payroll.form', compact('employee', 'month', 'nominal', 'expected', 'payroll', 'last'));
     }
+
+    public function update(PayrollRequest $request, string $url_address)
+    {
+        $accountant = $this->accountant();
+        $payroll = $this->service->payrollFor($accountant, $url_address);
+        abort_unless($payroll, 404);
+
+        try {
+            $this->service->update($accountant, $payroll, $request->validated(), $request->overrides(), auth()->id());
+        } catch (DomainException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        return to_route('payroll.employees_list')->with('success', 'تم تعديل الراتب.');
+    }
+
+    public function auto_fill(string $url_address)
+    {
+        $accountant = $this->accountant();
+        $last = $this->service->payrollFor($accountant, $url_address);
+        abort_unless($last, 404);
+
+        try {
+            $payroll = $this->service->autoFill($accountant, $last, auth()->id());
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'تمت إضافة الراتب من الشهر السابق (الاسمي والمخصصات المحسوبة حسب وضع الموظف الحالي). الصافي: ' . number_format($payroll->total_salary_amount));
+    }
+
+    public function add_all()
+    {
+        $accountant = $this->accountant();
+
+        try {
+            $result = $this->service->addAll($accountant, auth()->id());
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        $message = "تمت إضافة {$result['created']} راتب من الشهر السابق.";
+        if ($result['skipped']) {
+            $message .= " {$result['skipped']} موظف بدون راتب سابق يحتاج حساب يدوي.";
+        }
+        $redirect = back()->with('success', $message);
+
+        return $result['failed'] ? $redirect->with('error', 'تعذّر: ' . implode(' | ', array_slice($result['failed'], 0, 10))) : $redirect;
+    }
+
+    public function show(string $url_address)
+    {
+        $accountant = $this->accountant();
+        $payroll = $this->service->payrollFor($accountant, $url_address);
+        abort_unless($payroll, 404, 'الراتب غير موجود أو غير تابع لجهاتك.');
+
+        $payroll->load(['get_employee.get_job_title', 'get_employee.get_job_grade', 'get_employee.get_career_stage', 'get_facility', 'get_financial_month', 'get_user_create', 'get_user_update']);
+        $isCurrent = (int) $payroll->financial_month_id === (int) optional(Payroll_Date::current())->id;
+
+        return view('financial.payroll.show', compact('payroll', 'isCurrent'));
+    }
+
+    public function destroy(string $url_address)
+    {
+        $accountant = $this->accountant();
+        $payroll = $this->service->payrollFor($accountant, $url_address);
+        abort_unless($payroll, 404);
+
+        try {
+            $this->service->destroy($payroll);
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return to_route('payroll.employees_list')->with('success', 'تم حذف الراتب.');
+    }
+
+    public function sum_payrolls(Request $request)
+    {
+        $accountant = $this->accountant();
+        $months = Payroll_Date::orderByDesc('payroll_year')->orderByDesc('payroll_month')->get();
+        $month = $request->filled('month_id') ? $months->firstWhere('id', (int) $request->month_id) : Payroll_Date::current();
+
+        if ($request->boolean('print')) {
+            $sums = $month ? $this->service->facilitySums($accountant, $month) : collect();
+
+            return view('financial.payroll.sum_print', compact('sums', 'month', 'accountant'));
+        }
+
+        $rows = $month ? $this->service->facilityReport($accountant, $month) : collect();
+        $view = in_array($request->view, ['allowances', 'deductions'], true) ? $request->view : 'summary';
+
+        // الشهر السابق للمقارنة
+        $previous = $month ? $months->first(fn ($m) => [$m->payroll_year, $m->payroll_month] < [$month->payroll_year, $month->payroll_month]) : null;
+        $previousNet = $previous
+            ? (int) Payroll::where('financial_month_id', $previous->id)->where('financial_accountent_id', $accountant->id)->sum('total_salary_amount')
+            : null;
+
+        return view('financial.payroll.sum', compact('rows', 'months', 'month', 'accountant', 'view', 'previous', 'previousNet'));
+    }
+
+    /** الرواتب مفصّلة بالموظفين: لجهة وحدة (facility_id) أو لكل جهات المحاسب. */
+    public function facility_detail(Request $request)
+    {
+        $accountant = $this->accountant();
+        $months = Payroll_Date::orderByDesc('payroll_year')->orderByDesc('payroll_month')->get();
+        $month = $request->filled('month_id') ? $months->firstWhere('id', (int) $request->month_id) : Payroll_Date::current();
+        abort_unless($month, 404, 'لا يوجد شهر مالي.');
+
+        $facilitys = Facility::select('id', 'name')->where('facility_accountent_id', $accountant->id)->orderBy('name')->get();
+        $facility = $request->filled('facility_id') ? Facility::find((int) $request->facility_id) : null;
+        $view = in_array($request->view, ['allowances', 'deductions'], true) ? $request->view : 'summary';
+
+        $query = $this->service->detailQuery($accountant, $month, $facility?->id, $request->search);
+        $totals = $this->service->aggregate($query);
+
+        $with = ['get_employee:id,job_number,full_name,job_grade_id,career_stage_id', 'get_employee.get_job_grade', 'get_employee.get_career_stage', 'get_facility:id,name'];
+        $order = fn ($q) => $q->join('employees', 'employees.id', '=', 'payroll.employee_id')
+            ->orderBy('payroll.facility_id')->orderBy('employees.full_name')->select('payroll.*');
+
+        if ($request->boolean('print')) {
+            $payrolls = $order((clone $query)->with($with))->get();
+
+            return view('financial.payroll.detail_print', compact('payrolls', 'totals', 'month', 'facility', 'accountant'));
+        }
+
+        $payrolls = $order((clone $query)->with($with))->paginate(50)->withQueryString();
+
+        // موظفين ما انحسب لهم راتب هالشهر (بنفس الفلتر)
+        $pending = $accountant->employeesQuery()
+            ->when($facility, fn ($q) => $q->whereRaw(Employee::PAYROLL_FACILITY_SQL . ' = ?', [$facility->id]))
+            ->whereNotIn('id', Payroll::select('employee_id')->where('financial_month_id', $month->id))
+            ->count();
+
+        return view('financial.payroll.detail', compact('payrolls', 'totals', 'months', 'month', 'facilitys', 'facility', 'view', 'pending'));
+    }
+
+    public function exportCsv(Request $request)
+    {
+        $accountant = $this->accountant();
+        $month = $request->filled('month_id') ? Payroll_Date::find($request->month_id) : Payroll_Date::current();
+        if (!$month) {
+            return back()->with('error', 'لا يوجد شهر مالي.');
+        }
+
+        $files = $this->service->exportPayrollsByBank($accountant, $month);
+        if ($files->isEmpty()) {
+            return back()->with('error', 'لا توجد رواتب للتصدير لهذا الشهر.');
+        }
+        if ($files->count() === 1) {
+            return response()->download($files[0]['path'], $files[0]['filename'])->deleteFileAfterSend(true);
+        }
+
+        $zipName = sprintf('payroll_%d_%02d.zip', $month->payroll_year, $month->payroll_month);
+        $zipPath = storage_path('app/exports/' . $zipName);
+        $zip = new \ZipArchive();
+        if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            return back()->with('error', 'فشل إنشاء ملف ZIP.');
+        }
+        foreach ($files as $file) {
+            $zip->addFile($file['path'], $file['filename']);
+        }
+        $zip->close();
+        $files->each(fn ($f) => @unlink($f['path']));
+
+        return response()->download($zipPath, $zipName)->deleteFileAfterSend(true);
+    }
+
+    public function employee_edit(string $url_address)
+    {
+        $accountant = $this->accountant();
+        $employee = $accountant->employeesQuery()
+            ->with(['get_job_title', 'get_job_grade', 'get_career_stage', 'get_academic_achievement', 'get_payroll_facility', 'get_facility'])
+            ->where('url_address', $url_address)->first();
+        abort_unless($employee, 404, 'الموظف غير موجود أو غير تابع لجهاتك.');
+
+        $lookups = [
+            'employee_status_id' => [Employee_Status::all(), 'employee_status'],
+            'contract_type_id' => [Contract_Type::all(), 'contract_type'],
+            'employment_type_id' => [Employment_Type::all(), 'employment_type'],
+            'assignment_type_id' => [Assignment_Type::all(), 'assignment_type'],
+            'scientific_title_stage_id' => [Scientific_Title_Stage::all(), 'scientific_title_stage'],
+            'danager_provision_id' => [Danager_Provision::all(), 'danager_provision'],
+            'university_service_id' => [University_Service::all(), 'university_service'],
+            'marital_status_id' => [Marital_Status::all(), 'marital_status'],
+            'children_count_id' => [Children_Count::all(), 'children_count'],
+            'electric_shock_id' => [Electric_Shock::all(), 'electric_shock'],
+            'security_guard_id' => [Security_Guard::all(), 'security_guard'],
+            'night_watchman_id' => [Night_Watchman::all(), 'night_watchman'],
+            'driver_allowance_id' => [Driver_Allowance::all(), 'driver_allowance'],
+            'agricultural_risk_id' => [Agricultural_Risk::all(), 'agricultural_risk'],
+        ];
+        $bank_names = Bank_Name::where('is_active', true)->orderBy('name')->get();
+
+        return view('financial.employee.edit', compact('employee', 'lookups', 'bank_names'));
+    }
+
     public function employee_update(FinancialEmployeeRequest $request, string $url_address)
     {
-        // Update employee data
-        Employee::where('url_address', $url_address)->update($request->validated());
+        $accountant = $this->accountant();
+        $employee = $accountant->employeesQuery()->where('url_address', $url_address)->first();
+        abort_unless($employee, 404, 'الموظف غير موجود أو غير تابع لجهاتك.');
 
-        // get current financial month (cached)
-        $payroll_date = Cache::remember('latest_payroll_date', 300, function () {
-            return Payroll_Date::latest()->first();
-        });
+        $employee->update($request->validated());
 
-        $employee = Employee::where('url_address', $url_address)
-            ->with('get_last_payroll:employee_id,payroll_month,url_address')
-            ->first();
+        $month = Payroll_Date::current();
+        $current = $month ? Payroll::where('employee_id', $employee->id)->where('financial_month_id', $month->id)->first() : null;
 
-        if (isset($employee->get_last_payroll) && $employee->get_last_payroll->payroll_month == $payroll_date->payroll_month) {
-            return to_route('payroll.edit', $employee->get_last_payroll->url_address);
-        }
-
-        return to_route('payroll.create', $url_address);
+        return $current
+            ? to_route('payroll.edit', $current->url_address)->with('success', 'تم حفظ بيانات الموظف. راجع الراتب بالقيم الجديدة واحفظه.')
+            : to_route('payroll.create', $url_address)->with('success', 'تم حفظ بيانات الموظف.');
     }
-
-    public function exportCsv(Request $request, Payroll_Services $service)
-    {
-        try {
-            // Get financial month ID from request or use latest
-            $financial_month_id = $request->input('financial_month_id');
-
-            // Export payrolls by bank
-            $exportedFiles = $service->exportPayrollsByBank($financial_month_id);
-
-            if ($exportedFiles->isEmpty()) {
-                return redirect()->back()
-                    ->with('failure', 'لا توجد رواتب للتصدير');
-            }
-
-            // If only one file, download it directly
-            if ($exportedFiles->count() === 1) {
-                $file = $exportedFiles->first();
-                return response()->download($file['path'], $file['filename'])->deleteFileAfterSend(true);
-            }
-
-            // If multiple files, create a ZIP archive
-            $zipPath = storage_path('app/exports/payroll_' . date('Y_m_d_His') . '.zip');
-            $zip = new \ZipArchive();
-
-            if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) === true) {
-                foreach ($exportedFiles as $file) {
-                    $zip->addFile($file['path'], $file['filename']);
-                }
-                $zip->close();
-
-                // Delete individual CSV files
-                foreach ($exportedFiles as $file) {
-                    if (file_exists($file['path'])) {
-                        unlink($file['path']);
-                    }
-                }
-
-                return response()->download($zipPath, 'payroll_export_' . date('Y_m_d_His') . '.zip')
-                    ->deleteFileAfterSend(true);
-            }
-
-            return redirect()->back()
-                ->with('failure', 'فشل في إنشاء ملف ZIP');
-
-        } catch (\Exception $ex) {
-            return redirect()->back()
-                ->with('failure', 'خطأ في التصدير: ' . $ex->getMessage());
-        }
-    }
-
 }

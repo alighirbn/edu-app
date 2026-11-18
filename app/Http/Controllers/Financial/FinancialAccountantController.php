@@ -2,153 +2,118 @@
 
 namespace App\Http\Controllers\Financial;
 
-use App\DataTables\FinancialAccountantDataTable;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Financial\FinancialAccountantRequest;
+use App\Models\Basic\Employee\Employee;
 use App\Models\Basic\Facility\Facility;
 use App\Models\Department;
 use App\Models\Financial\Financial_Accountant;
+use App\Models\Financial\Payroll;
 use App\Models\User;
 use Illuminate\Http\Request;
-use Yajra\DataTables\Facades\DataTables;
+use Illuminate\Support\Facades\DB;
 
 class FinancialAccountantController extends Controller
 {
-
-    public function index(FinancialAccountantDataTable $dataTable)
+    public function index(Request $request)
     {
-        return $dataTable->render('financial.financial_accountant.index');
+        $accountants = Financial_Accountant::with(['get_user:id,name', 'get_department'])
+            ->withCount('get_facility')
+            ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', "%{$request->search}%"))
+            ->orderBy('name')
+            ->paginate(25)
+            ->withQueryString();
+
+        return view('financial.financial_accountant.index', compact('accountants'));
     }
 
-    public function create(Request $request)
+    public function create()
     {
-        if ($request->ajax()) {
-            $data = Facility::Where('facility_accountent_id', null)->with(['get_facility_type_id', 'get_facility_parent_id', 'get_department'])->get();
-            return Datatables::of($data)
-                ->addIndexColumn()
-                ->addColumn('id_checkbox', static function ($row) {return '<input type="checkbox" name="facility[' . $row->id . ']" value="' . $row->id . '" class="facility"/>';})
-                ->rawColumns(['id_checkbox'])
-                ->make(true);
-        }
-        $users = User::role('accountant')->get();
-        $departments = Department::all();
-        return view('financial.financial_accountant.create', compact(['departments', 'users']));
+        return $this->form(new Financial_Accountant(['status' => 'active']));
     }
 
     public function store(FinancialAccountantRequest $request)
     {
-        // insert the user input into model and lareval insert it into the database.
-        $financial_accountent_id = Financial_Accountant::create($request->validated());
-        // update the facility table to get accountent id
-        $facilitys = $request->input('facility');
-        foreach ($facilitys as $facility_id) {
-            $facility = Facility::find($facility_id);
-            $facility->facility_accountent_id = $financial_accountent_id->id;
-            $facility->save();
-        }
+        DB::transaction(function () use ($request) {
+            $accountant = Financial_Accountant::create($request->safe()->except('facility'));
+            $this->syncFacilities($accountant, $request->validated('facility', []));
+        });
 
-        //inform the user
-        return redirect()->route('financial_accountant.index')
-            ->with('success', 'تمت أضافة المحاسب بنجاح ');
+        return to_route('financial_accountant.index')->with('success', 'تمت إضافة المحاسب.');
     }
 
     public function show(string $url_address)
     {
-        $financial_accountant = Financial_Accountant::where('url_address', '=', $url_address)->first();
+        $financial_accountant = Financial_Accountant::with(['get_user', 'get_department', 'get_user_create', 'get_user_update'])
+            ->where('url_address', $url_address)->firstOrFail();
+        $facilitys = Facility::with(['get_facility_type_id', 'get_facility_parent_id'])
+            ->where('facility_accountent_id', $financial_accountant->id)
+            ->orderBy('name')->get();
+        // عدد الموظفين لكل جهة حسب جهة الراتب (عنوان الراتب، وإلا جهة الملاك)
+        $employeeCounts = $financial_accountant->employeesQuery()
+            ->selectRaw(Employee::PAYROLL_FACILITY_SQL . ' as payroll_facility_id, COUNT(*) as total')
+            ->groupBy('payroll_facility_id')
+            ->pluck('total', 'payroll_facility_id');
 
-        if (isset($financial_accountant)) {
-            $facilitys = Facility::with(['get_facility_type_id', 'get_facility_parent_id'])->where('facility_accountent_id', $financial_accountant->id)->get();
-            return view('financial.financial_accountant.show', compact(['financial_accountant', 'facilitys']));
-        } else {
-            $ip = $this->getIPAddress();
-            return view('financial.financial_accountant.accessdenied', ['ip' => $ip]);
-        }
+        return view('financial.financial_accountant.show', compact('financial_accountant', 'facilitys', 'employeeCounts'));
     }
 
     public function edit(string $url_address)
     {
-
-        $financial_accountant = Financial_Accountant::where('url_address', '=', $url_address)->first();
-        if (isset($financial_accountant)) {
-            $users = User::role('accountant')->get();
-            $facilitys = Facility::with(['get_facility_type_id', 'get_facility_parent_id'])->where('facility_accountent_id', $financial_accountant->id)->orWhere('facility_accountent_id', null)->get();
-            $departments = Department::all();
-            return view('financial.financial_accountant.edit', compact(['financial_accountant', 'departments', 'users']));
-
-        } else {
-            $ip = $this->getIPAddress();
-            return view('financial.financial_accountant.accessdenied', ['ip' => $ip]);
-        }
-
-    }
-
-    public function edit_facility(Request $request)
-    {
-        if ($request->ajax()) {
-            $financial_accountant = Financial_Accountant::where('url_address', '=', $request->url_address)->first();
-            $data = Facility::with(['get_facility_type_id', 'get_facility_parent_id', 'get_department'])->where('facility_accountent_id', $financial_accountant->id)->orWhere('facility_accountent_id', null)->get();
-            return Datatables::of($data)
-                ->addIndexColumn()
-                ->addColumn('id_checkbox', static function ($row) {
-                    if (isset($row->facility_accountent_id)) {
-                        return '<input type="checkbox" name="facility[' . $row->id . ']" value="' . $row->id . '"  checked  class="facility"/>';
-                    } else {
-                        return '<input type="checkbox" name="facility[' . $row->id . ']" value="' . $row->id . '"    class="facility"/>';
-                    }
-                })
-                ->rawColumns(['id_checkbox'])
-                ->make(true);
-        }
+        return $this->form(Financial_Accountant::where('url_address', $url_address)->firstOrFail());
     }
 
     public function update(FinancialAccountantRequest $request, string $url_address)
     {
-        Financial_Accountant::where('url_address', $url_address)->update($request->validated());
+        $accountant = Financial_Accountant::where('url_address', $url_address)->firstOrFail();
 
-        // first set all facility -> facility_accountent_id to null
+        DB::transaction(function () use ($request, $accountant) {
+            $accountant->update($request->safe()->except('facility'));
+            $this->syncFacilities($accountant, $request->validated('facility', []));
+        });
 
-        $old_facilitys = Facility::where('facility_accountent_id', $request->input('id'))->get();
-        foreach ($old_facilitys as $facility) {
-            $facility->facility_accountent_id = null;
-            $facility->save();
-        }
-
-        // update the checked values with accountent_id  in facility -> facility_accountent_id
-        $facilitys = $request->input('facility');
-        if (isset($facilitys)) {
-            foreach ($facilitys as $facility_id) {
-                $facility = Facility::find($facility_id);
-                $facility->facility_accountent_id = $request->id;
-                $facility->save();
-            }
-        }
-
-        // Notify related users
-        return redirect()->route('financial_accountant.index')
-            ->with('success', 'تمت تعديل بيانات المحاسب بنجاح ');
+        return to_route('financial_accountant.index')->with('success', 'تم تعديل بيانات المحاسب.');
     }
 
     public function destroy(string $url_address)
     {
-        $affected = Financial_Accountant::where('url_address', $url_address)->delete();
-        return redirect()->route('financial_accountant.index')
-            ->with('success', 'تمت حذف بيانات المحاسب بنجاح ');
+        $accountant = Financial_Accountant::where('url_address', $url_address)->firstOrFail();
+
+        if (Payroll::where('financial_accountent_id', $accountant->id)->exists()) {
+            return back()->with('error', 'لا يمكن حذف محاسب عليه رواتب محفوظة. عطّله بدلاً من الحذف.');
+        }
+
+        DB::transaction(function () use ($accountant) {
+            Facility::where('facility_accountent_id', $accountant->id)->update(['facility_accountent_id' => null]);
+            $accountant->delete();
+        });
+
+        return to_route('financial_accountant.index')->with('success', 'تم حذف المحاسب وتحرير جهاته.');
     }
 
-    public function getIPAddress()
+    private function form(Financial_Accountant $financial_accountant)
     {
-        //whether ip is from the share internet
-        if (!empty($_SERVER['HTTP_CLIENT_IP'])) {
-            $ip = $_SERVER['HTTP_CLIENT_IP'];
-        }
-        //whether ip is from the proxy
-        elseif (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-            $ip = $_SERVER['HTTP_X_FORWARDED_FOR'];
-        }
-        //whether ip is from the remote address
-        else {
-            $ip = $_SERVER['REMOTE_ADDR'];
-        }
-        return $ip;
+        $users = User::role('accountant')->orderBy('name')->get(['id', 'name']);
+        $departments = Department::all();
+        // الجهات الحرّة + جهات هذا المحاسب
+        $facilitys = Facility::with(['get_facility_type_id', 'get_facility_parent_id:id,name'])
+            ->where(fn ($q) => $q->whereNull('facility_accountent_id')
+                ->when($financial_accountant->exists, fn ($w) => $w->orWhere('facility_accountent_id', $financial_accountant->id)))
+            ->orderBy('name')
+            ->get(['id', 'name', 'facility_type_id', 'facility_parent_id', 'department_id', 'facility_accountent_id']);
+
+        return view('financial.financial_accountant.form', compact('financial_accountant', 'users', 'departments', 'facilitys'));
+    }
+
+    /** جهات المحاسب = المؤشّرة فقط، وما ياخذ جهة مربوطة بمحاسب آخر. */
+    private function syncFacilities(Financial_Accountant $accountant, array $facilityIds): void
+    {
+        Facility::where('facility_accountent_id', $accountant->id)
+            ->whereNotIn('id', $facilityIds)
+            ->update(['facility_accountent_id' => null]);
+
+        Facility::whereIn('id', $facilityIds)
+            ->where(fn ($q) => $q->whereNull('facility_accountent_id')->orWhere('facility_accountent_id', $accountant->id))
+            ->update(['facility_accountent_id' => $accountant->id]);
     }
 }

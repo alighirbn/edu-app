@@ -9,6 +9,12 @@
 - التوثيق الكامل: [docs/ges.md](docs/ges.md). اقرأه قبل أي شغل عليه.
 - الكود: `routes/ges/ges.php`, `app/Http/Controllers/Ges/`, `app/Services/Ges/`, `app/Models/Ges/`, `database/migrations/ges/`, `resources/views/ges/`, `tests/Feature/Ges/`.
 
+## موديول المالية والرواتب (financial / payroll)
+- حساب رواتب الموظفين الشهرية من قبل المحاسبين: الراتب الاسمي + المخصصات − الاستقطاعات، مجاميع الجهات، وتصدير CSV للمصارف.
+- التوثيق الكامل: [docs/f.md](docs/f.md). اقرأه قبل أي شغل على الرواتب.
+- الكود: `routes/financial/`, `app/Http/Controllers/Financial/`, `app/Services/Financial/`, `app/Models/Financial/`, `app/Http/Requests/Financial/`, `database/migrations/financial/`, `resources/views/financial/`. الحساب نفسه بالـ JS داخل `resources/views/financial/payroll/{create,edit}.blade.php`.
+
 ## قواعد
 - **بعد أي تعديل على الـ HR، حدّث docs/hr.md.**
 - **بعد أي تعديل على التعليم العام والملاك، حدّث docs/ges.md.**
+- **بعد أي تعديل على المالية والرواتب، حدّث docs/f.md.**

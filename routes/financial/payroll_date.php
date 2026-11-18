@@ -2,26 +2,16 @@
 use App\Http\Controllers\Financial\Payroll_DateController;
 use Illuminate\Support\Facades\Route;
 
+Route::group(['prefix' => 'financial/payroll_date', 'middleware' => ['auth', 'verified']], function () {
+    Route::get('/', [Payroll_DateController::class, 'index'])->middleware('permission:payroll_date-list')->name('payroll_date.index');
 
+    Route::get('/create', [Payroll_DateController::class, 'create'])->middleware('permission:payroll_date-create')->name('payroll_date.create');
+    Route::post('/create', [Payroll_DateController::class, 'store'])->middleware('permission:payroll_date-create')->name('payroll_date.store');
 
-Route::group(['prefix' => 'financial/payroll_date'], function() {
+    Route::get('/show/{url_address}', [Payroll_DateController::class, 'show'])->middleware('permission:payroll_date-show')->name('payroll_date.show');
 
-    //index
-        Route::get('/',[Payroll_DateController::class,'index'])->middleware(['auth','verified','permission:payroll_date-list'])->name('payroll_date.index');
-      
-    //create
-        Route::get('/create',[Payroll_DateController::class,'create'])->middleware(['auth','verified','permission:payroll_date-create'])->name('payroll_date.create');
-        Route::post('/create', [Payroll_DateController::class, 'store'])->middleware(['auth','verified','permission:payroll_date-create'])->name('payroll_date.store');
+    Route::get('/edit/{url_address}', [Payroll_DateController::class, 'edit'])->middleware('permission:payroll_date-update')->name('payroll_date.edit');
+    Route::patch('/update/{url_address}', [Payroll_DateController::class, 'update'])->middleware('permission:payroll_date-update')->name('payroll_date.update');
 
-    //show
-        Route::get('/show/{url_address}',[Payroll_DateController::class,'show'])->middleware(['auth','verified','permission:payroll_date-show'])->name('payroll_date.show');
-    
-    //update
-        Route::get('/edit/{url_address}',[Payroll_DateController::class,'edit'])->middleware(['auth','verified','permission:payroll_date-update'])->name('payroll_date.edit');
-        Route::patch('/update/{url_address}', [Payroll_DateController::class, 'update'])->middleware(['auth','verified','permission:payroll_date-update'])->name('payroll_date.update'); 
- 
-     //delete
-
-        Route::delete('/delete/{url_address}', [Payroll_DateController::class, 'destroy'])->middleware(['auth','verified','permission:payroll_date-delete'])->name('payroll_date.destroy');
-    
+    Route::delete('/delete/{url_address}', [Payroll_DateController::class, 'destroy'])->middleware('permission:payroll_date-delete')->name('payroll_date.destroy');
 });

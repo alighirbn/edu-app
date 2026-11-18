@@ -2,6 +2,7 @@
 
 namespace App\Models\Financial;
 
+use App\Models\Basic\Employee\Employee;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 

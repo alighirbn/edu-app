@@ -2,339 +2,316 @@
 
 namespace App\Services\Financial;
 
-use App\Http\Requests\Financial\PayrollRequest;
-use App\Jobs\ProcessBulkPayrollJob;
 use App\Models\Basic\Employee\Employee;
 use App\Models\Financial\Financial_Accountant;
 use App\Models\Financial\Payroll;
 use App\Models\Financial\Payroll_Date;
 use App\Models\Financial\Payroll_Last_Values;
-use Illuminate\Support\Facades\Cache;
+use DomainException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class Payroll_Services
 {
-
-    public function store(PayrollRequest $request): Payroll
+    public function __construct(private PayrollCalculator $calculator)
     {
-        // Check if payroll already exists
-        $payroll_exists = Payroll::where('employee_id', $request->employee_id)
-            ->where('financial_month_id', $request->financial_month_id)
-            ->exists();
+    }
 
-        if ($payroll_exists) {
-            throw new \Exception('الراتب مضاف بالفعل');
+    public function calculator(): PayrollCalculator
+    {
+        return $this->calculator;
+    }
+
+    /** الشهر الحالي ولازم يكون مفتوح للإضافة/التعديل. */
+    public function activeMonth(): Payroll_Date
+    {
+        $month = Payroll_Date::current();
+
+        if (!$month) {
+            throw new DomainException('لا يوجد شهر مالي. أضف الشهر من "الأشهر المالية" أولاً.');
+        }
+        if (!$month->isActive()) {
+            throw new DomainException("الشهر المالي {$month->label} مغلق.");
         }
 
-        // Use transaction to ensure data integrity
-        return DB::transaction(function () use ($request) {
-            // Create payroll record
-            $payroll = Payroll::create($request->validated());
+        return $month;
+    }
 
-            // Update or create payroll last values using updateOrCreate
-            $columns = $request->only(app(Payroll_Last_Values::class)->getFillable());
-            Payroll_Last_Values::updateOrCreate(
-                ['employee_id' => $request->employee_id],
-                $columns
-            );
+    /** موظف تابع للمحاسب مع العلاقات اللازمة للحساب. */
+    public function employeeFor(Financial_Accountant $accountant, string $urlAddress): ?Employee
+    {
+        return $accountant->employeesQuery()
+            ->with(array_merge(PayrollCalculator::EMPLOYEE_RELATIONS, ['get_job_title', 'get_job_grade', 'get_career_stage', 'get_payroll_last_values']))
+            ->where('url_address', $urlAddress)
+            ->first();
+    }
 
-            // Update employee salary information
-            Employee::where('id', $request->employee_id)->update([
-                'nominal_salary' => $request->nominal_salary_amount,
-                'total_salary' => $request->total_salary_amount,
-            ]);
+    /** راتب ضمن موظفي المحاسب الحاليين. */
+    public function payrollFor(Financial_Accountant $accountant, string $urlAddress): ?Payroll
+    {
+        return Payroll::where('url_address', $urlAddress)
+            ->whereIn('employee_id', $accountant->employeesQuery()->select('id'))
+            ->first();
+    }
+
+    public function store(Financial_Accountant $accountant, Employee $employee, array $input, array $overrides, int $userId): Payroll
+    {
+        $month = $this->activeMonth();
+
+        if (Payroll::where('employee_id', $employee->id)->where('financial_month_id', $month->id)->exists()) {
+            throw new DomainException('الراتب مضاف بالفعل لهذا الشهر.');
+        }
+
+        return DB::transaction(function () use ($accountant, $employee, $input, $overrides, $userId, $month) {
+            $attributes = $this->calculator->calculate($employee, $input, $overrides);
+
+            $payroll = Payroll::create(array_merge($attributes, [
+                'employee_id' => $employee->id,
+                'financial_month_id' => $month->id,
+                'financial_accountent_id' => $accountant->id,
+                'facility_id' => $employee->payroll_facility_id,
+                'payroll_year' => $month->payroll_year,
+                'payroll_month' => $month->payroll_month,
+                'url_address' => Str::random(60),
+                'user_id_create' => $userId,
+            ]));
+
+            $this->afterSave($employee, $payroll);
 
             return $payroll;
         });
     }
-    public function update(PayrollRequest $request, $url_address)
+
+    public function update(Financial_Accountant $accountant, Payroll $payroll, array $input, array $overrides, int $userId): Payroll
     {
-        // Use transaction to ensure data integrity
-        return DB::transaction(function () use ($request, $url_address) {
-            // Update payroll record
-            Payroll::where('url_address', $url_address)->update($request->validated());
+        $month = $this->activeMonth();
 
-            // Update or create payroll last values using updateOrCreate
-            $columns = $request->only(app(Payroll_Last_Values::class)->getFillable());
-            Payroll_Last_Values::updateOrCreate(
-                ['employee_id' => $request->employee_id],
-                $columns
-            );
-
-            // Update employee salary information
-            Employee::where('id', $request->employee_id)->update([
-                'nominal_salary' => $request->nominal_salary_amount,
-                'total_salary' => $request->total_salary_amount,
-            ]);
-
-            return true;
-        });
-    }
-    public function auto_fill($url_address): Payroll
-    {
-        // Get current financial month (cached)
-        $payroll_date = Cache::remember('latest_payroll_date', 300, function () {
-            return Payroll_Date::latest()->first();
-        });
-
-        // Use transaction for data integrity
-        return DB::transaction(function () use ($url_address, $payroll_date) {
-            // Get last payroll for related employee
-            $last_payroll = Payroll::where('url_address', $url_address)->first();
-
-            // Replicate last payroll and save it to storage
-            $new_payroll = $last_payroll->replicate();
-            $new_payroll->url_address = Str::random(60);
-            $new_payroll->user_id_update = null;
-            $new_payroll->payroll_month = $payroll_date->payroll_month;
-            $new_payroll->payroll_year = $payroll_date->payroll_year;
-            $new_payroll->financial_month_id = $payroll_date->id;
-            $new_payroll->save();
-
-            return $new_payroll;
-        });
-    }
-    public function sum_payrolls()
-    {
-        // Get cached data
-        $payroll_date = Cache::remember('latest_payroll_date', 300, function () {
-            return Payroll_Date::latest()->first();
-        });
-
-        $financial_accountant = Cache::remember('financial_accountant_' . auth()->id(), 300, function () {
-            return Financial_Accountant::where('user_id', auth()->id())->first();
-        });
-
-        if (!$financial_accountant) {
-            throw new \Exception('Access Denied');
+        if ((int) $payroll->financial_month_id !== (int) $month->id) {
+            throw new DomainException('يمكن تعديل رواتب الشهر الحالي فقط.');
         }
 
-        $payrolls = Payroll::where('financial_month_id', $payroll_date->id)
-            ->where('financial_accountent_id', $financial_accountant->id)
-            ->selectRaw('sum(nominal_salary_amount) as nominal_salary_total,
-                sum(total_salary_amount) as total_salary_total,
-                sum(transportation_allowances_amount) as transportation_allowances_total,
-                facility_id')
+        $employee = $accountant->employeesQuery()->with(PayrollCalculator::EMPLOYEE_RELATIONS)->findOrFail($payroll->employee_id);
+
+        return DB::transaction(function () use ($accountant, $payroll, $employee, $input, $overrides, $userId) {
+            $payroll->update(array_merge($this->calculator->calculate($employee, $input, $overrides), [
+                'financial_accountent_id' => $accountant->id,
+                'facility_id' => $employee->payroll_facility_id,
+                'user_id_update' => $userId,
+            ]));
+
+            $this->afterSave($employee, $payroll);
+
+            return $payroll;
+        });
+    }
+
+    /**
+     * راتب الشهر الحالي من آخر راتب: نفس القيم اليدوية وكتب التنفيذ والتجاوزات،
+     * والحقول المحسوبة والاسمي يُعاد حسابها حسب وضع الموظف الحالي.
+     */
+    public function autoFill(Financial_Accountant $accountant, Payroll $last, int $userId): Payroll
+    {
+        $employee = $accountant->employeesQuery()->with(PayrollCalculator::EMPLOYEE_RELATIONS)->find($last->employee_id);
+        if (!$employee) {
+            throw new DomainException('الموظف غير تابع لجهاتك.');
+        }
+
+        $overrides = $last->overridden_fields ?? [];
+        $input = $last->only(array_merge(
+            Payroll::MANUAL_ALLOWANCES,
+            Payroll::MANUAL_DEDUCTIONS,
+            Payroll::mailAmountFields(),
+            Payroll::mailIdFields(),
+            $overrides,
+            ['payroll_days', 'payroll_missing_days', 'Debit_increases_1_allowance_note', 'Debit_increases_2_allowance_note'],
+        ));
+
+        return $this->store($accountant, $employee, $input, $overrides, $userId);
+    }
+
+    /** ملء تلقائي لكل موظفي المحاسب اللي عدهم راتب سابق وما عدهم راتب هالشهر. */
+    public function addAll(Financial_Accountant $accountant, int $userId): array
+    {
+        $month = $this->activeMonth();
+        $result = ['created' => 0, 'skipped' => 0, 'failed' => []];
+
+        $accountant->employeesQuery()
+            ->select(['id', 'full_name'])
+            ->whereNotIn('id', Payroll::select('employee_id')->where('financial_month_id', $month->id))
+            ->with('get_last_payroll')
+            ->chunkById(100, function ($employees) use ($accountant, $userId, &$result) {
+                foreach ($employees as $employee) {
+                    if (!$employee->get_last_payroll) {
+                        $result['skipped']++;
+                        continue;
+                    }
+                    try {
+                        $this->autoFill($accountant, $employee->get_last_payroll, $userId);
+                        $result['created']++;
+                    } catch (\Throwable $e) {
+                        Log::warning("payroll add_all failed for employee {$employee->id}: {$e->getMessage()}");
+                        $result['failed'][] = "{$employee->full_name}: {$e->getMessage()}";
+                    }
+                }
+            });
+
+        return $result;
+    }
+
+    public function destroy(Payroll $payroll): void
+    {
+        $month = $this->activeMonth();
+
+        if ((int) $payroll->financial_month_id !== (int) $month->id) {
+            throw new DomainException('يمكن حذف رواتب الشهر الحالي فقط.');
+        }
+
+        $payroll->delete();
+    }
+
+    /** مجاميع كل الحقول لكل جهة، لشهر معيّن. */
+    public function facilitySums(Financial_Accountant $accountant, Payroll_Date $month): Collection
+    {
+        $fields = array_merge(
+            ['nominal_salary_amount'],
+            Payroll::allowanceFields(),
+            Payroll::deductionFields(),
+            Payroll::mailAmountFields(),
+            ['total_salary_amount'],
+        );
+
+        $select = collect($fields)->map(fn ($f) => "SUM(`{$f}`) as `{$f}`")->implode(', ');
+
+        return Payroll::where('financial_month_id', $month->id)
+            ->where('financial_accountent_id', $accountant->id)
+            ->selectRaw("facility_id, COUNT(*) as employees_count, {$select}")
             ->groupBy('facility_id')
             ->with('get_facility:id,name')
             ->get();
-
-        return $payrolls;
     }
-    public function add_all()
+
+    /** رواتب المحاسب لشهر، اختيارياً لجهة وحدة وبحث بالاسم/الرقم الوظيفي. */
+    public function detailQuery(Financial_Accountant $accountant, Payroll_Date $month, ?int $facilityId = null, ?string $search = null)
     {
-        // Get cached data
-        $payroll_date = Cache::remember('latest_payroll_date', 300, function () {
-            return Payroll_Date::latest()->first();
-        });
+        return Payroll::query()
+            ->where('payroll.financial_month_id', $month->id)
+            ->where('payroll.financial_accountent_id', $accountant->id)
+            ->when($facilityId, fn ($q) => $q->where('payroll.facility_id', $facilityId))
+            ->when(filled($search), fn ($q) => $q->whereHas('get_employee', fn ($e) => $e
+                ->where('full_name', 'like', "%{$search}%")->orWhere('job_number', 'like', "%{$search}%")));
+    }
 
-        $financial_accountant = Cache::remember('financial_accountant_' . auth()->id(), 300, function () {
-            return Financial_Accountant::where('user_id', auth()->id())->first();
-        });
+    /** مجموع كل الحقول المالية لاستعلام رواتب (سطر واحد، + employees_count). */
+    public function aggregate($query): Payroll
+    {
+        $fields = array_merge(['nominal_salary_amount'], Payroll::allowanceFields(), Payroll::deductionFields(), Payroll::mailAmountFields(), ['total_salary_amount']);
+        $select = collect($fields)->map(fn ($f) => "COALESCE(SUM(`payroll`.`{$f}`), 0) as `{$f}`")->implode(', ');
 
-        // Process in chunks of 100 to avoid memory issues with 33,000 employees
-        Employee::select(['id', 'salary_address_id'])
-            ->whereIn('salary_address_id', function ($query) use ($financial_accountant) {
-                $query->select('id')
-                    ->from('facilitys')
-                    ->where('facility_accountent_id', $financial_accountant->id);
-            })
-            ->with([
-                'get_last_payroll:id,employee_id,financial_month_id,url_address'
-            ])
-            ->chunkById(100, function ($employees) use ($payroll_date) {
-                foreach ($employees as $employee) {
-                    // Skip if already has payroll for current month
-                    if (isset($employee->get_last_payroll) &&
-                        $employee->get_last_payroll->financial_month_id == $payroll_date->id) {
-                        continue;
-                    }
-
-                    // Auto-fill from last payroll if exists
-                    if (isset($employee->get_last_payroll)) {
-                        try {
-                            $this->auto_fill($employee->get_last_payroll->url_address);
-                        } catch (\Exception $e) {
-                            // Log error but continue processing other employees
-                            Log::error("Failed to auto-fill payroll for employee {$employee->id}: " . $e->getMessage());
-                        }
-                    }
-                }
-            }, 'id');
+        return (clone $query)->toBase()->reorder()->selectRaw("COUNT(*) as employees_count, {$select}")->get()
+            ->map(fn ($row) => (new Payroll())->forceFill((array) $row))
+            ->first();
     }
 
     /**
-     * Process all payrolls asynchronously using Queue (recommended for 33,000 employees)
+     * تقرير الجهات: كل جهة فيها موظفين للمحاسب أو رواتب بالشهر، مع عدد الموظفين والمحسوب ومجاميع الحقول.
+     * كل سطر: facility (Facility|null)، employees، paid، sums (Payroll مجمّع|null).
      */
-    public function add_all_async()
+    public function facilityReport(Financial_Accountant $accountant, Payroll_Date $month): Collection
     {
-        $payroll_date = Cache::remember('latest_payroll_date', 300, function () {
-            return Payroll_Date::latest()->first();
-        });
+        $sums = $this->facilitySums($accountant, $month)->keyBy('facility_id');
 
-        // Dispatch job to queue for background processing
-        ProcessBulkPayrollJob::dispatch(auth()->id(), $payroll_date->id);
+        $employees = $accountant->employeesQuery()
+            ->selectRaw(Employee::PAYROLL_FACILITY_SQL . ' as payroll_facility_id, COUNT(*) as total')
+            ->groupBy('payroll_facility_id')
+            ->pluck('total', 'payroll_facility_id');
 
-        return true;
+        $ids = $sums->keys()->merge($employees->keys())->unique()->filter()->values();
+        $facilities = \App\Models\Basic\Facility\Facility::whereIn('id', $ids)->get(['id', 'name'])->keyBy('id');
+
+        return $ids->map(fn ($id) => (object) [
+            'facility' => $facilities->get($id),
+            'employees' => (int) ($employees[$id] ?? 0),
+            'paid' => (int) ($sums->get($id)->employees_count ?? 0),
+            'sums' => $sums->get($id),
+        ])->sortBy(fn ($row) => $row->facility->name ?? '')->values();
     }
 
     /**
-     * Export payrolls by bank to CSV files
-     * Each bank gets separate files with max 3000 employees per file
-     *
-     * @param int|null $financial_month_id The financial month ID (defaults to latest)
-     * @return \Illuminate\Support\Collection Array of file paths created
+     * ملفات CSV لكل مصرف، 3000 موظف لكل ملف.
+     * الصافي = total_salary_amount (محسوب بعد كل الاستقطاعات)، ما يُطرح منه شي مرة ثانية.
      */
-    public function exportPayrollsByBank($financial_month_id = null)
+    public function exportPayrollsByBank(Financial_Accountant $accountant, Payroll_Date $month): Collection
     {
-        // Get financial month
-        if (!$financial_month_id) {
-            $payroll_date = Cache::remember('latest_payroll_date', 300, function () {
-                return Payroll_Date::latest()->first();
-            });
-            $financial_month_id = $payroll_date->id;
-        } else {
-            $payroll_date = Payroll_Date::find($financial_month_id);
-        }
-
-        // Get financial accountant
-        $financial_accountant = Cache::remember('financial_accountant_' . auth()->id(), 300, function () {
-            return Financial_Accountant::where('user_id', auth()->id())->first();
-        });
-
-        if (!$financial_accountant) {
-            throw new \Exception('Access Denied');
-        }
-
-        // Get payrolls grouped by bank
-        $payrolls = Payroll::where('financial_month_id', $financial_month_id)
-            ->where('financial_accountent_id', $financial_accountant->id)
+        $payrolls = Payroll::where('financial_month_id', $month->id)
+            ->where('financial_accountent_id', $accountant->id)
             ->with([
                 'get_employee:id,job_number,full_name,mother_full_name,bank_account,bank_name_id',
-                'get_employee.get_bank_name:id,name'
+                'get_employee.get_bank_name:id,name',
             ])
             ->get()
-            ->groupBy('get_employee.bank_name_id');
+            ->groupBy(fn ($p) => $p->get_employee->bank_name_id ?? 0);
 
-        $exportedFiles = [];
         $exportPath = storage_path('app/exports/payroll');
-
-        // Create directory if it doesn't exist
-        if (!file_exists($exportPath)) {
+        if (!is_dir($exportPath)) {
             mkdir($exportPath, 0755, true);
         }
 
-        // Process each bank
+        $files = [];
         foreach ($payrolls as $bankId => $bankPayrolls) {
-            // Get bank name (fallback if relation not loaded)
-            $firstEmployee = $bankPayrolls->first()->get_employee;
-            $bankName = 'bank_' . ($bankId ?? 'unknown');
+            $bankName = $this->sanitizeFilename($bankPayrolls->first()->get_employee->get_bank_name->name ?? "bank_{$bankId}");
 
-            if ($firstEmployee && isset($firstEmployee->get_bank_name) && $firstEmployee->get_bank_name) {
-                $bankName = $firstEmployee->get_bank_name->name;
-            }
-
-            $bankName = $this->sanitizeFilename($bankName);
-
-            // Split into chunks of 3000
-            $chunks = $bankPayrolls->chunk(3000);
-            $partNumber = 1;
-
-            foreach ($chunks as $chunk) {
-                $filename = sprintf(
-                    '%s_%s_%s_part%d.csv',
-                    $bankName,
-                    $payroll_date->payroll_year,
-                    str_pad($payroll_date->payroll_month, 2, '0', STR_PAD_LEFT),
-                    $partNumber
-                );
-
+            foreach ($bankPayrolls->chunk(3000)->values() as $index => $chunk) {
+                $filename = sprintf('%s_%d_%02d_part%d.csv', $bankName, $month->payroll_year, $month->payroll_month, $index + 1);
                 $filepath = $exportPath . '/' . $filename;
 
-                // Create CSV file
                 $file = fopen($filepath, 'w');
+                fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
+                fputcsv($file, ['الرقم الوظيفي', 'الاسم الكامل', 'اسم الأم', 'رقم الحساب', 'الراتب الاسمي', 'الراتب الكلي', 'المواصلات', 'الاستقطاعات', 'صافي الراتب', 'الشهر', 'السنة']);
 
-                // Add BOM for UTF-8 Excel compatibility
-                fprintf($file, chr(0xEF).chr(0xBB).chr(0xBF));
-
-                // Write CSV header
-                fputcsv($file, [
-                    'الرقم الوظيفي',
-                    'الاسم الكامل',
-                    'اسم الأم',
-                    'رقم الحساب',
-                    'الراتب الاسمي',
-                    'مجموع الراتب',
-                    'المواصلات',
-                    'الاستقطاعات',
-                    'صافي الراتب',
-                    'الشهر',
-                    'السنة'
-                ]);
-
-                // Write data rows
                 foreach ($chunk as $payroll) {
-                    $totalDeductions = $this->calculateTotalDeductions($payroll);
-                    $netSalary = $payroll->total_salary_amount - $totalDeductions;
-
                     fputcsv($file, [
                         $payroll->get_employee->job_number ?? '',
                         $payroll->get_employee->full_name ?? '',
                         $payroll->get_employee->mother_full_name ?? '',
                         $payroll->get_employee->bank_account ?? '',
-                        number_format($payroll->nominal_salary_amount, 0),
-                        number_format($payroll->total_salary_amount, 0),
-                        number_format($payroll->transportation_allowances_amount, 0),
-                        number_format($totalDeductions, 0),
-                        number_format($netSalary, 0),
+                        $payroll->nominal_salary_amount,
+                        $payroll->gross_amount,
+                        $payroll->transportation_allowances_amount,
+                        $payroll->deductions_total,
+                        $payroll->total_salary_amount,
                         $payroll->payroll_month,
-                        $payroll->payroll_year
+                        $payroll->payroll_year,
                     ]);
                 }
-
                 fclose($file);
 
-                $exportedFiles[] = [
-                    'bank_name' => $bankName,
-                    'part' => $partNumber,
-                    'count' => $chunk->count(),
-                    'path' => $filepath,
-                    'filename' => $filename
-                ];
-
-                $partNumber++;
+                $files[] = ['path' => $filepath, 'filename' => $filename];
             }
         }
 
-        return collect($exportedFiles);
+        return collect($files);
     }
 
-    /**
-     * Calculate total deductions for a payroll
-     */
-    private function calculateTotalDeductions($payroll)
+    private function afterSave(Employee $employee, Payroll $payroll): void
     {
-        return ($payroll->retirement_contributions_amount ?? 0) +
-               ($payroll->retirement_amount ?? 0) +
-               ($payroll->tax_deduction_amount ?? 0) +
-               ($payroll->Social_Welfare_Fund_amount ?? 0) +
-               ($payroll->Medical_Insurance_amount ?? 0) +
-               ($payroll->life_insurance_amount ?? 0) +
-               ($payroll->stamp_fee_amount ?? 0) +
-               ($payroll->support_fund_amount ?? 0) +
-               ($payroll->central_Statistical_Organization_amount ?? 0);
+        $lastValues = array_merge(
+            $this->calculator->lastValueIds($employee, $payroll->overridden_fields ?? []),
+            $payroll->only(array_merge(Payroll::mailIdFields(), Payroll::mailAmountFields())),
+        );
+        Payroll_Last_Values::updateOrCreate(['employee_id' => $employee->id], $lastValues);
+
+        Employee::where('id', $employee->id)->update([
+            'nominal_salary' => $payroll->nominal_salary_amount,
+            'total_salary' => $payroll->total_salary_amount,
+        ]);
     }
 
-    /**
-     * Sanitize filename to be filesystem-safe
-     */
-    private function sanitizeFilename($filename)
+    private function sanitizeFilename(string $filename): string
     {
-        // Remove special characters that might cause issues
         $filename = preg_replace('/[^a-zA-Z0-9\p{Arabic}_-]/u', '_', $filename);
-        $filename = preg_replace('/_+/', '_', $filename);
-        return trim($filename, '_');
+
+        return trim(preg_replace('/_+/', '_', $filename), '_') ?: 'bank';
     }
 }

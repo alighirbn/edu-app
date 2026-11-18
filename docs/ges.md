@@ -19,7 +19,7 @@
 | Tests | `tests/Feature/Ges/StaffingTest.php`، التشغيل `php vendor/bin/pest tests/Feature/Ges` |
 
 - **المدخل:** رابط "التعليم العام والملاك" (`word.ges`) بالقائمة الرئيسية (`layouts/navigation.blade.php`، صلاحية `dashboard-ges`) وقسم بالشريط الجانبي (`layouts/sidebar.blade.php`). الرابط كان يشير لـ `disengagement.index` غير المسجّل؛ `DisengagementController` قديم وما مربوط بأي route.
-- **نقاط التماس مع باقي النظام:** `Employee` (`app/Models/Basic/Employee/Employee.php`: الحقول بـ `$fillable`، والعلاقات `assignmentFacility`, `placementFacility`, `movements`, `positionAssignments`، والـ accessor `work_facility_id`) و`Facility` (`facilitys`). **ما يأثر على حسابات الـ HR** ولا على `salary_address_id` (عنوان الراتب يبقى يدوي).
+- **نقاط التماس مع باقي النظام:** `Employee` (`app/Models/Basic/Employee/Employee.php`: الحقول بـ `$fillable`، والعلاقات `assignmentFacility`, `placementFacility`, `movements`, `positionAssignments`، والـ accessor `work_facility_id`) و`Facility` (`facilitys`). **ما يأثر على حسابات الـ HR** ولا على `salary_address_id` (عنوان الراتب يبقى يدوي). بس **مباشرة النقل تغيّر جهة الراتب** للموظف اللي عنوان راتبه فارغ، لأن الرواتب تاخذ الملاك بديلاً ([f.md](f.md)).
 
 ## 2. المصطلحات
 

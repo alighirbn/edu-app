@@ -14,7 +14,7 @@
 - **النقل والتكليف والتنسيب وتكليف الإدارة مو من الـ HR**: موديول مستقل "التعليم العام والملاك" ([ges.md](ges.md)). يكتب على `employees.facility_id` و`facility_id_assignment` و`facility_id_placement` بس، وما يأثر على حسابات الـ HR.
 - **ماكو** Policies ولا Events ولا Listeners ولا FormRequests. الـ validation داخل الـ controllers، والصلاحيات `permission:` middleware (spatie) بالـ routes.
 - الـ services تُنشأ بـ `new` (بدون DI)، و`Promotion` ↔ `Allowance` يستدعون بعض.
-- نقطة التماس الوحيدة مع موديول الرواتب: `App\Models\Financial\Salary_Scale` (grade × stage).
+- التماس مع موديول الرواتب ([f.md](f.md)): `App\Models\Financial\Salary_Scale` (grade × stage)، والطرفين يكتبون `employees.nominal_salary`. الرواتب **ما تعدّل** الدرجة/المرحلة/العنوان/الشهادة.
 
 ## 2. قاموس المصطلحات
 
@@ -239,7 +239,7 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 
 - `hr.recalculation.use_queue` و`administrative_orders.use_queue_for_recalculation` **ما تحدد Queue**؛ بس إذا إعادة الحساب تمر بالـ lock أو بحلقة بسيطة.
 - `RecalculationLock` يمنع عمليتين جماعيتين سوا إلا إذا `queueIfBusy`.
-- `QUEUE_CONNECTION=database`. إذا `HR_USE_QUEUE=true` لازم `queue:work`. موديول الرواتب (`ProcessBulkPayrollJob`) ما يتأثر بالمفتاح وما زال يحتاج worker.
+- `QUEUE_CONNECTION=database`. إذا `HR_USE_QUEUE=true` لازم `queue:work`. موديول الرواتب ما يستعمل queue (إضافة الكل sync).
 - **إذا صفحة الاستيراد علقت والمفتاح مطفي:** مو الـ queue. شوف `node.exe` (ابن `cmd.exe` تحت Apache) = القراءة بطيئة (§7).
 
 ## 7. استيراد Excel (`EmployeeImportService`)

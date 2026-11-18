@@ -1,364 +1,215 @@
 <x-app-layout>
     <x-slot name="header">
-        @include('financial.nav.navigation')
+        <h2 class="font-semibold text-xl text-gray-800 leading-tight">
+            رواتب الموظفين
+            @if ($month)
+                <span class="text-base text-gray-500">— الشهر {{ $month->label }}</span>
+            @endif
+        </h2>
     </x-slot>
 
-    <div class="py-6">
-        <div class="max-w-full mx-auto sm:px-6 lg:px-8">
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                <div class="text-gray-900">
-                    {{-- Flash Messages --}}
-                    @if ($message = Session::get('success'))
-                        <div class="alert alert-success mx-6 mt-4">
-                            <p>{{ $message }}</p>
-                        </div>
-                    @elseif ($message = Session::get('failure'))
-                        <div class="alert alert-danger mx-6 mt-4">
-                            <p>{{ $message }}</p>
-                        </div>
-                    @endif
+    <div class="py-12">
+        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
 
-                    {{-- Filter Controls --}}
-                    <div class="grid grid-cols-1 md:grid-cols-5 gap-4 p-6">
-                        {{-- Search Input --}}
-                        <div>
-                            <x-input-label for="search" class="mb-1" :value="__('word.search')" />
-                            <input type="text" id="search"
-                                   class="w-full block mt-1 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                   placeholder="{{ __('word.search') }}...">
-                        </div>
+            @include('financial.partials.flash')
 
-                        {{-- Facility Filter --}}
+            @if (!$month)
+                <div class="mb-4 p-4 bg-yellow-100 border border-yellow-400 text-yellow-800 rounded">
+                    لا يوجد شهر مالي. أضف الشهر من "الأشهر المالية" أولاً.
+                </div>
+            @elseif (!$month->isActive())
+                <div class="mb-4 p-4 bg-yellow-100 border border-yellow-400 text-yellow-800 rounded">
+                    الشهر المالي {{ $month->label }} مغلق؛ لا يمكن إضافة أو تعديل الرواتب.
+                </div>
+            @endif
+
+            {{-- أزرار الإجراءات --}}
+            <div class="mb-6 flex flex-wrap gap-3 items-center">
+                <x-financial-dashboard-button />
+
+                @if ($month && $month->isActive())
+                    @can('payroll-create')
+                        <form method="POST" action="{{ route('payroll.add_all') }}"
+                            onsubmit="return confirm('إضافة راتب الشهر لكل موظف عنده راتب سابق ولم يُحسب له هذا الشهر؟ المخصصات المحسوبة والاسمي تُعاد حسب وضع الموظف الحالي.');">
+                            @csrf
+                            <button type="submit"
+                                class="inline-flex items-center px-4 py-2 bg-red-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-red-700 transition">
+                                <svg class="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2"></path>
+                                </svg>
+                                نسخ راتب الشهر السابق للجميع
+                            </button>
+                        </form>
+                    @endcan
+                @endif
+
+                @can('payroll-show')
+                    <a href="{{ route('payroll.export_csv') }}"
+                        class="inline-flex items-center px-4 py-2 bg-green-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-green-700 transition">
+                        <svg class="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                        </svg>
+                        تصدير CSV للمصارف
+                    </a>
+                    <a href="{{ route('payroll.facility_sum') }}"
+                        class="inline-flex items-center px-4 py-2 bg-blue-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-blue-700 transition">
+                        مجاميع الجهات
+                    </a>
+                @endcan
+
+                @if ($month)
+                    <span class="mr-auto text-sm text-gray-600">
+                        محسوب: <span class="font-semibold text-blue-700">{{ number_format($stats['done']) }}</span>
+                        من <span class="font-semibold">{{ number_format($stats['total']) }}</span>
+                    </span>
+                @endif
+            </div>
+
+            {{-- الفلاتر --}}
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg mb-6">
+                <div class="p-6">
+                    <form method="GET" class="grid grid-cols-1 md:grid-cols-5 gap-4">
+                        <div class="md:col-span-2">
+                            <label for="search" class="block text-sm font-medium text-gray-700">بحث</label>
+                            <input type="text" name="search" id="search" value="{{ request('search') }}"
+                                placeholder="الاسم، الرقم الوظيفي، أو حامل البطاقة"
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        </div>
                         <div>
-                            <x-input-label for="facility_id" class="mb-1" :value="__('word.facility_name')" />
-                            <select id="facility_id" class="w-full block mt-1 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                                <option value="">{{ __('word.show_all') }}</option>
+                            <label for="facility_id" class="block text-sm font-medium text-gray-700">الجهة</label>
+                            <select name="facility_id" id="facility_id"
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                                <option value="">الكل</option>
                                 @foreach ($facilitys as $facility)
-                                    <option value="{{ $facility->id }}">{{ $facility->name }}</option>
+                                    <option value="{{ $facility->id }}" @selected(request('facility_id') == $facility->id)>{{ $facility->name }}</option>
                                 @endforeach
                             </select>
                         </div>
-
-                        {{-- Per Page Selector --}}
                         <div>
-                            <x-input-label for="per_page" class="mb-1" :value="__('word.per_page') ?? 'Per Page'" />
-                            <select id="per_page" class="w-full block mt-1 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                                <option value="10">10</option>
-                                <option value="25" selected>25</option>
-                                <option value="50">50</option>
-                                <option value="100">100</option>
+                            <label for="status" class="block text-sm font-medium text-gray-700">حالة الراتب</label>
+                            <select name="status" id="status"
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                                <option value="">الكل</option>
+                                <option value="pending" @selected(request('status') === 'pending')>لم يُحسب</option>
+                                <option value="done" @selected(request('status') === 'done')>محسوب</option>
                             </select>
                         </div>
-
-                        {{-- Action Buttons --}}
-                        <div>
-                            <x-input-label class="mb-1" :value="__('word.action')" />
-                            <a href="{{ route('payroll.add_all') }}"
-                               class="w-full inline-block text-center mt-1 px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 transition">
-                                {{ __('word.payroll_add_all') }}
-                            </a>
-                        </div>
-
-                        {{-- Export CSV Button --}}
-                        <div>
-                            <x-input-label class="mb-1" :value="__('word.export') ?? 'تصدير'" />
-                            <a href="{{ route('payroll.export_csv') }}"
-                               class="w-full inline-block text-center mt-1 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition">
-                                <svg class="inline-block w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                        <div class="flex items-end gap-2">
+                            <select name="per_page" class="block border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                                @foreach ([25, 50, 100] as $n)
+                                    <option value="{{ $n }}" @selected((int) request('per_page', 25) === $n)>{{ $n }}</option>
+                                @endforeach
+                            </select>
+                            <button type="submit"
+                                class="w-full px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 flex items-center justify-center">
+                                <svg class="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
                                 </svg>
-                                {{ __('word.export_csv') ?? 'تصدير CSV' }}
-                            </a>
+                                بحث
+                            </button>
                         </div>
-                    </div>
+                    </form>
+                </div>
+            </div>
 
-                    {{-- Loading Indicator --}}
-                    <div id="loading" class="hidden text-center py-4">
-                        <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900"></div>
-                        <p class="mt-2 text-gray-600">{{ __('word.loading') ?? 'Loading' }}...</p>
-                    </div>
-
-                    {{-- Table Container --}}
-                    <div class="overflow-x-auto px-6">
-                        <table class="table table-bordered w-full" id="employees-table">
-                            <thead class="bg-gray-50">
-                                <tr>
-                                    <th class="text-center p-3 w-12"></th>
-                                    <th class="text-center p-3 cursor-pointer hover:bg-gray-100" data-sort="job_number">
-                                        {{ __('word.card_id') }}
-                                        <span class="sort-icon ml-1">⇅</span>
-                                    </th>
-                                    <th class="text-center p-3 cursor-pointer hover:bg-gray-100" data-sort="full_name">
-                                        {{ __('word.full_name') }}
-                                        <span class="sort-icon ml-1">⇅</span>
-                                    </th>
-                                    <th class="text-center p-3 cursor-pointer hover:bg-gray-100" data-sort="bank_account">
-                                        {{ __('word.bank_account_id') }}
-                                        <span class="sort-icon ml-1">⇅</span>
-                                    </th>
-                                    <th class="text-center p-3">{{ __('word.facility_name') }}</th>
-                                    <th class="text-center p-3">{{ __('word.nominal_salary') }}</th>
-                                    <th class="text-center p-3">{{ __('word.total_salary_amount') }}</th>
-                                    <th class="text-center p-3">{{ __('word.action') }}</th>
-                                    <th class="text-center p-3">{{ __('word.payroll_note') }}</th>
-                                </tr>
-                            </thead>
-                            <tbody id="employees-tbody">
-                                {{-- Data will be loaded via AJAX --}}
-                            </tbody>
-                        </table>
-                    </div>
-
-                    {{-- Pagination Info and Controls --}}
-                    <div class="flex flex-col md:flex-row justify-between items-center px-6 py-4 bg-gray-50">
-                        <div class="text-sm text-gray-700 mb-3 md:mb-0" id="pagination-info">
-                            {{ __('word.showing') ?? 'Showing' }} <span id="from">0</span> {{ __('word.to') ?? 'to' }} <span id="to">0</span> {{ __('word.of') ?? 'of' }} <span id="total">0</span> {{ __('word.entries') ?? 'entries' }}
+            {{-- الجدول --}}
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                <div class="p-6">
+                    @if ($employees->count() > 0)
+                        @php
+                            $sortLink = function ($field, $label) use ($sort, $direction) {
+                                $next = $sort === $field && $direction === 'asc' ? 'desc' : 'asc';
+                                $arrow = $sort === $field ? ($direction === 'asc' ? ' ↑' : ' ↓') : '';
+                                $url = request()->fullUrlWithQuery(['sort' => $field, 'direction' => $next, 'page' => null]);
+                                return '<a href="' . e($url) . '" class="hover:text-gray-700">' . e($label) . $arrow . '</a>';
+                            };
+                        @endphp
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">{!! $sortLink('full_name', 'الموظف') !!}</th>
+                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">{!! $sortLink('bank_account', 'حامل البطاقة') !!}</th>
+                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">جهة الراتب</th>
+                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">الاسمي / الصافي</th>
+                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">راتب الشهر</th>
+                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">المتغيرات منذ آخر راتب</th>
+                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">الإجراءات</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200">
+                                    @foreach ($employees as $employee)
+                                        @php
+                                            $last = $employee->get_last_payroll;
+                                            $hasCurrent = $month && $last && (int) $last->financial_month_id === (int) $month->id;
+                                            $open = $month && $month->isActive();
+                                        @endphp
+                                        <tr class="hover:bg-gray-50 transition">
+                                            <td class="px-6 py-4 text-sm">
+                                                <div class="font-medium text-gray-900">{{ $employee->full_name }}</div>
+                                                <div class="text-gray-500">{{ $employee->job_number }}</div>
+                                            </td>
+                                            <td class="px-6 py-4 text-sm text-gray-700">{{ $employee->bank_account }}</td>
+                                            <td class="px-6 py-4 text-sm text-gray-700">{{ $employee->payroll_facility->name ?? '' }}</td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                                <div class="text-gray-900">{{ number_format((int) $employee->nominal_salary) }}</div>
+                                                <div class="text-gray-500">{{ number_format((int) $employee->total_salary) }}</div>
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap">
+                                                @if ($hasCurrent)
+                                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">محسوب</span>
+                                                @else
+                                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-yellow-100 text-yellow-800">لم يُحسب</span>
+                                                @endif
+                                            </td>
+                                            <td class="px-6 py-4 text-xs text-red-600">
+                                                @foreach ($notes[$employee->id] ?? [] as $note)
+                                                    <div>{{ $note }}</div>
+                                                @endforeach
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                                <div class="flex items-center gap-3">
+                                                    @if ($hasCurrent)
+                                                        @can('payroll-show')
+                                                            <a href="{{ route('payroll.show', $last->url_address) }}" class="text-blue-600 hover:text-blue-900">عرض</a>
+                                                        @endcan
+                                                        @if ($open)
+                                                            @can('payroll-update')
+                                                                <a href="{{ route('payroll.edit', $last->url_address) }}" class="text-yellow-600 hover:text-yellow-900">تعديل</a>
+                                                            @endcan
+                                                        @endif
+                                                    @elseif ($open)
+                                                        @can('payroll-create')
+                                                            <a href="{{ route('payroll.create', $employee->url_address) }}" class="text-green-600 hover:text-green-900">حساب</a>
+                                                            @if ($last)
+                                                                <form method="POST" action="{{ route('payroll.auto_fill', $last->url_address) }}" class="inline">
+                                                                    @csrf
+                                                                    <button type="submit" class="text-red-600 hover:text-red-900" title="نفس القيم اليدوية وكتب التنفيذ، والمحسوب حسب الوضع الحالي">
+                                                                        من الشهر السابق
+                                                                    </button>
+                                                                </form>
+                                                            @endif
+                                                        @endcan
+                                                    @endif
+                                                    @can('employee-update')
+                                                        <a href="{{ route('payroll.employee_edit', $employee->url_address) }}" class="text-gray-600 hover:text-gray-900">البيانات المالية</a>
+                                                    @endcan
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
                         </div>
-                        <div class="flex gap-2" id="pagination-controls">
-                            {{-- Pagination buttons will be generated here --}}
+
+                        <div class="mt-4">
+                            {{ $employees->links() }}
                         </div>
-                    </div>
+                    @else
+                        <div class="text-center py-12 text-gray-500">لا يوجد موظفون مطابقون.</div>
+                    @endif
                 </div>
             </div>
         </div>
     </div>
-
-    <style>
-        .sort-icon {
-            display: inline-block;
-            opacity: 0.3;
-            transition: opacity 0.2s;
-        }
-        th[data-sort]:hover .sort-icon {
-            opacity: 0.7;
-        }
-        th[data-sort].active .sort-icon {
-            opacity: 1;
-        }
-        th[data-sort].asc .sort-icon::before {
-            content: '↑';
-        }
-        th[data-sort].desc .sort-icon::before {
-            content: '↓';
-        }
-        .page-btn {
-            padding: 0.5rem 0.75rem;
-            border: 1px solid #d1d5db;
-            background: white;
-            border-radius: 0.375rem;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-        .page-btn:hover {
-            background: #f3f4f6;
-        }
-        .page-btn.active {
-            background: #3b82f6;
-            color: white;
-            border-color: #3b82f6;
-        }
-        .page-btn:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-        }
-        #employees-tbody tr {
-            transition: background-color 0.2s;
-        }
-        #employees-tbody tr:hover {
-            background-color: #f9fafb;
-        }
-    </style>
-
-    <script>
-        class EmployeeList {
-            constructor() {
-                this.currentPage = 1;
-                this.perPage = 25;
-                this.sortField = 'full_name';
-                this.sortDirection = 'asc';
-                this.search = '';
-                this.facilityId = '';
-                this.debounceTimer = null;
-                this.init();
-            }
-
-            init() {
-                // Event listeners
-                document.getElementById('search').addEventListener('input', (e) => {
-                    clearTimeout(this.debounceTimer);
-                    this.debounceTimer = setTimeout(() => {
-                        this.search = e.target.value;
-                        this.currentPage = 1;
-                        this.loadData();
-                    }, 500);
-                });
-
-                document.getElementById('facility_id').addEventListener('change', (e) => {
-                    this.facilityId = e.target.value;
-                    this.currentPage = 1;
-                    this.loadData();
-                });
-
-                document.getElementById('per_page').addEventListener('change', (e) => {
-                    this.perPage = parseInt(e.target.value);
-                    this.currentPage = 1;
-                    this.loadData();
-                });
-
-                // Sortable columns
-                document.querySelectorAll('th[data-sort]').forEach(th => {
-                    th.addEventListener('click', () => {
-                        const field = th.dataset.sort;
-                        if (this.sortField === field) {
-                            this.sortDirection = this.sortDirection === 'asc' ? 'desc' : 'asc';
-                        } else {
-                            this.sortField = field;
-                            this.sortDirection = 'asc';
-                        }
-                        this.updateSortIcons();
-                        this.loadData();
-                    });
-                });
-
-                // Initial load
-                this.loadData();
-            }
-
-            updateSortIcons() {
-                document.querySelectorAll('th[data-sort]').forEach(th => {
-                    th.classList.remove('active', 'asc', 'desc');
-                    th.querySelector('.sort-icon').textContent = '⇅';
-                });
-                const activeTh = document.querySelector(`th[data-sort="${this.sortField}"]`);
-                if (activeTh) {
-                    activeTh.classList.add('active', this.sortDirection);
-                }
-            }
-
-            async loadData() {
-                const loading = document.getElementById('loading');
-                const tbody = document.getElementById('employees-tbody');
-
-                loading.classList.remove('hidden');
-                tbody.innerHTML = '';
-
-                try {
-                    const params = new URLSearchParams({
-                        page: this.currentPage,
-                        per_page: this.perPage,
-                        sort_field: this.sortField,
-                        sort_direction: this.sortDirection,
-                        search: this.search,
-                        facility_id: this.facilityId
-                    });
-
-                    const response = await fetch(`{{ route('payroll.employees_list') }}?${params}`, {
-                        headers: {
-                            'X-Requested-With': 'XMLHttpRequest',
-                            'Accept': 'application/json'
-                        }
-                    });
-
-                    if (!response.ok) {
-                        throw new Error('Network response was not ok');
-                    }
-
-                    const data = await response.json();
-                    this.renderTable(data.data);
-                    this.renderPagination(data.pagination);
-                } catch (error) {
-                    console.error('Error loading data:', error);
-                    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-red-600 py-4">Error loading data. Please try again.</td></tr>';
-                } finally {
-                    loading.classList.add('hidden');
-                }
-            }
-
-            renderTable(employees) {
-                const tbody = document.getElementById('employees-tbody');
-
-                if (employees.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-gray-500">{{ __("word.no_data") ?? "No data available" }}</td></tr>';
-                    return;
-                }
-
-                tbody.innerHTML = employees.map((employee, index) => `
-                    <tr class="border-b">
-                        <td class="text-center p-3">${employee.color_html}</td>
-                        <td class="text-center p-3">${employee.job_number || ''}</td>
-                        <td class="text-center p-3 font-medium text-gray-700">${employee.full_name || ''}</td>
-                        <td class="text-center p-3">${employee.bank_account || ''}</td>
-                        <td class="text-center p-3 font-medium text-gray-700">${employee.facility_name}</td>
-                        <td class="text-center p-3">${this.formatNumber(employee.nominal_salary)}</td>
-                        <td class="text-center p-3">${this.formatNumber(employee.total_salary)}</td>
-                        <td class="text-center p-3">${employee.action_html}</td>
-                        <td class="text-center p-3 text-sm">${employee.note_html}</td>
-                    </tr>
-                `).join('');
-            }
-
-            renderPagination(pagination) {
-                document.getElementById('from').textContent = pagination.from || 0;
-                document.getElementById('to').textContent = pagination.to || 0;
-                document.getElementById('total').textContent = pagination.total || 0;
-
-                const controls = document.getElementById('pagination-controls');
-                const lastPage = pagination.last_page || 1;
-                const currentPage = pagination.current_page || 1;
-
-                let html = '';
-
-                // Previous button
-                html += `<button class="page-btn" ${currentPage === 1 ? 'disabled' : ''} onclick="employeeList.goToPage(${currentPage - 1})">‹</button>`;
-
-                // Page numbers
-                const maxButtons = 5;
-                let startPage = Math.max(1, currentPage - Math.floor(maxButtons / 2));
-                let endPage = Math.min(lastPage, startPage + maxButtons - 1);
-
-                if (endPage - startPage < maxButtons - 1) {
-                    startPage = Math.max(1, endPage - maxButtons + 1);
-                }
-
-                if (startPage > 1) {
-                    html += `<button class="page-btn" onclick="employeeList.goToPage(1)">1</button>`;
-                    if (startPage > 2) {
-                        html += `<span class="px-2">...</span>`;
-                    }
-                }
-
-                for (let i = startPage; i <= endPage; i++) {
-                    html += `<button class="page-btn ${i === currentPage ? 'active' : ''}" onclick="employeeList.goToPage(${i})">${i}</button>`;
-                }
-
-                if (endPage < lastPage) {
-                    if (endPage < lastPage - 1) {
-                        html += `<span class="px-2">...</span>`;
-                    }
-                    html += `<button class="page-btn" onclick="employeeList.goToPage(${lastPage})">${lastPage}</button>`;
-                }
-
-                // Next button
-                html += `<button class="page-btn" ${currentPage === lastPage ? 'disabled' : ''} onclick="employeeList.goToPage(${currentPage + 1})">›</button>`;
-
-                controls.innerHTML = html;
-            }
-
-            goToPage(page) {
-                this.currentPage = page;
-                this.loadData();
-            }
-
-            formatNumber(num) {
-                if (!num) return '0';
-                return new Intl.NumberFormat().format(num);
-            }
-        }
-
-        // Initialize on page load
-        let employeeList;
-        document.addEventListener('DOMContentLoaded', () => {
-            employeeList = new EmployeeList();
-        });
-    </script>
 </x-app-layout>
