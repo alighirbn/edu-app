@@ -154,12 +154,12 @@ class AdministrativeOrderService
      *
      * ⚡ محسّن للأداء: جلب سلم الرواتب مرة واحدة فقط
      */
-    public function createAllowanceOrder(?array $employeeIds = null): array
+    public function createAllowanceOrder(?array $employeeIds = null, ?Carbon $untilDate = null): array
     {
         try {
             DB::beginTransaction();
 
-            $result = $this->getEligibleEmployeesForAllowance($employeeIds);
+            $result = $this->getEligibleEmployeesForAllowance($employeeIds, null, $untilDate);
             $eligibleEmployees = $result['employees'];
 
             if ($eligibleEmployees->isEmpty()) {
@@ -303,12 +303,12 @@ class AdministrativeOrderService
      *
      * ⚡ محسّن للأداء: جلب سلم الرواتب مرة واحدة فقط + bulk insert
      */
-    public function createPromotionOrder(?array $employeeIds = null): array
+    public function createPromotionOrder(?array $employeeIds = null, ?Carbon $untilDate = null): array
     {
         try {
             DB::beginTransaction();
 
-            $result = $this->getEligibleEmployeesForPromotion($employeeIds);
+            $result = $this->getEligibleEmployeesForPromotion($employeeIds, null, $untilDate);
             $eligibleEmployees = $result['employees'];
 
             if ($eligibleEmployees->isEmpty()) {
@@ -471,14 +471,19 @@ class AdministrativeOrderService
      *
      * @param array|null $employeeIds تحديد موظفين معينين (اختياري)
      * @param int|null $limit عدد النتائج للعرض (null = الكل)
+     * @param Carbon|null $untilDate المستحقين لحد هذا التاريخ (null = اليوم)، للتحضير المسبق
      * @return array ['employees' => Collection, 'total_count' => int]
      */
-    public function getEligibleEmployeesForAllowance(?array $employeeIds = null, ?int $limit = null): array
+    public function getEligibleEmployeesForAllowance(?array $employeeIds = null, ?int $limit = null, ?Carbon $untilDate = null): array
     {
+        $untilDate = $untilDate ?? today();
+
         // ✅ التصفية الأولية بالـ Database (استخدام البيانات المحسوبة مسبقاً)
         $query = Employee::query()
             ->whereNotNull('next_allowance_date')
-            ->whereDate('next_allowance_date', '<=', now())
+            ->whereDate('next_allowance_date', '<=', $untilDate)
+            // ✅ استبعاد من هو بقائمة علاوات ما تنفذت بعد (حتى ما ينضاف لقائمتين)
+            ->whereNotIn('id', $this->employeesInOpenOrders('allowance'))
             // ✅ استبعاد من لديهم تسريع نشط (database-level)
             ->whereDoesntHave('activeAccelerations')
             // ✅ استبعاد من لديهم إجازة مؤثرة نشطة (أي إجازة صدر انفكاكها ولم تنتهِ بعد)
@@ -519,19 +524,39 @@ class AdministrativeOrderService
     }
 
     /**
+     * ✅ الموظفين اللي إلهم تفصيل ما تنفذ بأمر من نفس النوع (غير محذوف). تاريخ استحقاقهم ما يتغير
+     * إلا بالتنفيذ، فبدون هالاستبعاد يطلعون بقائمة ثانية، خصوصاً مع التحضير المسبق (until_date).
+     * حذف المسودة يرجّعهم للقائمة.
+     */
+    private function employeesInOpenOrders(string $orderType): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('administrative_order_details as d')
+            ->join('administrative_orders as o', 'o.id', '=', 'd.administrative_order_id')
+            ->where('o.order_type', $orderType)
+            ->whereNull('o.deleted_at')
+            ->where('d.status', '!=', 'executed')
+            ->select('d.employee_id');
+    }
+
+    /**
      * ✅ الحصول على الموظفين المستحقين للترفيع (محسّن للأداء)
      *
      * @param array|null $employeeIds تحديد موظفين معينين (اختياري)
      * @param int|null $limit عدد النتائج للعرض (null = الكل)
+     * @param Carbon|null $untilDate المستحقين لحد هذا التاريخ (null = اليوم)، للتحضير المسبق
      * @return array ['employees' => Collection, 'total_count' => int, 'with_training_count' => int, 'without_training_count' => int]
      */
-    public function getEligibleEmployeesForPromotion(?array $employeeIds = null, ?int $limit = null): array
+    public function getEligibleEmployeesForPromotion(?array $employeeIds = null, ?int $limit = null, ?Carbon $untilDate = null): array
     {
+        $untilDate = $untilDate ?? today();
+
         // ✅ التصفية الأولية بالـ Database
         $query = Employee::query()
             ->with(['jobTitle', 'get_academic_achievement']) // ✅ تحميل العلاقات لتجنب N+1
             ->whereNotNull('next_promotion_date')
-            ->whereDate('next_promotion_date', '<=', now())
+            ->whereDate('next_promotion_date', '<=', $untilDate)
+            // ✅ استبعاد من هو بقائمة ترفيعات ما تنفذت بعد (حتى ما ينضاف لقائمتين)
+            ->whereNotIn('id', $this->employeesInOpenOrders('promotion'))
             ->where('job_grade_id', '>', 1) // لا ترفيع من الدرجة 1
             // ✅ استبعاد من لديهم تسريع نشط
             ->whereDoesntHave('activeAccelerations')

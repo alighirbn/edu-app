@@ -57,14 +57,17 @@ class AdministrativeOrderController extends Controller
     /**
      * صفحة إنشاء قائمة علاوات جديدة (محدّث مع التحقق من Lock)
      */
-    public function createAllowanceList()
+    public function createAllowanceList(Request $request)
     {
+        $untilDate = $this->untilDate($request);
+
         // ✅ التحقق من وجود عملية إعادة حساب جارية
         $activeLock = RecalculationLock::getActiveRecalculation();
 
         if ($activeLock) {
             // تمرير معلومات Lock للـ view
             return view('hr.administrative_orders.create_allowance')
+                ->with('untilDate', $untilDate)
                 ->with('activeLock', $activeLock)
                 ->with('warning', 'يوجد عملية إعادة حساب قيد التنفيذ حالياً.')
                 ->with('lock_info', [
@@ -74,20 +77,23 @@ class AdministrativeOrderController extends Controller
                 ]);
         }
 
-        return view('hr.administrative_orders.create_allowance');
+        return view('hr.administrative_orders.create_allowance', ['untilDate' => $untilDate]);
     }
 
     /**
      * صفحة إنشاء قائمة ترفيعات جديدة (محدّث مع التحقق من Lock)
      */
-    public function createPromotionList()
+    public function createPromotionList(Request $request)
     {
+        $untilDate = $this->untilDate($request);
+
         // ✅ التحقق من وجود عملية إعادة حساب جارية
         $activeLock = RecalculationLock::getActiveRecalculation();
 
         if ($activeLock) {
             // تمرير معلومات Lock للـ view
             return view('hr.administrative_orders.create_promotion')
+                ->with('untilDate', $untilDate)
                 ->with('activeLock', $activeLock)
                 ->with('warning', 'يوجد عملية إعادة حساب قيد التنفيذ حالياً.')
                 ->with('lock_info', [
@@ -97,7 +103,7 @@ class AdministrativeOrderController extends Controller
                 ]);
         }
 
-        return view('hr.administrative_orders.create_promotion');
+        return view('hr.administrative_orders.create_promotion', ['untilDate' => $untilDate]);
     }
 
     /**
@@ -132,7 +138,7 @@ class AdministrativeOrderController extends Controller
             }
         }
 
-        $result = $this->service->createAllowanceOrder($employeeIds);
+        $result = $this->service->createAllowanceOrder($employeeIds, $this->untilDate($request));
 
         if ($result['success']) {
             return redirect()->route('hr.administrative-orders.show', $result['order_id'])
@@ -175,7 +181,7 @@ class AdministrativeOrderController extends Controller
             }
         }
 
-        $result = $this->service->createPromotionOrder($employeeIds);
+        $result = $this->service->createPromotionOrder($employeeIds, $this->untilDate($request));
 
         if ($result['success']) {
             return redirect()->route('hr.administrative-orders.show', $result['order_id'])
@@ -271,9 +277,10 @@ class AdministrativeOrderController extends Controller
     public function printList($id)
     {
         $order = AdministrativeOrder::with([
-            'details.employee.facility',
+            'creator',
+            'details' => fn ($query) => $query->orderBy('id'),
             'details.employee.jobTitle',
-            'details.employee.jobGrade'
+            'details.employee.get_academic_achievement',
         ])->findOrFail($id);
 
         // يمكن استخدام DomPDF أو أي مكتبة PDF
@@ -499,6 +506,24 @@ class AdministrativeOrderController extends Controller
     }
 
 
+    /**
+     * ✅ "المستحقين لحد تاريخ" (until_date): للتحضير المسبق للقوائم. الفارغ أو الغلط = اليوم.
+     */
+    private function untilDate(Request $request): Carbon
+    {
+        $value = $request->input('until_date');
+
+        if ($value) {
+            try {
+                return Carbon::createFromFormat('Y-m-d', $value)->startOfDay();
+            } catch (\Throwable $e) {
+                // تاريخ غير صالح: نرجع لليوم
+            }
+        }
+
+        return today();
+    }
+
     public function getEligibleForAllowance(Request $request)
     {
         try {
@@ -512,7 +537,7 @@ class AdministrativeOrderController extends Controller
             ]);
 
             // ⚡⚡⚡ استدعاء واحد فقط - يرجع النتائج + العد
-            $result = $this->service->getEligibleEmployeesForAllowance($employeeIds, $limit);
+            $result = $this->service->getEligibleEmployeesForAllowance($employeeIds, $limit, $this->untilDate($request));
             $eligibleEmployees = $result['employees'];
             $totalCount = $result['total_count'];
 
@@ -583,7 +608,7 @@ class AdministrativeOrderController extends Controller
             ]);
 
             // ⚡⚡⚡ استدعاء واحد فقط - يرجع النتائج + العد
-            $result = $this->service->getEligibleEmployeesForPromotion($employeeIds, $limit);
+            $result = $this->service->getEligibleEmployeesForPromotion($employeeIds, $limit, $this->untilDate($request));
             $eligibleEmployees = $result['employees'];
             $totalCount = $result['total_count'];
             $withTrainingCount = $result['with_training_count'];

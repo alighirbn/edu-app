@@ -105,8 +105,36 @@
                 </p>
             </div>
 
+            {{-- ✅ المستحقين لحد تاريخ: لتحضير القائمة مسبقاً --}}
+            @php $untilDateValue = ($untilDate ?? today())->format('Y-m-d'); @endphp
+            <form method="GET" action="{{ url()->current() }}"
+                class="mb-4 bg-white shadow-sm sm:rounded-lg p-4 flex flex-wrap items-end gap-3">
+                <div>
+                    <label for="until_date_filter" class="block text-sm font-medium text-gray-700 mb-1">
+                        <i class="fas fa-calendar-alt ml-1"></i>
+                        عرض المستحقين لـالترفيع لحد تاريخ
+                    </label>
+                    <input type="date" name="until_date" id="until_date_filter" value="{{ $untilDateValue }}"
+                        class="rounded-md border-gray-300 shadow-sm text-sm focus:border-blue-500 focus:ring-blue-500">
+                </div>
+                <button type="submit"
+                    class="inline-flex items-center px-4 py-2 bg-blue-600 rounded-md font-semibold text-sm text-white hover:bg-blue-700">
+                    <i class="fas fa-search ml-2"></i>
+                    عرض
+                </button>
+                @if ($untilDateValue !== today()->format('Y-m-d'))
+                    <a href="{{ url()->current() }}" class="text-sm text-gray-600 underline">رجوع لليوم</a>
+                @endif
+                <p class="w-full text-xs text-gray-500">
+                    الافتراضي اليوم. اختر تاريخ لاحق (مثلاً نهاية الشهر القادم) حتى تحضّر القائمة قبل موعدها؛
+                    تاريخ الاستحقاق لكل موظف يبقى نفسه.
+                </p>
+            </form>
+
             <form action="{{ route('hr.administrative-orders.promotions.store') }}" method="POST">
                 @csrf
+
+                <input type="hidden" name="until_date" value="{{ $untilDateValue }}">
 
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
                     {{-- معلومات القائمة --}}
@@ -380,7 +408,8 @@
                     url: '{{ route('hr.administrative-orders.api.eligible-promotions') }}',
                     method: 'GET',
                     data: {
-                        limit: 500 // عرض 500 موظف كحد أقصى
+                        limit: 500, // عرض 500 موظف كحد أقصى
+                        until_date: '{{ $untilDateValue }}'
                     },
                     success: function(response) {
                         if (response.success && response.employees_count > 0) {

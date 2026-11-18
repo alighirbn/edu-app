@@ -1,3 +1,10 @@
+@php
+    $print = config('hr.print');
+    $isAllowance = $order->order_type === 'allowance';
+    $isIssued = (bool) $order->administrative_order_number;
+    $fmt = fn ($date) => $date ? \Carbon\Carbon::parse($date)->format('Y/m/d') : '';
+    $subject = $isAllowance ? 'العلاوة السنوية' : 'الترفيع';
+@endphp
 <!DOCTYPE html>
 <html dir="rtl" lang="ar">
 
@@ -7,284 +14,388 @@
         <title>{{ $order->title }}</title>
         <style>
             @page {
-                size: A4 landscape;
-                margin: 1.5cm;
+                size: A4 portrait;
+                margin: 1.2cm 1cm 1.4cm 1cm;
+            }
+
+            * {
+                box-sizing: border-box;
             }
 
             body {
-                font-family: 'Arial', sans-serif;
+                font-family: 'Simplified Arabic', 'Traditional Arabic', 'Times New Roman', serif;
                 direction: rtl;
                 text-align: right;
-                line-height: 1.6;
-                color: #333;
-                font-size: 13px;
+                color: #000;
+                font-size: 14px;
+                line-height: 1.7;
+                margin: 0 auto;
+                max-width: 21cm;
+                padding: 0.5cm;
+                background: #fff;
             }
 
-            .header {
+            /* ===== الترويسة ===== */
+            .letterhead {
+                display: grid;
+                grid-template-columns: 1fr auto 1fr;
+                align-items: center;
+                gap: 10px;
+                padding-bottom: 8px;
+                border-bottom: 3px double #000;
+            }
+
+            .letterhead .org {
+                justify-self: start;
                 text-align: center;
-                margin-bottom: 25px;
-                border-bottom: 2px solid #000;
-                padding-bottom: 10px;
+                font-weight: bold;
+                font-size: 14px;
+                line-height: 1.6;
             }
 
-            .header h1 {
-                margin: 0;
-                font-size: 18px;
+            .letterhead .logo img {
+                width: 85px;
+                height: 85px;
+                object-fit: contain;
+            }
+
+            .letterhead .ref {
+                text-align: left;
+                font-size: 14px;
+                line-height: 2;
+            }
+
+            .letterhead .ref div {
+                display: flex;
+                justify-content: flex-end;
+                gap: 6px;
+            }
+
+            .letterhead .ref .label {
                 font-weight: bold;
             }
 
-            .header h2 {
-                margin: 8px 0;
-                font-size: 16px;
-            }
-
-            .header h3 {
-                margin: 4px 0;
-                font-size: 14px;
-                font-weight: normal;
-            }
-
-            .order-title {
+            .letterhead .ref .value {
+                display: inline-block;
+                min-width: 110px;
+                border-bottom: 1px dotted #000;
                 text-align: center;
-                margin: 10px 0 5px 0;
+            }
+
+            /* ===== العنوان ===== */
+            .doc-kind {
+                text-align: center;
+                font-size: 20px;
+                font-weight: bold;
+                margin: 14px 0 2px;
+            }
+
+            .subject {
+                text-align: center;
+                font-size: 16px;
+                font-weight: bold;
+                margin: 6px 0 8px;
+            }
+
+            .subject span {
+                text-decoration: underline;
+            }
+
+            .draft-badge {
+                display: inline-block;
+                border: 2px solid #b00;
+                color: #b00;
+                font-size: 13px;
+                font-weight: bold;
+                padding: 0 10px;
+                margin-right: 8px;
+                vertical-align: middle;
+            }
+
+            .preamble {
+                text-align: justify;
+                text-indent: 2em;
+                margin: 0 0 10px;
                 font-size: 15px;
+            }
+
+            /* ===== الجدول ===== */
+            table {
+                width: 100%;
+                border-collapse: collapse;
+                margin: 8px 0 6px;
+                page-break-inside: auto;
+            }
+
+            thead {
+                display: table-header-group;
+            }
+
+            tr {
+                page-break-inside: avoid;
+            }
+
+            th,
+            td {
+                border: 1px solid #000;
+                padding: 3px 4px;
+                text-align: center;
+                vertical-align: middle;
+                font-size: 12.5px;
+                line-height: 1.4;
+            }
+
+            th {
+                background: #e6e6e6;
+                font-weight: bold;
+            }
+
+            td.name {
+                text-align: right;
+                white-space: nowrap;
+            }
+
+            .count-line {
+                font-size: 14px;
+                margin: 4px 0 0;
+            }
+
+            /* ===== التواقيع ===== */
+            .signatures {
+                display: flex;
+                justify-content: space-between;
+                gap: 20px;
+                margin-top: 40px;
+                page-break-inside: avoid;
+            }
+
+            .signature {
+                flex: 1;
+                text-align: center;
+                font-size: 14px;
+                font-weight: bold;
+            }
+
+            .signature .space {
+                height: 45px;
+            }
+
+            .signature .name {
+                font-weight: normal;
+                min-height: 1.6em;
+            }
+
+            /* ===== صورة منه ===== */
+            .copies {
+                margin-top: 28px;
+                font-size: 13px;
+                page-break-inside: avoid;
+            }
+
+            .copies .title {
                 font-weight: bold;
                 text-decoration: underline;
             }
 
-            .order-info {
-                margin: 15px 0 10px 0;
-                background: #f5f5f5;
-                padding: 12px 15px;
-                border-radius: 5px;
-                border: 1px solid #ddd;
+            .copies ul {
+                margin: 2px 0 0;
+                padding-right: 20px;
+                list-style: '- ';
             }
 
-            .order-info-row {
+            .print-meta {
+                margin-top: 16px;
+                font-size: 10px;
+                color: #555;
+                text-align: left;
+            }
+
+            /* ===== أزرار الشاشة ===== */
+            .toolbar {
+                position: fixed;
+                top: 16px;
+                left: 16px;
                 display: flex;
-                justify-content: space-between;
-                margin: 3px 0;
+                gap: 8px;
+                z-index: 999;
             }
 
-            .order-info-row strong {
-                min-width: 150px;
-                display: inline-block;
+            .toolbar button,
+            .toolbar a {
+                font-family: inherit;
+                font-size: 14px;
+                padding: 6px 16px;
+                border-radius: 4px;
+                border: none;
+                cursor: pointer;
+                text-decoration: none;
+                color: #fff;
+                background: #1f5f3f;
             }
 
-            table {
-                width: 100%;
-                border-collapse: collapse;
-                margin: 15px 0;
-                page-break-inside: auto;
+            .toolbar a {
+                background: #666;
             }
 
-            table th,
-            table td {
-                border: 1px solid #000;
-                padding: 5px 4px;
-                text-align: center;
-                vertical-align: middle;
-            }
+            @media screen {
+                html {
+                    background: #ddd;
+                }
 
-            table th {
-                background-color: #e0e0e0;
-                font-weight: bold;
-                font-size: 12px;
-            }
-
-            table td {
-                font-size: 12px;
-            }
-
-            table tr:nth-child(even) td {
-                background-color: #f9f9f9;
-            }
-
-            table tfoot th {
-                background-color: #f0f0f0;
-            }
-
-            .footer {
-                margin-top: 35px;
-                border-top: 1px solid #000;
-                padding-top: 15px;
-            }
-
-            .signature-section {
-                display: flex;
-                justify-content: space-between;
-                margin-top: 25px;
-            }
-
-            .signature-box {
-                width: 45%;
-                text-align: center;
-                font-size: 13px;
-            }
-
-            .signature-line {
-                border-top: 1px solid #000;
-                margin-top: 50px;
-                padding-top: 8px;
-            }
-
-            .print-date {
-                text-align: center;
-                margin-top: 15px;
-                font-size: 11px;
-                color: #666;
+                body {
+                    margin: 20px auto;
+                    box-shadow: 0 0 8px rgba(0, 0, 0, .25);
+                    min-height: 29.7cm;
+                }
             }
 
             @media print {
-                .no-print {
+                .toolbar {
                     display: none !important;
                 }
 
                 body {
-                    margin: 0;
                     padding: 0;
+                    max-width: none;
                 }
-            }
 
-            .no-print {
-                position: fixed;
-                top: 20px;
-                left: 20px;
-                background: #4CAF50;
-                color: white;
-                padding: 8px 18px;
-                border-radius: 5px;
-                cursor: pointer;
-                border: none;
-                font-size: 14px;
-                box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
-                z-index: 999;
-            }
-
-            .no-print:hover {
-                background: #45a049;
+                th {
+                    -webkit-print-color-adjust: exact;
+                    print-color-adjust: exact;
+                }
             }
         </style>
     </head>
 
     <body>
-        <button class="no-print" onclick="window.print()">طباعة</button>
-
-        <div class="header">
-            <h1>الجمهورية العراقية</h1>
-            <h1>وزارة التربية</h1>
-            {{-- تقدر تضيف هنا اسم المديرية / القسم إذا حاب --}}
-            {{-- <h3>المديرية العامة لتربية ....</h3> --}}
+        <div class="toolbar">
+            <button type="button" onclick="window.print()">طباعة</button>
+            <a href="{{ route('hr.administrative-orders.show', $order->id) }}">رجوع</a>
         </div>
 
-        <div class="order-title">
-            {{ $order->title }}
-        </div>
-
-        <div style="text-align: center; font-size: 14px; margin-bottom: 10px;">
-            {{ $order->order_type === 'allowance' ? 'قائمة بأسماء المستحقين للعلاوة' : 'قائمة بأسماء المستحقين للترفيع' }}
-        </div>
-
-        <div class="order-info">
-            @if ($order->order_number)
-                <div class="order-info-row">
-                    <strong>رقم الأمر:</strong>
-                    <span>{{ $order->order_number }}</span>
-                </div>
-            @endif
-
-            @if ($order->order_date)
-                <div class="order-info-row">
-                    <strong>تاريخ الأمر:</strong>
-                    <span>{{ $order->order_date->format('Y-m-d') }}</span>
-                </div>
-            @endif
-
-            <div class="order-info-row">
-                <strong>تاريخ إنشاء القائمة:</strong>
-                <span>{{ $order->created_date->format('Y-m-d') }}</span>
+        {{-- ===== الترويسة الرسمية ===== --}}
+        <div class="letterhead">
+            <div class="org">
+                @foreach ($print['header_lines'] as $line)
+                    <div>{{ $line }}</div>
+                @endforeach
             </div>
 
-            <div class="order-info-row">
-                <strong>عدد الموظفين:</strong>
-                <span>{{ $order->details->count() }} موظف</span>
+            <div class="logo">
+                <img src="{{ asset('images/logo.png') }}" alt="شعار وزارة التربية">
+            </div>
+
+            <div class="ref">
+                <div>
+                    <span class="label">العدد:</span>
+                    <span class="value">{{ $order->administrative_order_number }}</span>
+                </div>
+                <div>
+                    <span class="label">التاريخ:</span>
+                    <span class="value">{{ $fmt($order->administrative_order_date) }}</span>
+                </div>
             </div>
         </div>
 
+        {{-- ===== نوع الوثيقة والموضوع ===== --}}
+        <div class="doc-kind">
+            {{ $isIssued ? 'أمر إداري' : 'قائمة بأسماء المستحقين' }}
+            @unless ($isIssued)
+                <span class="draft-badge">غير نافذة: لم يصدر الأمر بعد</span>
+            @endunless
+        </div>
+
+        <div class="subject">م/ <span>{{ $subject }}</span></div>
+
+        <p class="preamble">
+            استناداً إلى أحكام قانون رواتب موظفي الدولة والقطاع العام رقم (22) لسنة 2008 المعدَّل،
+            @if (!$isAllowance && $order->protocol_number)
+                وإلى محضر لجنة الترفيعات المرقَّم ({{ $order->protocol_number }}) في {{ $fmt($order->protocol_date) }}،
+            @endif
+            @if (!$isAllowance && $order->decision_number)
+                والقرار المرقَّم ({{ $order->decision_number }}) في {{ $fmt($order->decision_date) }}،
+            @endif
+            وبناءً على الصلاحيات المخوَّلة إلينا،
+            @if ($isAllowance)
+                تقرَّر منح الموظفين المدرجة أسماؤهم في الجدول أدناه العلاوة السنوية المستحقة لكلٍّ منهم
+                وفقاً للمرحلة والراتب الاسمي المؤشَّرين إزاء اسمه،
+            @else
+                تقرَّر ترفيع الموظفين المدرجة أسماؤهم في الجدول أدناه إلى الدرجة الوظيفية
+                والراتب الاسمي المؤشَّرين إزاء اسم كلٍّ منهم،
+            @endif
+            اعتباراً من تاريخ الاستحقاق المثبَّت في الجدول.
+        </p>
+
+        {{-- ===== الجدول ===== --}}
         <table>
             <thead>
                 <tr>
-                    <th>ت</th>
-                    <th>الاسم الكامل</th>
-                    <th>رقم الموظف</th>
-                    <th>الدائرة</th>
-                    <th>الدرجة الحالية</th>
-                    <th>المرحلة الحالية</th>
-                    @if ($order->order_type === 'allowance')
-                        <th>المرحلة الجديدة</th>
-                    @else
-                        <th>الدرجة الجديدة</th>
-                    @endif
-                    <th>الراتب القديم</th>
-                    <th>الراتب الجديد</th>
-                    <th>الفرق</th>
-                    <th>تاريخ الاستحقاق</th>
+                    <th rowspan="2" style="width: 28px;">ت</th>
+                    <th rowspan="2">الاسم</th>
+                    <th rowspan="2">العنوان الوظيفي</th>
+                    <th rowspan="2">التحصيل الدراسي</th>
+                    <th colspan="2">قبل {{ $isAllowance ? 'العلاوة' : 'الترفيع' }}</th>
+                    <th colspan="2">بعد {{ $isAllowance ? 'العلاوة' : 'الترفيع' }}</th>
+                    <th rowspan="2">تاريخ الاستحقاق</th>
+                    <th rowspan="2" style="width: 70px;">الملاحظات</th>
+                </tr>
+                <tr>
+                    <th>الدرجة / المرحلة</th>
+                    <th>الراتب الاسمي</th>
+                    <th>الدرجة / المرحلة</th>
+                    <th>الراتب الاسمي</th>
                 </tr>
             </thead>
             <tbody>
                 @foreach ($order->details as $index => $detail)
+                    @php $employee = $detail->employee; @endphp
                     <tr>
                         <td>{{ $index + 1 }}</td>
-                        <td>{{ $detail->employee->full_name }}</td>
-                        <td>{{ $detail->employee->job_number }}</td>
-                        <td>{{ $detail->employee->facility->name ?? '-' }}</td>
-                        <td>{{ $detail->employee->jobGrade->name ?? $detail->from_job_grade }}</td>
-                        <td>{{ $detail->from_career_stage }}</td>
-
-                        @if ($order->order_type === 'allowance')
-                            <td>{{ $detail->to_career_stage }}</td>
-                        @else
-                            <td>{{ $detail->to_job_grade }}</td>
-                        @endif
-
+                        <td class="name">{{ $employee->full_name }}</td>
+                        <td>{{ $employee->jobTitle->job_title ?? '-' }}</td>
+                        <td>{{ $employee->get_academic_achievement->academic_achievement ?? '-' }}</td>
+                        <td>{{ $detail->from_job_grade }} / {{ $detail->from_career_stage }}</td>
                         <td>{{ number_format($detail->old_salary, 0) }}</td>
+                        <td>{{ $detail->to_job_grade }} / {{ $detail->to_career_stage }}</td>
                         <td>{{ number_format($detail->new_salary, 0) }}</td>
-                        <td>{{ number_format($detail->salary_difference, 0) }}</td>
-                        <td>{{ $detail->eligibility_date ? $detail->eligibility_date->format('Y-m-d') : '-' }}</td>
+                        <td>{{ $fmt($detail->eligibility_date) }}</td>
+                        <td>{{ $detail->notes }}</td>
                     </tr>
                 @endforeach
             </tbody>
-            <tfoot>
-                <tr>
-                    <th colspan="7">المجموع</th>
-                    <th>{{ number_format($order->details->sum('old_salary'), 0) }}</th>
-                    <th>{{ number_format($order->details->sum('new_salary'), 0) }}</th>
-                    <th>{{ number_format($order->details->sum('salary_difference'), 0) }}</th>
-                    <th></th>
-                </tr>
-            </tfoot>
         </table>
 
-        <div class="footer">
-            <div class="signature-section">
-                <div class="signature-box">
-                    <div>المُعِد</div>
-                    <div class="signature-line">
-                        {{ $order->creator->name ?? '' }}
-                    </div>
-                </div>
-
-                <div class="signature-box">
-                    <div>المدير</div>
-                    <div class="signature-line">
-                        التوقيع
-                    </div>
-                </div>
-            </div>
+        <div class="count-line">
+            عدد الموظفين المشمولين: ({{ $order->details->count() }}) موظفاً فقط.
         </div>
 
-        <div class="print-date">
-            طُبعت في: {{ now()->format('Y-m-d H:i') }}
+        {{-- ===== التواقيع ===== --}}
+        <div class="signatures">
+            @foreach ($print['signatures'] as $signature)
+                <div class="signature">
+                    <div class="space"></div>
+                    <div class="name">
+                        {{ $signature['name'] === 'creator' ? ($order->creator->name ?? '') : $signature['name'] }}
+                    </div>
+                    <div>{{ $signature['title'] }}</div>
+                </div>
+            @endforeach
+        </div>
+
+        {{-- ===== صورة منه إلى ===== --}}
+        @if (!empty($print['copies_to']))
+            <div class="copies">
+                <div class="title">صورة منه إلى:</div>
+                <ul>
+                    @foreach ($print['copies_to'] as $copy)
+                        <li>{{ $copy }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        <div class="print-meta">
+            {{ $order->title }} | طُبعت في {{ now()->format('Y/m/d H:i') }}
         </div>
     </body>
 
