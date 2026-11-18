@@ -1,258 +1,310 @@
 # موديول الموارد البشرية (HR)
 
-> مرجع للجلسات القادمة. يوثّق الحدود بين الطبقات ونقاط الدخول فقط، مو كل دالة.
+> مرجع لـ Claude بالجلسات القادمة: المسميات، والترابط، ونقاط الدخول، والقواعد. مو توثيق لكل دالة.
+> قصة كل إصلاح مكانها `git log`. هنا تنكتب **القاعدة الناتجة** بس.
 > آخر تحديث: 2026-11-18.
 
-## 1. الغرض وأهم الميزات
+## 1. الغرض والمواقع
 
-الموديول يدير **المسار الوظيفي لموظفي الدولة** حسب قانون الخدمة العراقي: الدرجة (`job_grade_id`، **1 = أعلى درجة، 10 = أدنى**) والمرحلة (`career_stage_id`) والراتب الاسمي، ويحسب **تاريخ العلاوة القادمة** و**تاريخ الترفيع القادم** لكل موظف.
-
-الميزات: الإجازات (مع الانفكاك والمباشرة)، الغيابات، العقوبات، كتب الشكر، الأوامر الإدارية للعلاوات والترفيعات، احتساب الشهادة والتسريع، الدورات التدريبية، المسار الوظيفي (timeline)، تصحيح البيانات، استيراد الموظفين من Excel، مراقبة إعادة الحساب، والسلّم الوظيفي.
+الموديول يدير **المسار الوظيفي لموظفي الدولة** حسب قانون الخدمة العراقي: الدرجة والمرحلة والراتب الاسمي، ويحسب لكل موظف **تاريخ العلاوة القادمة** و**تاريخ الترفيع القادم**.
 
 **مواقع الكود** (ما في مجلد مستقل):
 `routes/hr/hr.php` (prefix `hr.`) · `app/Http/Controllers/Hr/` · `app/Services/EmployeeCalculation/` · `app/Services/Import/EmployeeImportService.php` · `app/Models/Hr/` · `app/Models/Basic/Employee/Employee.php` · `app/Jobs/` · `config/hr.php` · `database/migrations/hr/` (وجزء بالجذر) · `resources/views/hr/`.
+- CRUD الموظف نفسه خارج الموديول: `routes/basic/employee.php` → `Basic\EmployeeController`.
 - **ماكو** Policies ولا Events ولا Listeners ولا FormRequests. الـ validation داخل الـ controllers، والصلاحيات `permission:` middleware (spatie) بالـ routes.
-- **Tests:** `tests/Feature/Hr/` (Pest). **`HrScenarioTest.php` هو المرجع العملي للقواعد:** 18 حالة (كتب شكر، عقوبات، إجازات، غياب، أوامر علاوات وترفيعات) بقيم متوقعة محسوبة يدوياً؛ أي تعديل على الحسابات لازم يبقيها ناجحة أو يحدّث الحالة عن قصد. الاختبارات تشتغل على قاعدة **`edu_testing`** المفروضة بـ `phpunit.xml`، و`tests/CreatesApplication.php` يرفض أي قاعدة غيرها لأن `RefreshDatabase` يمسح كل الجداول. التشغيل: `php vendor/bin/pest tests/Feature/Hr`. البيانات المرجعية (درجات، مراحل، سلّم، قواعد) تنزرع داخل كل test بـ `DB::table`، و`employees` عنده أعمدة FK بقيم افتراضية لازم تنحط `null` (شوف `hrEmployee()`).
+- الـ services تُنشأ بـ `new` (بدون DI)، و`Promotion` ↔ `Allowance` يستدعون بعض.
+- نقطة التماس الوحيدة مع موديول الرواتب: `App\Models\Financial\Salary_Scale` (grade × stage).
 
-## 2. الـ Models وعلاقاتها
+## 2. قاموس المصطلحات
 
-> `php artisan model:show` يحتاج `doctrine/dbal` وهو غير منصّب، فالعلاقات أدناه مأخوذة من كود الـ models.
+| المصطلح | بالكود | ملاحظة |
+|---|---|---|
+| الدرجة | `job_grade_id` → `Job_Grade` | **1 = أعلى، 10 = أدنى**. `job_grade` بيها `id=0` |
+| المرحلة | `career_stage_id` → `Career_Stage` | كل علاوة = مرحلة +1 |
+| تاريخ الدرجة | `job_grade_date` | بداية الفترة بالدرجة، أساس الترفيع |
+| تاريخ المرحلة | `career_stage_date` | = تاريخ آخر علاوة، أساس العلاوة |
+| تاريخ التعيين | `appointment_date` | آخر بديل لبداية الحساب |
+| العلاوة (السنوية) | allowance · `AllowanceHistory` · `next_allowance_date` | مرحلة +1 بنفس الدرجة |
+| الترفيع | promotion · `PromotionHistory` · `next_promotion_date` | درجة −1، مرحلة = 1 |
+| الاستحقاق / تاريخ الاستحقاق | `next_*_date` · `eligibility_date` (بتفصيل الأمر) | |
+| استحقاق قديم (عمود Excel) | `career_stage_date` | أساس كل الحسابات بالاستيراد |
+| استحقاق جديد (عمود Excel) | `next_allowance_date ?? next_promotion_date` | أيهما أول |
+| الراتب الاسمي / السلّم الراتبي | `Salary_Scale` | grade × stage |
+| قواعد الدرجة | `JobGradeRule` | `max_allowances`, `required_months`, `can_promote` |
+| العنوان الوظيفي | `job_title_id` → `Job_Title` | مثل "معلم اقدم" |
+| الفئة الوظيفية | `JobCategory` | مجموعة عناوين بسلّم واحد |
+| سلّم العناوين | `JobTitleRule` · `next_job_title_id` | العنوان التالي عند الترفيع |
+| الشهادة | `academic_achievement_id` → `Academic_Achievement` | 1–10 (§5.1) |
+| شهادة مطابقة | `is_certificate_matching` | تأثر على حد الترفيع |
+| احتساب الشهادة | AcademicPlacement (`AcademicPlacementOrder/Detail/History`) | نقل الموظف لدرجة شهادته الجديدة |
+| التسريع | Acceleration (`AcademicPlacementAcceleration`) | رجوع تدريجي لدرجته السابقة بعد الاحتساب |
+| التسكين | — | بداية الموظف بمرحلة > 1 (مثلاً ماجستير 6/3) |
+| علاوة ضمنية | `startingStage − 1` | علاوات محسوبة بدون سجل |
+| كتاب شكر | `AppreciationLetter` · `status: draft/issued` | اعتيادي = شهر، رئيس الوزراء (PM) = 6 أشهر |
+| كتاب جماعي | `AppreciationLetterCriterion` · `appliesToEmployee` | ينطبق حسب `criteria` |
+| استعمال الكتاب | `AppreciationLetterUsage` · `used_for` | allowance / promotion / penalty / `*_correction` / `pre_import` |
+| عقوبة | `EmployeePenalty` · `PenaltyType` | لفت نظر 3 أشهر، إنذار 6، توبيخ 12 (`base_delay_months`) |
+| إجازة | `EmployeeLeave` · `LeaveType.affects_service` | none / allowance / promotion / both |
+| الانفكاك | `recordRelease` | بدايتها الفعلية، وقبله الإجازة ما تأثر |
+| المباشرة | `recordReturn` | نهاية الإجازة |
+| غياب | `EmployeeAbsence` | `excluded_dates` JSON |
+| الأمر الإداري / القائمة | `AdministrativeOrder` + `AdministrativeOrderDetail` | علاوات أو ترفيعات جماعية |
+| المحضر / القرار | protocol / decision | مراحل أمر الترفيع |
+| المسار الوظيفي | `EmployeeCareerTimeline` · `CareerTimelineService` | سجل المراحل |
+| تصويب المرحلة | `correctStage` → `cascadeRecalculate` | تصحيح مرحلة بالمسار |
+| تصحيح البيانات | `EmployeeDataCorrection` | سجل كل تعديل يدوي |
+| الدورة التدريبية | `TrainingCourse` (pivot `employee_training_course`, `completion_date`) | شرط للترفيع والتسريع |
+| قفل إعادة الحساب | `RecalculationLock` | يمنع عمليتين جماعيتين سوا |
+
+## 3. الترابط
+
+```
+حدث (إجازة، غياب، عقوبة، كتاب شكر، تصحيح، تصويب، استيراد)
+   ↓
+EmployeeRecalculationService::recalculateSingleEmployee
+   ↓  (AllowanceCalculationService + PromotionCalculationService + PromotionLimitService)
+employees.next_allowance_date / next_promotion_date / total_appreciation_months / total_penalty_months
+   ↓
+AdministrativeOrderService::getEligibleEmployeesFor*  (next_*_date <= until_date)
+   ↓
+AdministrativeOrder (draft → … → issued)
+   ↓
+executeOrder: تحديث الدرجة/المرحلة/الراتب/العنوان + AllowanceHistory/PromotionHistory
+              + AppreciationLetterUsage + refreshCalculatedDates (نفس دوال إعادة الحساب)
+```
+
+### Models وعلاقاتها
+> `php artisan model:show` يحتاج `doctrine/dbal` وهو غير منصّب، فالعلاقات مأخوذة من كود الـ models.
 
 ```
 Employee (employees) ─┬─ belongsTo: Facility, Job_Grade, Career_Stage, Job_Title, Academic_Achievement
                       ├─ hasMany: EmployeeLeave, EmployeeAbsence, AcademicPlacementAcceleration, EmployeeCareerTimeline
                       └─ belongsToMany: TrainingCourse (employee_training_course, completion_date)
-EmployeeLeave ─ belongsTo Employee, LeaveType            (LeaveType.affects_service: none|allowance|promotion|both)
-EmployeeAbsence ─ belongsTo Employee, Job_Grade, Career_Stage   (excluded_dates JSON)
+EmployeeLeave ─ belongsTo Employee, LeaveType
+EmployeeAbsence ─ belongsTo Employee, Job_Grade, Career_Stage
 EmployeePenalty ─ belongsTo Employee, PenaltyType, Job_Grade, Career_Stage
 PenaltyType (affects_allowance, affects_promotion, can_be_cancelled_by_appreciation)
-AppreciationLetter ─ belongsToMany Employee (appreciation_letter_employees) · hasMany Criterion (للجماعي) · hasMany Usage
+AppreciationLetter ─ belongsToMany Employee (appreciation_letter_employees) · hasMany Criterion · hasMany Usage
 AppreciationLetterUsage ─ belongsTo Letter, Employee, AdministrativeOrder, EmployeePenalty  (used_for, used_at_grade, months_credited)
 AdministrativeOrder ─ hasMany AdministrativeOrderDetail (from/to grade+stage, old/new salary) · belongsTo User ×5
-AllowanceHistory / PromotionHistory ─ belongsTo Employee     (السجل التاريخي، مصدر "تاريخ البداية" بالحسابات)
+AllowanceHistory / PromotionHistory ─ belongsTo Employee     (مصدر "تاريخ البداية" بالحسابات)
 AcademicPlacementOrder ─ hasMany Detail ─ (Acceleration ─ belongsTo TrainingCourse)
 EmployeeCareerTimeline ─ belongsTo Employee, AdministrativeOrder, Job_Grade/Career_Stage/Job_Title (from/to)
-JobGradeRule (max_allowances, required_months, can_promote) · JobTitleRule ─ JobCategory, Job_Title (next title)
+JobGradeRule · JobTitleRule ─ JobCategory, Job_Title (next title)
 RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · EmployeeDataCorrection · EmployeeAccelerationImport
 ```
-الراتب يجي من `App\Models\Financial\Salary_Scale` (grade × stage)، وهذي هي نقطة التماس الوحيدة مع موديول الرواتب.
 
-## 3. Feature Map
+### Feature Map
 
 | الميزة | Route (`hr.*`) | Controller | Service | Models | Jobs |
 |---|---|---|---|---|---|
 | إجازات | `leaves.*` | `LeaveController` | `LeaveService` | EmployeeLeave, LeaveType | — |
 | غيابات | `absences.*` | `AbsenceController` | `AbsenceService` | EmployeeAbsence | — |
 | عقوبات | `penalties.*` | `PenaltyController` | `PenaltyService` | EmployeePenalty, PenaltyType, AppreciationLetterUsage | — |
-| كتب شكر | `appreciation-letters.*` | `AppreciationLetterController` | `AppreciationService` + `EmployeeRecalculationService` | AppreciationLetter, Criterion, Usage | `RecalculateEmployeesBatchJob` (للجماعي) |
-| علاوة/ترفيع فردي | `promotions.*` | `EmployeePromotionController` | `AllowanceCalculationService`, `PromotionCalculationService`, `PromotionLimitService` | AllowanceHistory, PromotionHistory, JobGradeRule | `RecalculateEmployeesBatchJob` (لإعادة حساب الكل) |
-| أوامر إدارية جماعية | `administrative-orders.*` | `AdministrativeOrderController` | `AdministrativeOrderService` | AdministrativeOrder(+Detail), RecalculationLock | `ExecuteAdministrativeOrderJob` |
+| كتب شكر | `appreciation-letters.*` | `AppreciationLetterController` | `AppreciationService`, `LateAppreciationLetterService`, `EmployeeRecalculationService` | AppreciationLetter, Criterion, Usage | `RecalculateEmployeesBatchJob` |
+| علاوة/ترفيع فردي | `promotions.*` | `EmployeePromotionController` | `AllowanceCalculationService`, `PromotionCalculationService`, `PromotionLimitService` | AllowanceHistory, PromotionHistory, JobGradeRule | `RecalculateEmployeesBatchJob` |
+| أوامر إدارية | `administrative-orders.*` | `AdministrativeOrderController` | `AdministrativeOrderService` | AdministrativeOrder(+Detail), RecalculationLock | `ExecuteAdministrativeOrderJob` |
 | احتساب شهادة | `academic-placement.*` | `AcademicPlacementController` | `AcademicPlacementOrderService`, `AcademicPlacementService` | AcademicPlacementOrder/Detail/History | — |
 | تسريع | `acceleration.*`, `acceleration-import.*` | `AccelerationManagementController`, `AccelerationImportController` | `AccelerationService`, `AcademicPlacementOrderService` | AcademicPlacementAcceleration, EmployeeAccelerationImport | — |
-| مسار وظيفي | `career-timeline.*` | `CareerTimelineController` | `CareerTimelineService` (`correctStage`, `cascadeRecalculate`) | EmployeeCareerTimeline | — |
+| مسار وظيفي | `career-timeline.*` | `CareerTimelineController` | `CareerTimelineService` | EmployeeCareerTimeline | — |
 | تصحيح بيانات | `employee-data-correction.*` | `EmployeeDataCorrectionController` | `EmployeeRecalculationService` | EmployeeDataCorrection | — |
-| استيراد Excel | `employee-import.*` | `EmployeeImportController` | `EmployeeImportService` (2981 سطر) | EmployeeImportLog/Source | `ImportEmployeesJob` |
+| استيراد Excel | `employee-import.*` | `EmployeeImportController` | `EmployeeImportService` | EmployeeImportLog/Source | `ImportEmployeesJob` |
 | مراقبة الحساب | `monitor.*` | `RecalculationMonitorController` | (مباشرة على `jobs`/`failed_jobs`) | RecalculationLock | — |
 | بحث/تفاصيل موظف | `employee-details.*`, `employees.*` | `EmployeeSearchAndDetailsController`, `EmployeeSearchController` | كل خدمات الحساب (قراءة) | — | — |
 | إعدادات | `job-categories.*`, `job-title-rules.*`, `training-courses.*`, `salary-scale.index`, `dashboard` | بنفس الاسم | — | JobCategory, JobTitleRule, TrainingCourse, JobGradeRule | — |
 
-CRUD الموظف نفسه موجود خارج الموديول: `routes/basic/employee.php` → `Basic\EmployeeController`.
-Artisan: `employees:recalculate`، `employees:import`، `acceleration:process`، `recalculation:clean-old`، `hr:fake-dates`، `fix:employee-acceleration`، `employees:update-academic-achievements`. **ولا واحد منها مجدول** بـ `Kernel.php`.
+**Artisan:** `employees:recalculate`، `employees:import`، `acceleration:process`، `recalculation:clean-old`، `hr:fake-dates`، `fix:employee-acceleration`، `employees:update-academic-achievements`. **ولا واحد منها مجدول** بـ `Kernel.php`، ولا `ProcessDailyPromotionsAndAllowancesJob`، فالتحديث التلقائي اليومي **ما يصير**.
 
-## 4. قواعد العمل
-
-**نقطة المركز:** `EmployeeRecalculationService::recalculateSingleEmployee()` تكتب على الموظف `next_allowance_date` و`next_promotion_date` و`total_appreciation_months` و`total_penalty_months`. **أي تغيير** (إجازة، غياب، عقوبة، شكر، تصحيح) يستدعيها بعده.
-
-**العلاوة** (`AllowanceCalculationService::calculateNextAllowanceDate`):
-`start + 12 − شهر_الشكر + تأخير_العقوبة`، وبعدها `+ أشهر الإجازات المؤثرة`، وبعدها `+ أيام الغياب/30` (يُقرّب للأعلى).
-- `start` = آخر `allowance_date` بالدرجة، وإذا ماكو فـ `career_stage_date`، وإذا ماكو فـ `job_grade_date`، وإذا ماكو فـ `appointment_date`.
-- ماكو علاوة إذا: عنده تسريع نشط، أو وصل الحد، أو `max_allowances` امتلأت والترفيع باقي عليه أقل من 12 شهر (`config hr.allowances.*`).
-
-**الترفيع** (`PromotionCalculationService`): `gradeStart + JobGradeRule.required_months − شكر(max 12) + عقوبة`، ثم تُضاف الإجازات والغيابات (فلترة بالدرجة فقط).
-- الأهلية تحتاج: درجة > 1، `can_promote`، ما واصل حد الشهادة (`PromotionLimitService`)، ماكو إجازة أو غياب نشط، و**دورة تدريبية مكتملة بالدرجة الحالية** (حملة الماجستير والدكتوراه، IDs 9 و10، معفيين منها).
-- الترفيع: `grade − 1`، `stage = 1`، والراتب من `Salary_Scale`، والعنوان من `JobTitleRule`.
-
-**كتب الشكر:** الاعتيادي = شهر واحد، ورئيس الوزراء = 6 أشهر. الحد: 3 اعتيادي بدون PM، أو 6+2 مع PM واحد، أو 12 مع اثنين. الكتاب الجماعي ينطبق حسب `criteria` (`appliesToEmployee`).
-- **بس الكتب الصادرة (`status = issued`) تنحسب أو تنستعمل:** `AppreciationLetter::issued()` بكل حسابات `AppreciationService` وبإلغاء العقوبة. `getEmployeeAppreciationLetters` يرجع المسودات للعرض (مع حقل `status`)، و`getAvailable*Letters` تفلترها.
-- **الكتاب يُستخدم مرة وحدة:** أي سجل بـ `AppreciationLetterUsage` للموظف = الكتاب مستعمل (علاوة، ترفيع، أو إلغاء عقوبة). `regularUsages`/`pmUsages` (deprecated) صارت = `usages()`.
-
-**العقوبات:** تُطبَّق **العقوبة الأشد فقط** (المادة 9 ثانياً)، مو مجموعها. الإلغاء بالشكر (المادة 21): لفت نظر يحتاج كتاب واحد، والإنذار يحتاج كتابين، فقط إذا `can_be_cancelled_by_appreciation`. الدرجة والمرحلة وقت العقوبة تُحفظ ويُفلتر عليها، والـ `null` القديم يدخل بالفلترة.
-
-**الإجازة:** ما تأثر إلا **بعد الانفكاك** (`recordRelease`)، والمباشرة (`recordReturn`) تحدد نهايتها. التأثير حسب `LeaveType.affects_service`.
-- ⚠️ **سؤال مفتوح:** مدة الإجازة تنحسب بـ `diffInMonths` (Carbon 2)، وهي ترجع **أشهر كاملة** وتشيل الكسر لكل إجازة، فإجازة 24 يوم = صفر. أما الغياب فينحسب بالأيام ÷ 30 ويتقرّب للأعلى، يعني 24 يوم غياب = شهر. هذا مو مصلَّح لأنه قرار قانوني. على `edu` إجازة مؤثرة وحدة (سنة كاملة، #155)، فما يأثر هسه.
-
-**حالات الطلبات:**
+### حالات الطلبات
 - Leave / Absence: `active → completed | cancelled`.
 - Penalty: `active → expired | cancelled` (`cancellation_reason`: administrative | appreciation).
-- AppreciationLetter: `draft → issued` (مرحلة "الصادرة" انحذفت).
+- AppreciationLetter: `draft → issued`.
 - AdministrativeOrder (علاوة): `draft → pending → issued → executed`.
 - AdministrativeOrder (ترفيع) وAcademicPlacementOrder: `draft → pending_protocol → protocol → pending_decision → decision → pending_order → issued → executed`.
 - Acceleration: `pending → eligible → executed | cancelled`.
 - RecalculationLock: `queued | processing → completed | failed`.
 
-**المستحقين لحد تاريخ (`until_date`، 2026-11-18):** صفحتا إنشاء قائمة العلاوات والترفيعات بيهن حقل تاريخ (GET `?until_date=Y-m-d`، الافتراضي اليوم) حتى يحضّرون القوائم قبل موعدها. يمر لـ API المعاينة (`api.eligible-allowances/promotions`) ولـ `store` (حقل مخفي)، وبالخدمة `getEligibleEmployeesFor*($ids, $limit, $untilDate)` و`create*Order($ids, $untilDate)` يبدّل `now()` بشرط `next_*_date <= $untilDate`. الفارغ أو الغلط = اليوم (`AdministrativeOrderController::untilDate`). تاريخ الاستحقاق بالتفصيل يبقى تاريخ الموظف نفسه، فالتنفيذ (`eligibility_date`) ما يتأثر. مثبّت بـ `AdministrativeOrderCreationTest` (يحتاج `hrEmployee` من `AdministrativeOrderExecutionTest`، فشغّل مجلد `tests/Feature/Hr` كامل).
-- **الموظف بقائمة مفتوحة ما يطلع بقائمة ثانية** (`employeesInOpenOrders`): يُستبعد من المستحقين كل موظف إله تفصيل حالته مو `executed` بأمر من نفس النوع غير محذوف. قبل (2026-11-18) ماكو هالاستبعاد، فتاريخ استحقاقه يبقى قديم لحد التنفيذ ويطلع بقائمتين، والتحضير المسبق يخلي هالشي أكثر احتمالاً. حذف المسودة يرجّعه. تفصيل فشل تنفيذه يبقى بأمره (يتنفذ من نفس الأمر).
-- **التنفيذ قبل تاريخ الاستحقاق مسموح:** الراتب والمرحلة يتغيرون يوم التنفيذ، بس `career_stage_date`/`job_grade_date` = تاريخ الاستحقاق (مستقبلي)، والاستحقاق الجاي ينحسب منه. الأمر 1 على `edu` تنفذ 2026-11-18 وبيه تاريخ 2026-11-28.
-- ⚠️ **اختبار:** رسم صفحة كاملة بالـ layout (`$this->get(...create)`) داخل `AdministrativeOrderCreationTest` خلّى `node` بـ `EmployeeImportWithoutQueueTest` يطلع بكود 1073741845، فالاختبار يستدعي الـ controller ويفحص `getData()` بدل الرسم.
+## 4. قواعد الحساب
 
-**طباعة الأمر (`administrative-orders/{id}/print`، 2026-11-18):** شكل رسمي A4 عمودي: ترويسة (الأسطر من `config('hr.print.header_lines')`: جمهورية العراق، وزارة التربية، المديرية العامة للتربية في محافظة النجف الأشرف، قسم محو الأمية، شعبة الشؤون الإدارية والمالية والقانونية) + الشعار `public/images/logo.png` + العدد والتاريخ (`administrative_order_number/date`، فارغة قبل الإصدار مع شارة "غير نافذة")، ثم "م/ العلاوة السنوية" أو "م/ الترفيع"، ديباجة (قانون الرواتب 22 لسنة 2008، ومع الترفيع رقم المحضر والقرار إذا موجودين)، الجدول (الدرجة/المرحلة والراتب قبل وبعد من التفصيل نفسه، مو من الموظف الحالي)، التواقيع (`hr.print.signatures`، `name = 'creator'` = منشئ القائمة)، و"صورة منه إلى" (`hr.print.copies_to`). القالب القديم كان يقرأ `order_number/order_date` و`jobGrade->name` وهي مو موجودة، فكانت تطلع فارغة.
+**نقطة المركز:** `EmployeeRecalculationService::recalculateSingleEmployee()` تكتب على الموظف `next_allowance_date` و`next_promotion_date` و`total_appreciation_months` و`total_penalty_months`. **أي تغيير** يستدعيها بعده.
 
-**تواريخ تنفيذ الأمر:** `config hr.administrative_orders.*_date_calculation_method` = `eligibility_date` (الافتراضي)، أو `order_date`، أو `execution_date`.
+### 4.1 العلاوة (`AllowanceCalculationService::calculateNextAllowanceDate`)
+`start + 12 − شهر_الشكر + تأخير_العقوبة`، وبعدها `+ أشهر الإجازات المؤثرة`، وبعدها `+ أيام الغياب/30` (يُقرّب للأعلى).
+- `start` = آخر علاوة بالفترة الحالية بالدرجة، وإلا `career_stage_date`، وإلا `job_grade_date`، وإلا `appointment_date`.
+- ماكو علاوة (`null`) إذا: تسريع نشط، أو وصل الحد، أو الحد امتلأ والترفيع قريب (تحت).
 
-**الصلاحيات:** `permission:hr-<feature>-<action>` لكل route. إعادة الحساب الجماعية تمر عبر `RecalculationLock`، فما تشتغل عمليتين بنفس الوقت إلا إذا `queueIfBusy`.
-
-**Queue أو تنفيذ مباشر:** مفتاح واحد هو `config('hr.use_queue')` (`HR_USE_QUEUE` بـ `.env`، **الافتراضي `false`**، يعني تنفيذ مباشر وما يحتاج `queue:work`). يتحكم بأربع أماكن:
-1. **إعادة الحساب الجماعية:** كلها تمر بـ `EmployeeRecalculationService::dispatchRecalculationJobs`. المباشر ينفذ نفس `RecalculateEmployeesBatchJob` بـ `dispatchSync` (مع نفس الـ lock والتقدم)، ويرجع `message` "تمت إعادة حساب N موظف". المستدعون (كتب الشكر، صفحة المراقبة، `promotions.recalculate.all`) يعرضون `$result['message']`.
-2. **تنفيذ الأمر الإداري:** `AdministrativeOrderController::execute`، والـ Queue فقط إذا المفتاح مفعّل.
-3. **استيراد Excel:** `EmployeeImportController::runImport` (`dispatchSync` + `set_time_limit(0)`). **ما يحتاج `queue:work`** (تأكد 2026-11-18): الصفحة تبقى "جاري المعالجة" لحد ما يخلص الطلب، وبعدها أول فحص لـ `status` يلكاه `completed`. مثبّت بـ `EmployeeImportWithoutQueueTest` (رفع ملف حقيقي والـ queue = `database`، وجدول `jobs` يبقى فارغ). Node يشتغل عادي تحت Apache (SYSTEM، الـ PATH بيه nodejs). الاستيراد الوحيد اللي احتاج worker كان قبل ما ينضاف المفتاح (commit `475862d`). **إذا الصفحة علقت على "جاري الاستيراد" والمفتاح مطفي:** مو الـ queue؛ شوف `node.exe` شغال (ابنه `cmd.exe` تحت Apache) = القراءة بطيئة (§4.0).
-4. **إعادة حساب الكل:** `EmployeePromotionController::recalculateAll` يستدعي `dispatchRecalculationJobs(null)` (قبل كان يرسل Job لكل موظف).
-
-مفاتيح `hr.recalculation.use_queue` و`administrative_orders.use_queue_for_recalculation` **ما تحدد Queue**؛ تحدد بس إذا إعادة الحساب تمر بالـ lock أو بحلقة بسيطة. `dispatchRecalculationJobs([])` = ولا موظف، و`null` = الكل.
-
-### 4.0 استيراد Excel (`EmployeeImportService`)
-- يقرأ **الورقة الأولى فقط** عبر Node بسكربت `resources/scripts/read-excel.cjs` (`node_modules/xlsx`، المسار يمر بـ `escapeshellarg`). **السكربت يقص `!ref` على الخلايا الفعلية**: ملف "قاعدة علاوات وترفيعات 2026" أعلن `A1:EG1048572` لـ 1375 صف، و`sheet_to_json` لف على المليون صف، فالقراءة أخذت ~3 دقائق تحت Apache والصفحة بقت "جاري الاستيراد" (بدا كأنه ينتظر الـ queue، بس `jobs` كان فارغ). بعد القص: 0.2 ثانية. مثبّت بـ `ReadExcelFileTest`. الأعمدة تنعرف بالعنوان (`mapExcelRowToEmployee`)، و`normalizeRowKeys` يشيل المسافات الزائدة ويطبق `$headerAliases` (مثلاً `استحقاق قديم` = `أستحقاق قديم`).
-- **`أستحقاق قديم` = تاريخ آخر علاوة = `career_stage_date`**، وهو أساس كل الحسابات. إذا ماكو `تاريخ الحصول على الدرجة` ينحسب تقديرياً = تاريخ المرحلة − (المرحلة − 1) سنة.
-- الموظف ينعرف بـ `الرقم الوظيفي` **أو** `الاسم الثلاثي`. الصف بدون الاثنين ينتخطى (`skipped`).
-- **كتب الشكر:** `(7211 في 1/3/2026)` أو `3300في2025/3/1`، والكتاب بدون تاريخ ما ينضاف. **التواريخ النصية يوم/شهر/سنة (عراقي)**، أو سنة/شهر/يوم إذا السنة أولاً.
-- **العنوان الوظيفي:** المعلمون من المسار + الدرجة (`resolveTeacherTitleName`)، والباقي مطابقة كاملة (توحيد مسافات و أ/ا) وإلا يبقى فارغ مع تحذير بالسجل. **ماكو مطابقة جزئية**، لأنها كانت تربط "سائق اقدم" بـ "امين صندوق اقدم".
-- بعد الاستيراد: `recalculateSingleEmployee`، ثم `createInitialBaseline` (ما يكتب التواريخ بعد التعديل).
-- **مسارات المعلمين:** `TeacherJobTitlesSeeder` (فئتان منفصلتان "معلم" و"معلم جامعي"، آمن للتكرار، ويحدّث ربط العنوان التالي بالسلّم كله):
-  - "معلم" (دبلوم): خامس=8 … أقدم=3، أقدم ثاني=2 (آخر السلّم).
-  - "معلم جامعي" (بكالوريوس): خامس=8 … أقدم=3، أقدم ثاني=2، أقدم أول=1.
-  - الدرجتين 2 و1 انضافن 2026-11-18. المصدر: جدول تعديل قانون الملاك 2024 على moj.gov.iq (فيه "الاولى مدرس اقدم اول")، ودليل رواتب الكوادر التربوية. مدونة وحدة تعكس ترتيب "أول" و"ثاني"، فاعتمدنا الجدول الرسمي.
-  - "معلم جامعي خامس" (8) مستنتج: المصادر تبدي المعلم الجامعي من الدرجة 7.
-  - `resolveTeacherTitleName` بالاستيراد يستعمل نفس السلّم.
-  - مسجّل بـ `DatabaseSeeder` (بعد `JobCategoriesSeeder` وقبل `Employee_Seeder`)، فقاعدة جديدة تاخذه تلقائياً.
-  - لازم يشتغل على `edu` قبل الاستيراد. **انشغّل على `edu` بـ 2026-11-18:** "معلم" (فئة 36، عناوين 262–267 و274) و"معلم جامعي" (فئة 37، عناوين 268–273 و275–276). وقتها 123 من 155 موظف بدون عنوان وظيفي، لأن الاستيراد صار قبل السيدر.
-- **العنوان مطابق بس بدرجة ثانية:** `walkTitleLadderToGrade` يمشي بنفس السلّم (`next_job_title_id`) لحد درجة الموظف. للخلف إذا الموظف أدنى ("م.خ.اقدم" بالدرجة 8 → "موظف خدمات")، وللأمام إذا العنوان قديم بعد ترفيع. إذا السلّم ما يوصل، يبقى المطابق مع تحذير.
-- **سلّم "معاون خدمة" بالنظام:** موظف خدمات (8) → معاون خدمة اقدم (7) → معاون خدمة اقدم (6) → رئيس معاون خدمة اقدم (5). صُحّح 6 موظفين بالدرجة 8 (2026-11-17)، والتصحيح مسجّل بـ `employee_data_corrections`.
-- **اختصارات العناوين** (`expandTitleAbbreviations`، معتمدة من المستخدم): `م.ر.` = معاون رئيس، `م.خ.` = معاون خدمة، `م.` = معاون.
-- **عمود `العقوبات` كرقم فقط** (`penaltyFromMonthsColumn`): يتحول لعقوبة نوعها `base_delay_months` = الرقم (3 لفت نظر، 6 إنذار، 12 توبيخ)، بتاريخ `career_stage_date` ورقم أمر "مستورد" (مستنتج، يحتاج تدقيق). إذا الملاحظات بيها إجازة، الرقم = تأخير إجازة (`processLeaves`).
-- `الملاحظات` تنقرأ كنص حر (إجازات، دورات، تسريع)، والنصوص المعقدة (قطع إجازة، فترة مدورة) **تنفهم غلط**.
-- **عمود `أستحقاق جديد` بالملف = الاستحقاق القادم (علاوة أو ترفيع، أيهما أول).** الموظف اللي خلص علاوات درجته `next_allowance_date = null` وتاريخه بـ `next_promotion_date`.
-- **طريقة التجربة الآمنة** (استُعملت 2026-11-17 على ملف 155 موظف، والنتيجة 147 مطابقة):
-  1. انسخ `edu` لـ `edu_testing` (CREATE LIKE + INSERT SELECT مع `NO_AUTO_VALUE_ON_ZERO`، لأن `job_grade` بيها `id=0`).
-  2. شغّل الـ seeder والاستيراد مع فرض `database.connections.mysql.database = edu_testing` والتأكد قبل الكتابة.
-  3. قارن `next_allowance_date ?? next_promotion_date` مع `أستحقاق جديد`.
-  ⚠️ اختبارات Pest تمسح `edu_testing` (`RefreshDatabase`)، فالتجربة تنعاد بعدها.
-  النتيجة النهائية للتجربة: 148/155 مطابقة. الـ 7 الباقية معروفة: 13 (كتاب بدون رقم بالملف)، 88 (كتاب مكرر بالملف)، 110 (كتاب قبل بداية المرحلة، سؤال قانوني)، 136/143/147 (الملف ما يحسب كتبهم، سؤال مفتوح)، 156 (قطع إجازة، إدخال يدوي).
-
-### 4.1 تفاصيل العلاوة والترفيع
-
-**حدود الترفيع حسب الشهادة** (`PromotionLimitService::getMaxJobGrade`، يتفعّل بـ `hr.promotion_limits.enabled`):
-
-| الشهادة (`academic_achievement_id`) | أعلى درجة يوصلها |
-|---|---|
-| دكتوراه (10)، ماجستير (9) | بلا حد |
-| بكالوريوس (7)، دبلوم عالي (8) | بلا حد إذا `is_certificate_matching`، وإلا الدرجة 4 |
-| دبلوم (6) مطابق | 2 إذا الخبرة 25 سنة فأكثر، و3 إذا 20 سنة فأكثر، وإلا 4 |
-| دبلوم (6) غير مطابق | 4 |
-| إعدادية (5) | 3 |
-| متوسطة وأقل (1 إلى 4) | 4 |
-
-**"يقدر يترفّع؟" قرار واحد:** `PromotionLimitService::canBePromotedStructurally` = درجة > 1 + ما واصل حد الشهادة + `JobGradeRule.can_promote`. يستعمله `AllowanceCalculationService::canEmployeeBePromoted` (علاوة أو ترفيع؟)، و`PromotionCalculationService` (تاريخ وأهلية الترفيع)، و`AdministrativeOrderService::getEligibleEmployeesForPromotion` (القائمة). **لا تضيف شرط بمكان واحد بس.**
-- **العنوان التالي مو شرط استحقاق:** `hasNextJobTitle` تنبيه بيانات. الموظف بدونه يظهر بقائمة الترفيع مع "لا يوجد عنوان تالي" (`has_next_job_title`) و`createPromotionOrder` يستبعده (مثل الدورات). قبل، نقص العنوان كان يحوّله لمستحق علاوة بصمت ويطلع بالقائمتين (حالة هناء عبد زيد عودة، 2026-11-17). مثبّت بحالات 19 و20 بـ `HrScenarioTest`.
-
-**الفترة الحالية بالدرجة:** كل حسابات العلاوة والترفيع تقرأ السجل التاريخي **لفترة الموظف الحالية بالدرجة** بس:
-- `PromotionHistory::lastIntoCurrentGrade`: آخر ترفيع للدرجة، **إلا إذا `job_grade_date` بعده**، يعني الموظف طلع من الدرجة ورجعلها.
-- `currentGradeEntryDate`: تاريخ الترفيع، وإلا `job_grade_date`.
-- `AllowanceHistory::inCurrentGrade`: علاوات الدرجة اللي تاريخها **بعد** بداية الفترة.
-
-السبب إن التسريع (`same_category`) يرجّع الموظف لدرجته السابقة، وبيها سجلات من فترته الأولى. قبل الإصلاح (2026-11-18) كان الترفيع ينحسب من الترفيع القديم والعلاوة من آخر علاوة قديمة، فيطلعون مستحقين فوراً. مثبّت بـ `ReturnToPreviousGradeTest`. على `edu` ما أثّر (ماكو سجلات تاريخية ولا تسريع لحد 2026-11-18). **أي استعلام جديد على السجل التاريخي للدرجة الحالية لازم يستعمل هالدوال.**
-
-**عدد العلاوات بالدرجة** (`countAllowancesInCurrentGrade`) = سجلات `AllowanceHistory::inCurrentGrade` + **علاوات ضمنية** (`startingStage − 1`). المرحلة اللي بدأ بيها بالدرجة تُحدد هيچ:
+**عدد العلاوات بالدرجة** (`countAllowancesInCurrentGrade`) = سجلات `AllowanceHistory::inCurrentGrade` + **علاوات ضمنية** (`startingStage − 1`). المرحلة اللي بدأ بيها بالدرجة:
 1. من `to_career_stage` لآخر ترفيع للدرجة.
 2. إذا ماكو ترفيع: `stage − عدد العلاوات`.
-3. إذا ماكو سجل (بيانات مستوردة): من الفرق بين `job_grade_date` و`career_stage_date`. إذا الفرق 6 أشهر أو أقل يُعتبر تسكين (بدأ بنفس المرحلة)، وإلا كل 12 شهر تُحسب علاوة.
+3. إذا ماكو سجل (بيانات مستوردة): من الفرق بين `job_grade_date` و`career_stage_date`. فرق 6 أشهر أو أقل = تسكين (بدأ بنفس المرحلة)، وإلا كل 12 شهر علاوة.
 
-إذا العدد ≥ `JobGradeRule.max_allowances` والموظف يقدر يترفّع، فالعلاوة الإضافية تنعطى بس إذا **تاريخها نفسه** ≤ تاريخ الترفيع − `min_months_before_promotion_to_stop_allowances` (12)، وإلا `null` والاستحقاق القادم ترفيع (`promotionCutoffDate`). وإذا ما يقدر يترفّع، يستمر بالعلاوات بشرط `allow_after_max_grade`.
-- ✅ **انصلح (2026-11-18):** الشرط كان يقيس الـ 12 شهر من **`now()`** (يوم إعادة الحساب)، فالنتيجة تتغير حسب يوم الحساب: علاوة مستحقة ومتأخرة التنفيذ تختفي إذا الترفيع صار قريب من اليوم، وتطلع علاوة بنفس يوم الترفيع إذا الحساب صار بيوم العلاوة اللي قبلها. مثبّت بـ `AllowanceBeforePromotionTest` (ماجستير مسكّن 6/3: علاوات بالسنة 1 و2 و3 وترفيع بالرابعة)، وحالة 24 بـ `HrScenarioTest` تعدّلت لأن توقّعها كان معتمد على `now`. على `edu` كان اكو 6 موظفين تاريخ علاوتهم = تاريخ ترفيعهم (15، 38، 80، 93، 126، 155)، وانعاد حسابهم 2026-11-18: العلاوة صارت `null` والترفيع بقى نفسه.
-- مثال: الماجستير يتسكّن 6/3، فيُحسب له علاوتين ضمنيتين، والحد (3) يكتمل من أول علاوة. بس العلاوات تستمر لأن كل وحدة تسبق الترفيع بـ 12 شهر أو أكثر.
+**الحد والترفيع القريب:** إذا العدد ≥ `JobGradeRule.max_allowances` والموظف يقدر يترفّع، فالعلاوة الإضافية تنعطى بس إذا **تاريخها نفسه** ≤ تاريخ الترفيع − `min_months_before_promotion_to_stop_allowances` (12)، وإلا `null` والاستحقاق القادم ترفيع (`promotionCutoffDate`). **القياس من تاريخ العلاوة، مو من `now()`**، حتى النتيجة ما تتغير حسب يوم الحساب (`AllowanceBeforePromotionTest`). وإذا ما يقدر يترفّع، يستمر بالعلاوات بشرط `allow_after_max_grade`.
+- مثال: الماجستير يتسكّن 6/3، فإله علاوتين ضمنيتين والحد (3) يكتمل من أول علاوة، بس العلاوات تستمر لأن كل وحدة تسبق الترفيع بـ 12 شهر أو أكثر.
 
-**العلاوة بعد آخر مرحلة بالسلّم** (`calculateNewSalary`): إذا المرحلة الجديدة موجودة بـ `Salary_Scale` ينأخذ راتبها مباشرة. وإذا مو موجودة:
-- **إذا للشهادة مسار خاص** (`getAllowancePathAfterLimit`): العلاوة = الفرق بين راتب المرحلة 11 والمرحلة 10 لدرجة المسار الحالية، والراتب ما يتجاوز `getAbsoluteMaxSalary`. المسارات:
+**العلاوة بعد آخر مرحلة بالسلّم** (`calculateNewSalary`): إذا المرحلة الجديدة موجودة بـ `Salary_Scale` ينأخذ راتبها. وإذا مو موجودة:
+- **إذا للشهادة مسار خاص** (`getAllowancePathAfterLimit`): العلاوة = راتب المرحلة 11 − المرحلة 10 لدرجة المسار الحالية، والراتب ما يتجاوز `getAbsoluteMaxSalary`. المسارات:
   - بكالوريوس أو دبلوم عالي غير مطابق: 4 ← 3 ← 2 ← 1 (الأخيرة بلا حد).
   - دبلوم: من حده لحد الدرجة 1.
   - إعدادية: 3 ← 2.
   - متوسطة وأقل: 4 ← 3.
-- **وإذا ماكو مسار خاص:** `allowance_calculation_method = higher_grade` يعني قيمة العلاوة تنحسب من الدرجة الأعلى (`grade − 1`)، والراتب سقفه راتب المرحلة 11 بالدرجة الأعلى. إذا وصل السقف (`hasReachedMaxSalaryForGrade`) تتوقف العلاوات.
-- ⚠️ `hr.allowances.max_career_stage` = **30** بالـ config (الكود يفترض 11)، بينما `promotion_limits.max_stage_in_allowance_path` = 11.
+- **وإلا:** `allowance_calculation_method = higher_grade`: قيمة العلاوة من الدرجة الأعلى (`grade − 1`)، والسقف راتب المرحلة 11 بالدرجة الأعلى. إذا وصل السقف (`hasReachedMaxSalaryForGrade`) تتوقف العلاوات.
 
-**كتب الشكر بالترفيع** (`calculateAdvancementMonthsForPromotion`) = `months_credited` للكتب اللي **استُعملت للعلاوات بنفس الدرجة** + الكتب غير المستعملة من `career_stage_date`، والمجموع أقصاه 12. يعني الكتاب اللي قدّم العلاوة يقدّم الترفيع هم. عند تنفيذ الأمر الإداري تُسجّل الكتب كمستعملة (`recordLetterUsageForOrder`): للعلاوة من بداية المرحلة، وللترفيع من بداية الدرجة القديمة.
+### 4.2 الترفيع (`PromotionCalculationService`)
+`gradeStart + JobGradeRule.required_months − شكر(max 12) + عقوبة`، ثم تُضاف الإجازات والغيابات (فلترة بالدرجة فقط).
+- الأهلية: `canBePromotedStructurally` (تحت) + ماكو إجازة أو غياب نشط + **دورة تدريبية مكتملة بالدرجة الحالية** (الماجستير والدكتوراه، IDs 9 و10، معفيين).
+- التنفيذ: `grade − 1`، `stage = 1`، الراتب من `Salary_Scale`، العنوان من `JobTitleRule`.
 
-**احتساب الشهادة والتسريع** (قرار 103):
-1. **الاحتساب** (`AcademicPlacementService`): الموظف ينقل لـ `Academic_Achievement.min_job_grade_id/min_career_stage_id` للشهادة الجديدة، والعنوان يبقى نفسه. الشروط: الشهادة أعلى (`amount`) والدرجة الحالية ≥ حد الشهادة. التاريخ الجديد = **تاريخ التنفيذ (`now`)** مو تاريخ التخرج.
-2. **أهلية التسريع** (`determineAccelerationEligibility`): يستحق فقط إذا الدرجة الجديدة **أدنى** من الحالية (رقم أكبر)، والهدف يكون الرجوع لدرجته ومرحلته السابقة. الفئة الوظيفية (نفسها أو مختلفة) تغيّر نوع التسريع بس.
-3. **الخطوات** (`createAccelerationSteps`): كل خطوة درجة وحدة لفوق، **كل سنتين** من تاريخ الاستحقاق، والمرحلة 1 إلا آخر خطوة تاخذ المرحلة الهدف. الحالات: `pending ← eligible` (الأخيرة يحدّثها `updateEligibleStatus`).
-4. **التنفيذ** (`executeAcceleration`): يحتاج حالة `eligible` + **دورة تدريبية مكتملة**. بعدها `career_stage_date = eligibility_date`، و`job_grade_date = eligibility_date − (stage − 1) سنة`، والعنوان من `JobTitleRule` بنفس الفئة، وآخر شي `recalculateFutureDates`.
-5. **طول ما التسريع نشط ما ينحسب لا علاوة ولا ترفيع** (`hasActiveAcceleration` يرجع `null`).
+**"يقدر يترفّع؟" قرار واحد:** `PromotionLimitService::canBePromotedStructurally` = درجة > 1 + ما واصل حد الشهادة + `JobGradeRule.can_promote`. يستعمله `AllowanceCalculationService::canEmployeeBePromoted`، و`PromotionCalculationService`، و`AdministrativeOrderService::getEligibleEmployeesForPromotion`. **لا تضيف شرط بمكان واحد بس.**
+- **العنوان التالي مو شرط استحقاق:** `hasNextJobTitle` تنبيه بيانات. الموظف بدونه يظهر بقائمة الترفيع مع "لا يوجد عنوان تالي" (`has_next_job_title`)، و`createPromotionOrder` يستبعده. ما يتحوّل لمستحق علاوة (حالات 19 و20 بـ `HrScenarioTest`).
 
-**تصويب المسار الوظيفي** (`CareerTimelineService::correctStage` ← `cascadeRecalculate` ← `updateEmployeeDates`):
-- `updateEmployeeDates` ينقل للموظف من المرحلة الحالية: الدرجة، والمرحلة، والراتب، و`career_stage_date`. **`job_grade_date`** ياخذه من آخر ترفيع بالمسار، وإلا من `imported_job_grade_date` لنقطة البداية، وإلا يبقى مثل ما هو. بعدها التواريخ القادمة بنفس دوال إعادة الحساب، **حتى لو فارغة**.
-- **كتب الشكر المختارة بتصويب المرحلة الحالية ما تنسجّل مستعملة** (تنصرف عند تنفيذ الأمر). بمرحلة سابقة تنسجّل `allowance_correction`/`promotion_correction`، و`allowance_correction` ينحسب للترفيع بنفس الدرجة.
-- ⚠️ **أرقام التصويب اليدوية** (أشهر شكر/عقوبة/إجازة/غياب بدون سجلات حقيقية) تأثر على تاريخ المرحلة بالمسار بس، **مو على تواريخ الموظف** (اللي تنحسب من السجلات). قرار مفتوح.
-- انصلح 2026-11-17 (حالات 21–24 بـ `HrScenarioTest`):
-  - كل "إعادة حساب" أو "تصويب" كان يكتب تاريخ المرحلة بمكان تاريخ الدرجة، فينزاح الترفيع سنين.
-  - تصويب تاريخ الدرجة ما كان يثبت.
-  - كتب التصويب كانت تضيع.
-  - كان ينكتب تاريخ علاوة لموظف استحقاقه القادم ترفيع.
+**حد الترفيع حسب الشهادة** (`PromotionLimitService::getMaxJobGrade`، يتفعّل بـ `hr.promotion_limits.enabled`):
 
-  تحقّقت: ما انستعمل التصويب على `edu` قبل الإصلاح.
+| الشهادة (`academic_achievement_id`) | أعلى درجة يوصلها |
+|---|---|
+| دكتوراه (10)، ماجستير (9) | بلا حد |
+| بكالوريوس (7)، دبلوم عالي (8) | بلا حد إذا `is_certificate_matching`، وإلا 4 |
+| دبلوم (6) مطابق | 2 إذا الخبرة ≥ 25 سنة، 3 إذا ≥ 20، وإلا 4 |
+| دبلوم (6) غير مطابق | 4 |
+| إعدادية (5) | 3 |
+| متوسطة وأقل (1–4) | 4 |
 
-**كتاب شكر متأخر لحدث منفّذ** (`LateAppreciationLetterService`، صفحة `hr.appreciation-letters.late.form`، صلاحية `hr-appreciation-apply-late`):
-- الحالة الشائعة: الكتاب يوصل بعد ما تنفّذت العلاوة أو الترفيع اللي يعود إله. الحساب العادي ما يشوفه (تاريخه قبل بداية المرحلة الحالية)، فبدون هذي العملية يضيع.
-- `plan()` معاينة بدون كتابة، و`apply()` نفس الخطة داخل transaction. الأحداث تنبني من `allowance_history` + `promotion_history`، و**بداية المرحلة وقت الاستيراد** تُعتبر حدث (علاوة إذا المرحلة > 1، وإلا ترفيع). فترة انتظار كل حدث تبدأ من الحدث اللي قبله.
-- القواعد:
-  - الكتاب لأول حدث فترته تحتوي تاريخه، بسقف الحدث (3 اعتيادية، أو 6+2، أو 12). **السقف واصل = الكتاب ما يتطبق ويضيع** (قرار المستخدم).
-  - الكتاب المنصرف لعلاوة يقدّم ترفيع نفس الدرجة (لحد 12).
-  - علاوات نفس الدرجة بعده تنزاح بأشهر العلاوة، والترفيع وكل اللي بعده بأشهر الترفيع.
-- `apply` يحدّث:
-  - تواريخ السجلات، و`career_stage_date`/`job_grade_date`.
-  - مداخل المسار ونقطة البداية.
-  - سجل استخدام (`used_for` = allowance/promotion).
-  - سجل تصحيح البيانات (مع رقم وتاريخ أمر التصويب الاختياريين).
-  - إعادة الحساب.
+### 4.3 الفترة الحالية بالدرجة
+كل حسابات العلاوة والترفيع تقرأ السجل التاريخي **لفترة الموظف الحالية بالدرجة** بس، لأن التسريع (`same_category`) يرجّع الموظف لدرجة سابقة بيها سجلات من فترته الأولى:
+- `PromotionHistory::lastIntoCurrentGrade`: آخر ترفيع للدرجة، **إلا إذا `job_grade_date` بعده** (طلع ورجع).
+- `currentGradeEntryDate`: تاريخ الترفيع، وإلا `job_grade_date`.
+- `AllowanceHistory::inCurrentGrade`: علاوات الدرجة اللي تاريخها **بعد** بداية الفترة.
+
+**أي استعلام جديد على السجل التاريخي للدرجة الحالية لازم يستعمل هالدوال** (`ReturnToPreviousGradeTest`).
+
+### 4.4 كتب الشكر
+- الاعتيادي = شهر، رئيس الوزراء = 6 أشهر. الحد: 3 اعتيادي بدون PM، أو 6+2 مع PM واحد، أو 12 مع اثنين.
+- **بس `status = issued` تنحسب أو تنستعمل** (`AppreciationLetter::issued()`) بكل حسابات `AppreciationService` وبإلغاء العقوبة. `getEmployeeAppreciationLetters` يرجع المسودات للعرض، و`getAvailable*Letters` تفلترها.
+- **الكتاب يُستخدم مرة وحدة:** أي سجل `AppreciationLetterUsage` للموظف = مستعمل. `regularUsages`/`pmUsages` (deprecated) = `usages()`.
+- **بالترفيع** (`calculateAdvancementMonthsForPromotion`) = `months_credited` للكتب المستعملة للعلاوات **بنفس الدرجة** + غير المستعملة من `career_stage_date`، أقصاه 12. يعني الكتاب اللي قدّم العلاوة يقدّم الترفيع هم.
+- عند تنفيذ الأمر تُسجّل الكتب مستعملة (`recordLetterUsageForOrder`): للعلاوة من بداية المرحلة، وللترفيع من بداية الدرجة القديمة.
+- **`used_for = pre_import`** (`months_credited = 0`): كتاب بملف الاستيراد تاريخه قبل بداية المرحلة = انصرف أصلاً بالملف. ما يغيّر تاريخ ولا ينحسب لترفيع الدرجة، بس يمنع احتسابه مرتين. الاستيراد يسجّله تلقائياً (`markLetterUsedBeforeImport`).
+
+**كتاب متأخر لحدث منفّذ** (`LateAppreciationLetterService`، صفحة `hr.appreciation-letters.late.form`، صلاحية `hr-appreciation-apply-late`): الكتاب يوصل بعد ما تنفّذت العلاوة أو الترفيع اللي يعود إله، والحساب العادي ما يشوفه.
+- `plan()` معاينة بدون كتابة، و`apply()` نفس الخطة داخل transaction.
+- الأحداث من `allowance_history` + `promotion_history`، و**بداية المرحلة وقت الاستيراد** حدث (علاوة إذا المرحلة > 1، وإلا ترفيع). فترة كل حدث تبدأ من اللي قبله.
+- الكتاب لأول حدث فترته تحتوي تاريخه، بسقف الحدث. **السقف واصل = الكتاب يضيع** (قرار المستخدم). المنصرف لعلاوة يقدّم ترفيع نفس الدرجة (لحد 12). علاوات نفس الدرجة بعده تنزاح بأشهر العلاوة، والترفيع وما بعده بأشهر الترفيع.
+- `apply` يحدّث: تواريخ السجلات، و`career_stage_date`/`job_grade_date`، ومداخل المسار ونقطة البداية، وسجل استخدام، وسجل تصحيح البيانات (مع رقم وتاريخ أمر التصويب الاختياريين)، ثم إعادة الحساب.
 - صفحة كتب الموظف تعلّم الكتب المتأخرة بزر "تطبيق على حدث سابق"، و`issue()` ينبّه بأسماء الموظفين.
-- **`used_for = pre_import`** (`months_credited = 0`): كتاب من ملف الاستيراد تاريخه قبل بداية المرحلة = انصرف أصلاً بالملف (تاريخ المرحلة محسوب بيه). ما يغيّر تاريخ ولا ينحسب لترفيع الدرجة، بس يمنع احتسابه مرتين. الاستيراد يسجّله تلقائياً (`markLetterUsedBeforeImport`). 2026-11-17 انسجّل 13 كتاب لـ 5 موظفين على `edu` بصفر تغيير بالتواريخ. **ضمنها كتاب 4016 لهدى منعم فلاح (#110)، وهو السؤال القانوني المفتوح.** إذا الجواب "ينحسب للعلاوة الجاية"، احذف سجله.
 - مثبّت بحالات 26–31 بـ `HrScenarioTest` و`LateAppreciationLetterPagesTest`.
 
-**تنفيذ الأمر الإداري** (`AdministrativeOrderService::executeOrder`، تفصيل بتفصيل):
-1. كل تفصيل يشتغل داخل `DB::transaction` خاص بيه (savepoint)، فإذا فشل موظف تنلغي كتاباته هو بس، والتفصيل يبقى غير منفّذ والأمر يبقى `issued`.
-2. **علاوة:** `AllowanceHistory`، ثم تسجيل كتب الشكر (من `career_stage_date` القديم)، ثم تحديث المرحلة والراتب والتاريخ، ثم `refreshCalculatedDates`.
-3. **ترفيع:** يحسب بداية الدرجة القديمة **قبل** التحديث، ثم تحديث الدرجة والمرحلة والراتب والعنوان والتواريخ، ثم `PromotionHistory`، ثم تسجيل كتب الشكر من بداية الدرجة القديمة، ثم `refreshCalculatedDates`.
-4. `refreshCalculatedDates` يستدعي **نفس دوال** `recalculateSingleEmployee` (`calculateNextAllowanceDate` و`calculateNextPromotionDate` والمجاميع)، بس يرمي exception عند الفشل بدل الفشل الصامت. فالتواريخ بعد التنفيذ = نتيجة أي إعادة حساب لاحقة، وهذا مثبّت بـ `tests/Feature/Hr/AdministrativeOrderExecutionTest.php`. **لا ترجّع حساب inline منفصل.**
+### 4.5 العقوبات، الإجازات، الغيابات
+- **العقوبات:** تُطبَّق **الأشد فقط** (المادة 9 ثانياً)، مو المجموع. الإلغاء بالشكر (المادة 21): لفت نظر = كتاب واحد، إنذار = كتابين، فقط إذا `can_be_cancelled_by_appreciation`. الدرجة والمرحلة وقت العقوبة تُحفظ ويُفلتر عليها، والـ `null` القديم يدخل بالفلترة.
+- **الإجازة:** ما تأثر إلا **بعد الانفكاك**، والمباشرة تحدد نهايتها. التأثير حسب `affects_service`. المدة بـ `diffInMonths` (أشهر كاملة، الكسر ينشال) — شوف §6.
+- **الغياب:** الأيام ÷ 30 يتقرّب للأعلى، مع استثناء `excluded_dates`.
 
-تاريخ الدرجة أو المرحلة الجديد بالأمر يتحدد بـ `determinePromotionDate/AllowanceDate`: `detail.eligibility_date`، وإذا ماكو فـ `next_*_date`، وإذا ماكو فتاريخ التنفيذ. أما الطريقة الفردية (`executePromotion/executeAllowance` بـ `promotions.*`) فتستعمل `now()`.
+### 4.6 احتساب الشهادة والتسريع (قرار 103)
+1. **الاحتساب** (`AcademicPlacementService`): الموظف ينقل لـ `Academic_Achievement.min_job_grade_id/min_career_stage_id`، والعنوان يبقى. الشروط: الشهادة أعلى (`amount`) والدرجة الحالية ≥ حد الشهادة. التاريخ الجديد = **تاريخ التنفيذ (`now`)**، مو التخرج.
+2. **أهلية التسريع** (`determineAccelerationEligibility`): فقط إذا الدرجة الجديدة **أدنى** (رقم أكبر)، والهدف الرجوع لدرجته ومرحلته السابقة. الفئة (نفسها أو مختلفة) تغيّر نوع التسريع بس.
+3. **الخطوات** (`createAccelerationSteps`): كل خطوة درجة وحدة لفوق، **كل سنتين** من تاريخ الاستحقاق، المرحلة 1 إلا آخر خطوة تاخذ المرحلة الهدف. `updateEligibleStatus` يحوّل `pending → eligible`.
+4. **التنفيذ** (`executeAcceleration`): يحتاج `eligible` + **دورة مكتملة**. بعدها `career_stage_date = eligibility_date`، `job_grade_date = eligibility_date − (stage − 1) سنة`، العنوان من `JobTitleRule` بنفس الفئة، ثم `recalculateFutureDates`.
+5. **طول ما التسريع نشط ماكو علاوة ولا ترفيع** (`hasActiveAcceleration` → `null`).
 
-## 5. أشياء حساسة وغريبة ⚠️
+### 4.7 تصويب المسار الوظيفي (`correctStage` → `cascadeRecalculate` → `updateEmployeeDates`)
+- `updateEmployeeDates` ينقل للموظف من المرحلة الحالية: الدرجة، المرحلة، الراتب، `career_stage_date`. **`job_grade_date`** من آخر ترفيع بالمسار، وإلا `imported_job_grade_date` لنقطة البداية، وإلا يبقى. **لا تكتب تاريخ المرحلة بمكان تاريخ الدرجة.** بعدها التواريخ القادمة بنفس دوال إعادة الحساب، **حتى لو فارغة**.
+- كتب الشكر المختارة بتصويب **المرحلة الحالية** ما تنسجّل مستعملة (تنصرف عند تنفيذ الأمر). بمرحلة سابقة تنسجّل `allowance_correction`/`promotion_correction`، و`allowance_correction` ينحسب للترفيع بنفس الدرجة.
+- `createInitialBaseline` (بعد الاستيراد) **ما يكتب** التواريخ القادمة؛ إعادة الحساب قبله هي المصدر.
+- مثبّت بحالات 21–24 بـ `HrScenarioTest`.
 
-0. **الموقع يشتغل تحت `https://localhost/edu-app/public/{ar|en}/`** (مجلد فرعي + بادئة لغة من `mcamara/laravel-localization` بـ `RouteServiceProvider`). **أي رابط أو `fetch` بالـ JS لازم ينبني بـ `route()`**، مو مسار ثابت مثل `/hr/...` (هذا يروح لـ `https://localhost/hr/...` ويفشل). للمسارات اللي بيها معرّف: `'{{ route('hr.x.show', 987654321) }}'.replace('987654321', id)`. انصلح 2026-11-17 بـ 18 مكان (البحث عن موظف، حالة الاستيراد، المسار الوظيفي، التسريع، تصحيح البيانات، الغيابات)، ومثبّت بـ `HrRoutesTest`. باختبارات الصفحات عطّل `LocaleSessionRedirect` و`LaravelLocalizationRedirectFilter` (شوف `EmployeeSearchPageTest`).
+## 5. الأوامر الإدارية
 
-1. **Namespace مقابل المجلد:** الـ classes بـ `App\Models\HR` و`App\Http\Controllers\HR`، لكن المجلد `Hr`، وأسماء ملفات مثل `Allowancehistory.php` و`Penaltycontroller.php` ما تطابق اسم الـ class. هذا يشتغل على Windows فقط، وعلى Linux (PSR-4 حساس لحالة الأحرف) راح ينكسر. لا تنشئ ملفات جديدة بنفس النمط. `TrainingCourse` و`EmployeeCareerTimeline` يستعملون `App\Models\Hr`.
-2. **Models مكررة ميتة:** `app/Models/Models/HR/AcademicPlacement*` (namespace `App\Models\Models\HR`)، فلا تعدّل عليها.
-3. ✅ **انصلح (2026-11-17):** المسارات بمقطع واحد (`history`، `check-recalculation`، `recalculation-monitor`) كانت معرّفة بعد `/{id}` وتروح لـ `show()`. هسه قبله، و`{id}` عليه `whereNumber`. **أي مسار جديد بمقطع ثابت لازم ينحط قبل `/{id}`.**
-4. ✅ **انصلح (2026-11-17):** كل مسار `hr.*` عليه `permission:`، وهذا مثبّت بـ `HrRoutesTest`. الصلاحيات الجديدة (13) انضافت بـ migration `2026_11_17_000001_add_missing_hr_route_permissions`، اللي يعطيها للأدوار اللي عندها الصلاحية المصدر، وبـ `Permission_Seeder` (صار `findOrCreate`):
-   - `hr-administrative-orders-{send-protocol,create-protocol,send-decision,issue-decision,send-order,issue-order}` ← `hr-administrative-orders-issue`.
-   - `hr-employee-import-{index,upload,delete}` ← `hr-employee-data-correction-update`.
-   - `hr-career-timeline-{index,show}` ← `hr-dashboard`، و`hr-career-timeline-{correct,recalculate}` ← `hr-employee-data-correction-update`.
-   - `check-recalculation` يستعمل `hr-administrative-orders-index`، و`recalculation-monitor` يستعمل `hr-monitor-recalculation`.
-   - `salary-scale` بقى على `hr-dashboard` (عرض فقط).
-   **صلاحية جديدة = migration تنشئها وتعطيها للأدوار + سطر بـ `Permission_Seeder`.** الصلاحية غير الموجودة بقاعدة البيانات تمنع الكل، حتى الأدمن.
-5. ✅ **انصلح (2026-11-17):** كتب الشكر المسودة كانت تنحسب بالقدم، وكتاب رئيس الوزراء المستعمل لإلغاء عقوبة كان يرجع يعطي 6 أشهر (لأن `pmUsages` كانت تفلتر `months_credited = 6`). مثبّت بحالات 07 و13 بـ `HrScenarioTest`.
-6. **Transactions متداخلة:** `recalculateSingleEmployee` تفتح transaction خاصة بيها، وإذا فشلت ترجع `success=false` **بدون exception**. الخدمة الأم تعمل commit عادي، فتبقى التواريخ قديمة بصمت.
-7. **تنفيذ الأمر بالـ queue:** `executed_by = auth()->id()` يصير `null` داخل الـ Job. والحماية من التنفيذ المزدوج تفحص `isExecuted()` بس، والأمر يبقى `issued` طول ما الـ Job شغال، فضغطتين ممكن تنتج Jobين. إذا فشل أي detail يبقى الأمر `issued`، وإعادة التنفيذ تكمّل بس التفاصيل غير المنفذة (`status != executed`).
-8. **`ImportEmployeesJob` بـ `tries=3`** والاستيراد مو idempotent، فإعادة المحاولة بعد فشل جزئي ممكن تكرر بيانات.
-9. **`executePromotion` (الفردي)** يستعمل `now()` كتاريخ ترفيع، مو تاريخ الاستحقاق، بعكس الأمر الإداري.
-10. **`hr:fake-dates`** يكتب تواريخ وهمية على `employees` **بدون تأكيد ولا فحص بيئة**. لا تشغّله على بيانات حقيقية.
-11. **أرقام سحرية:** الشهادات `academic_achievement_id` من 1 لـ 10 بـ `PromotionLimitService` (كـ consts) و`[9, 10]` hardcoded بـ `PromotionCalculationService`. أنواع الإجازات تنزرع **داخل الـ migration** (`2024_12_01_create_employee_leaves_table`).
-12. **التبعيات:** الـ services تُنشأ بـ `new` (بدون DI)، و`Promotion` ↔ `Allowance` يستدعون بعض. الـ `QUEUE_CONNECTION=database`، فإذا `HR_USE_QUEUE=true` لازم `queue:work` شغال وإلا ما يتنفذ شي. موديول الرواتب (`ProcessBulkPayrollJob`) **ما يتأثر** بالمفتاح وما زال يحتاج الـ worker.
-17. **Lock عالق:** إذا انقطع طلب إعادة حساب مباشر بالنص (timeout أو خطأ fatal)، يبقى `RecalculationLock` على `processing` ويمنع أي إعادة حساب جماعية بعدها ("يوجد عملية قيد التنفيذ"). الحل `php artisan recalculation:clean-old` أو تحديث الـ lock يدوياً لـ `failed`. الحد الزمني للتنفيذ المباشر 600 ثانية.
-19. **سؤال مفتوح (قرار قانوني):** كتاب شكر صادر بالدرجة الحالية بس **قبل** دخول المرحلة الحالية وما انستعمل، ما ينحسب لا للعلاوة ولا للترفيع (`calculateAdvancementMonthsForPromotion` تحسب غير المستعمل من `career_stage_date` بس). شوف حالة 06 بـ `HrScenarioTest`.
-21. ✅ **انصلح (2026-11-17):** `CareerTimelineService::createInitialBaseline` كان يكتب `next_allowance_date = تاريخ المرحلة + 12` **بعد** إعادة الحساب، فيمسح أثر كتب الشكر والعقوبات لكل موظف مستورد، ويخفي الموظفين اللي استحقاقهم القادم ترفيع.
-20. ✅ **انصلح (2026-11-18):** `createAllowanceOrder`/`createPromotionOrder` كانوا يرجعون بدون `rollBack` إذا ماكو مستحقين (transaction مفتوحة لآخر الطلب)، وإذا كل المستحقين ما إلهم راتب بالسلّم كانوا يعملون `commit` قبل فحص `detailsAdded === 0`، فيبقى **أمر مسودة فارغ** بالقاعدة. هسه الحالتين `rollBack`، ومثبّت بـ `AdministrativeOrderCreationTest`. (فحصت `edu`: ماكو أوامر فارغة.)
-18. ✅ **انصلح (2026-11-17):** `last_recalculation_date` و`carried_service_months` ما كانوا بـ `Employee::$fillable`، فكانوا ينحذفون بصمت من كل `update()`. أي كود قديم يعتمد على `last_recalculation_date` كان يشوفه `null`.
-13. `ProcessDailyPromotionsAndAllowancesJob` و`acceleration:process` غير مجدولين، فالتحديث التلقائي اليومي **ما يصير**.
-14. ✅ **انصلح (2026-11-17):** تنفيذ الأمر الإداري كان عنده حساب inline منفصل (الترفيع دائماً 48 شهر، والعلاوة بعد الترفيع على الدرجة القديمة، وما يحدّث `next_promotion_date` بعد العلاوة)، وكان يستعمل `hiring_date` غير الموجود، ويقرأ بداية الدرجة القديمة بعد ما تتحدث فما ينسجل استخدام كتب الشكر. الإصلاح شال الحساب المكرر والكود الميت (`executeOrderDetail`، `executeAllowanceDetail`، `executePromotionDetail`، `calculateNext*DateInline`)، والتفاصيل بالقسم 4.1.
-15. **البيانات المنفّذة قبل الإصلاح** ممكن تكون تواريخها غلط. الحل إعادة حساب لموظفي الأوامر المنفذة (`employees:recalculate` أو `monitor.manual-recalculation`). استخدام كتب الشكر الناقص بالترفيعات القديمة **ما يتصلّح** بإعادة الحساب.
-22. ✅ **انصلح (2026-11-18):** ستة ملفات بـ `app/Services/EmployeeCalculation/` أسماؤها ما تطابق الكلاس بالحروف الكبيرة (مثل `Allowancecalculationservice.php`)، فالـ autoload (PSR-4) كان يشتغل على Windows بس ويفشل على Linux. انعادت تسميتها: `AcademicPlacementService`، `AllowanceCalculationService`، `AppreciationService`، `EmployeeRecalculationService`، `PenaltyService`، `PromotionCalculationService`. **اسم أي ملف جديد لازم يطابق اسم الكلاس حرفياً.**
-16. **`tests/Feature/ExampleTest.php` و`Auth/*`** كانت تشتغل على قاعدة `edu` الحقيقية مع `RefreshDatabase` قبل إضافة `edu_testing` لـ `phpunit.xml`. `ExampleTest` فاشل أصلاً (يتوقع 200 من `/`، ويرجع 302).
+**المستحقين لحد تاريخ (`until_date`):** صفحتا إنشاء قائمة العلاوات والترفيعات بيهن حقل تاريخ (GET `?until_date=Y-m-d`، الافتراضي اليوم، الفارغ أو الغلط = اليوم عبر `AdministrativeOrderController::untilDate`). يمر لـ API المعاينة (`api.eligible-allowances/promotions`) ولـ `store` (حقل مخفي)، وبالخدمة `getEligibleEmployeesFor*($ids, $limit, $untilDate)` و`create*Order($ids, $untilDate)` بشرط `next_*_date <= $untilDate`. `eligibility_date` بالتفصيل يبقى تاريخ الموظف نفسه.
+- **الموظف بقائمة مفتوحة ما يطلع بقائمة ثانية** (`employeesInOpenOrders`): يُستبعد كل موظف إله تفصيل مو `executed` بأمر من نفس النوع غير محذوف. حذف المسودة يرجّعه، وتفصيل فشل تنفيذه يتنفذ من نفس الأمر.
+- ماكو مستحقين أو كلهم بدون راتب بالسلّم = `rollBack`، ما ينخلق أمر فارغ.
+- مثبّت بـ `AdministrativeOrderCreationTest` (يحتاج `hrEmployee` من `AdministrativeOrderExecutionTest`، فشغّل مجلد `tests/Feature/Hr` كامل).
+
+**التنفيذ** (`AdministrativeOrderService::executeOrder`، تفصيل بتفصيل):
+1. كل تفصيل بـ `DB::transaction` خاص (savepoint): فشل موظف يلغي كتاباته هو بس، والتفصيل يبقى غير منفّذ والأمر `issued`. إعادة التنفيذ تكمّل غير المنفذة.
+2. **علاوة:** `AllowanceHistory` ← تسجيل الكتب (من `career_stage_date` القديم) ← تحديث المرحلة والراتب والتاريخ ← `refreshCalculatedDates`.
+3. **ترفيع:** يحسب بداية الدرجة القديمة **قبل** التحديث ← تحديث الدرجة والمرحلة والراتب والعنوان والتواريخ ← `PromotionHistory` ← تسجيل الكتب ← `refreshCalculatedDates`.
+4. `refreshCalculatedDates` = **نفس دوال** `recalculateSingleEmployee` بس يرمي exception عند الفشل. **لا ترجّع حساب inline منفصل** (`AdministrativeOrderExecutionTest`).
+
+**تاريخ الدرجة/المرحلة الجديد** (`determinePromotionDate/AllowanceDate`): `detail.eligibility_date`، وإلا `next_*_date`، وإلا تاريخ التنفيذ. الطريقة البديلة بـ `config hr.administrative_orders.*_date_calculation_method` = `eligibility_date` (افتراضي) / `order_date` / `execution_date`.
+- **التنفيذ قبل تاريخ الاستحقاق مسموح:** الراتب والمرحلة يتغيرون يوم التنفيذ، بس التواريخ = تاريخ الاستحقاق (مستقبلي)، والاستحقاق الجاي ينحسب منه.
+- الطريقة الفردية (`executePromotion/executeAllowance` بـ `promotions.*`) تستعمل `now()` بعكس الأمر الإداري.
+
+**الطباعة (`administrative-orders/{id}/print`):** A4 عمودي: ترويسة من `config('hr.print.header_lines')` + الشعار `public/images/logo.png` + العدد والتاريخ (`administrative_order_number/date`، فارغة قبل الإصدار مع شارة "غير نافذة")، ثم "م/ العلاوة السنوية" أو "م/ الترفيع"، ديباجة (قانون الرواتب 22 لسنة 2008، ومع الترفيع رقم المحضر والقرار)، الجدول (قبل وبعد **من التفصيل**، مو من الموظف الحالي)، التواقيع (`hr.print.signatures`، `name = 'creator'` = منشئ القائمة)، و"صورة منه إلى" (`hr.print.copies_to`).
+
+## 6. Queue أو تنفيذ مباشر
+
+مفتاح واحد: `config('hr.use_queue')` (`HR_USE_QUEUE`، **الافتراضي `false`** = تنفيذ مباشر بدون `queue:work`). يتحكم بـ:
+1. **إعادة الحساب الجماعية:** كلها عبر `EmployeeRecalculationService::dispatchRecalculationJobs` (`[]` = ولا موظف، `null` = الكل). المباشر ينفذ `RecalculateEmployeesBatchJob` بـ `dispatchSync` مع نفس الـ lock، ويرجع `message`. المستدعون (كتب الشكر، المراقبة، `promotions.recalculate.all`) يعرضون `$result['message']`.
+2. **تنفيذ الأمر الإداري:** `AdministrativeOrderController::execute`.
+3. **استيراد Excel:** `EmployeeImportController::runImport` (`dispatchSync` + `set_time_limit(0)`). الصفحة تبقى "جاري المعالجة" لحد ما يخلص الطلب (`EmployeeImportWithoutQueueTest`).
+
+- `hr.recalculation.use_queue` و`administrative_orders.use_queue_for_recalculation` **ما تحدد Queue**؛ بس إذا إعادة الحساب تمر بالـ lock أو بحلقة بسيطة.
+- `RecalculationLock` يمنع عمليتين جماعيتين سوا إلا إذا `queueIfBusy`.
+- `QUEUE_CONNECTION=database`. إذا `HR_USE_QUEUE=true` لازم `queue:work`. موديول الرواتب (`ProcessBulkPayrollJob`) ما يتأثر بالمفتاح وما زال يحتاج worker.
+- **إذا صفحة الاستيراد علقت والمفتاح مطفي:** مو الـ queue. شوف `node.exe` (ابن `cmd.exe` تحت Apache) = القراءة بطيئة (§7).
+
+## 7. استيراد Excel (`EmployeeImportService`)
+- يقرأ **الورقة الأولى فقط** عبر Node: `resources/scripts/read-excel.cjs` (`node_modules/xlsx`، المسار بـ `escapeshellarg`). **السكربت يقص `!ref` على الخلايا الفعلية**، لأن ملفات تعلن مدى مليون صف وتخلي القراءة دقائق (`ReadExcelFileTest`). Node يشتغل تحت Apache (SYSTEM، الـ PATH بيه nodejs).
+- الأعمدة تنعرف بالعنوان (`mapExcelRowToEmployee`)، و`normalizeRowKeys` يشيل المسافات ويطبق `$headerAliases` (مثلاً `استحقاق قديم` = `أستحقاق قديم`).
+- **`أستحقاق قديم` = `career_stage_date`**. إذا ماكو `تاريخ الحصول على الدرجة`: تقديري = تاريخ المرحلة − (المرحلة − 1) سنة.
+- الموظف ينعرف بـ `الرقم الوظيفي` **أو** `الاسم الثلاثي`، وبدون الاثنين `skipped`.
+- **كتب الشكر:** `(7211 في 1/3/2026)` أو `3300في2025/3/1`، وبدون تاريخ ما ينضاف. **التواريخ النصية يوم/شهر/سنة**، أو سنة/شهر/يوم إذا السنة أولاً. الكتاب قبل بداية المرحلة = `pre_import`.
+- **العقوبات كرقم** (`penaltyFromMonthsColumn`): عقوبة نوعها `base_delay_months` = الرقم، بتاريخ `career_stage_date` ورقم أمر "مستورد". إذا الملاحظات بيها إجازة، الرقم = تأخير إجازة (`processLeaves`).
+- `الملاحظات` نص حر (إجازات، دورات، تسريع)، والنصوص المعقدة (قطع إجازة، فترة مدورة) **تنفهم غلط**.
+- الموظف اللي خلص علاوات درجته: `next_allowance_date = null` وتاريخه بـ `next_promotion_date`.
+- بعد الاستيراد: `recalculateSingleEmployee`، ثم `createInitialBaseline`.
+
+**العنوان الوظيفي:**
+- المعلمون من المسار + الدرجة (`resolveTeacherTitleName`)، والباقي مطابقة كاملة (توحيد مسافات وأ/ا)، وإلا فارغ مع تحذير. **ماكو مطابقة جزئية** (كانت تربط "سائق اقدم" بـ "امين صندوق اقدم").
+- **اختصارات** (`expandTitleAbbreviations`، معتمدة من المستخدم): `م.ر.` = معاون رئيس، `م.خ.` = معاون خدمة، `م.` = معاون.
+- **مطابق بس بدرجة ثانية:** `walkTitleLadderToGrade` يمشي بالسلّم (`next_job_title_id`) لحد درجة الموظف، للخلف أو للأمام. إذا ما يوصل يبقى المطابق مع تحذير.
+- **سلّم معاون خدمة:** موظف خدمات (8) → معاون خدمة اقدم (7) → معاون خدمة اقدم (6) → رئيس معاون خدمة اقدم (5).
+- **مسارات المعلمين** (`TeacherJobTitlesSeeder`، آمن للتكرار، مسجّل بـ `DatabaseSeeder` بعد `JobCategoriesSeeder` وقبل `Employee_Seeder`، ولازم يشتغل قبل الاستيراد):
+  - "معلم" (دبلوم): خامس=8 … أقدم=3، أقدم ثاني=2 (آخر السلّم).
+  - "معلم جامعي" (بكالوريوس): خامس=8 … أقدم=3، أقدم ثاني=2، أقدم أول=1. "معلم جامعي خامس" (8) مستنتج، لأن المصادر تبدي من 7.
+  - المصدر: جدول تعديل قانون الملاك 2024 (moj.gov.iq) ودليل رواتب الكوادر التربوية.
+
+**طريقة التجربة الآمنة على بيانات حقيقية:**
+1. انسخ `edu` لـ `edu_testing` (CREATE LIKE + INSERT SELECT مع `NO_AUTO_VALUE_ON_ZERO`، بسبب `job_grade.id=0`).
+2. شغّل الـ seeder والاستيراد مع فرض `database.connections.mysql.database = edu_testing` والتأكد قبل الكتابة.
+3. قارن `next_allowance_date ?? next_promotion_date` مع `أستحقاق جديد`.
+
+⚠️ اختبارات Pest تمسح `edu_testing`، فالتجربة تنعاد بعدها.
+
+## 8. قواعد لأي كود جديد
+
+1. **الروابط:** الموقع تحت `https://localhost/edu-app/public/{ar|en}/` (مجلد فرعي + `mcamara/laravel-localization`). **أي رابط أو `fetch` بالـ JS بـ `route()`**، مو مسار ثابت. للمعرّف: `'{{ route('hr.x.show', 987654321) }}'.replace('987654321', id)` (`HrRoutesTest`).
+2. **المسارات:** أي مسار بمقطع ثابت ينحط **قبل** `/{id}`، و`{id}` عليه `whereNumber`.
+3. **الصلاحيات:** كل route عليه `permission:hr-<feature>-<action>` (`HrRoutesTest`). **صلاحية جديدة = migration تنشئها وتعطيها للأدوار + سطر بـ `Permission_Seeder` (`findOrCreate`)**. الصلاحية غير الموجودة تمنع الكل حتى الأدمن. مثال: `2026_11_17_000001_add_missing_hr_route_permissions`.
+4. **أسماء الملفات = اسم الكلاس حرفياً** (PSR-4 على Linux). ملفات قديمة ما تطابق (مثل `Allowancehistory.php`، `Penaltycontroller.php`)، والـ namespace `App\Models\HR` و`App\Http\Controllers\HR` بينما المجلد `Hr`. هذا يشتغل على Windows بس. `TrainingCourse` و`EmployeeCareerTimeline` يستعملون `App\Models\Hr`.
+5. **Models مكررة ميتة:** `app/Models/Models/HR/AcademicPlacement*`، لا تعدّل عليها.
+6. **حقول جديدة على `Employee`** لازم تنضاف لـ `$fillable`، وإلا تنحذف بصمت من `update()`.
+7. **السجل التاريخي للدرجة** عبر دوال §4.3، و**شروط الترفيع** عبر `canBePromotedStructurally`، و**التواريخ بعد أي تعديل** عبر نفس دوال إعادة الحساب.
+8. **Tests:** `tests/Feature/Hr/` (Pest)، التشغيل `php vendor/bin/pest tests/Feature/Hr`. القاعدة **`edu_testing`** مفروضة بـ `phpunit.xml`، و`tests/CreatesApplication.php` يرفض غيرها لأن `RefreshDatabase` يمسح كل الجداول.
+   - **`HrScenarioTest.php` هو المرجع العملي للقواعد** بقيم محسوبة يدوياً. أي تعديل على الحسابات يبقيها ناجحة أو يحدّث الحالة عن قصد.
+   - البيانات المرجعية تنزرع داخل كل test بـ `DB::table`، وأعمدة FK بـ `employees` لازم تنحط `null` (`hrEmployee()`).
+   - باختبارات الصفحات عطّل `LocaleSessionRedirect` و`LaravelLocalizationRedirectFilter` (`EmployeeSearchPageTest`).
+   - لا ترسم صفحة كاملة بالـ layout داخل `AdministrativeOrderCreationTest`: خلّت `node` بـ `EmployeeImportWithoutQueueTest` يطلع بكود 1073741845. استدعِ الـ controller وافحص `getData()`.
+   - `tests/Feature/ExampleTest.php` فاشل أصلاً (يتوقع 200 من `/` ويرجع 302).
+
+## 9. مخاطر قائمة ⚠️
+
+1. **Transactions متداخلة:** `recalculateSingleEmployee` تفتح transaction خاصة، وإذا فشلت ترجع `success=false` **بدون exception**، فالخدمة الأم تعمل commit والتواريخ تبقى قديمة بصمت.
+2. **تنفيذ الأمر بالـ queue:** `executed_by` يصير `null` داخل الـ Job. الحماية من التنفيذ المزدوج تفحص `isExecuted()` بس، والأمر يبقى `issued` طول ما الـ Job شغال، فضغطتين = Jobين.
+3. **`ImportEmployeesJob` بـ `tries=3`** والاستيراد مو idempotent، فإعادة المحاولة ممكن تكرر بيانات.
+4. **Lock عالق:** طلب إعادة حساب مباشر انقطع بالنص يخلي `RecalculationLock` على `processing` ويمنع الباقي ("يوجد عملية قيد التنفيذ"). الحل `php artisan recalculation:clean-old` أو تحديثه يدوياً لـ `failed`. حد التنفيذ المباشر 600 ثانية.
+5. **`hr:fake-dates`** يكتب تواريخ وهمية **بدون تأكيد ولا فحص بيئة**. لا تشغّله على بيانات حقيقية.
+6. **أرقام سحرية:** الشهادات 1–10 كـ consts بـ `PromotionLimitService` و`[9, 10]` hardcoded بـ `PromotionCalculationService`. أنواع الإجازات تنزرع **داخل الـ migration** `2024_12_01_create_employee_leaves_table`.
+7. **Config متناقض:** `hr.allowances.max_career_stage` = **30** (الكود يفترض 11)، و`promotion_limits.max_stage_in_allowance_path` = 11.
+8. **بيانات منفّذة قبل إصلاحات 2026-11-17** ممكن تواريخها غلط. الحل إعادة حساب (`employees:recalculate` أو `monitor.manual-recalculation`). استخدام كتب الشكر الناقص بالترفيعات القديمة **ما يتصلّح** بإعادة الحساب.
+
+## 10. أسئلة قانونية مفتوحة ❓
+
+1. **مدة الإجازة مقابل الغياب:** الإجازة بـ `diffInMonths` (أشهر كاملة، 24 يوم = صفر)، والغياب أيام ÷ 30 للأعلى (24 يوم = شهر). مو مصلَّح لأنه قرار قانوني.
+2. **كتاب شكر بالدرجة الحالية قبل دخول المرحلة الحالية وغير مستعمل:** ما ينحسب لا للعلاوة ولا للترفيع (حالة 06 بـ `HrScenarioTest`). على `edu` الموظف #110 عنده كتاب مسجّل `pre_import`؛ إذا الجواب "ينحسب للعلاوة الجاية"، احذف سجله.
+3. **أرقام التصويب اليدوية** (أشهر شكر/عقوبة/إجازة/غياب بدون سجلات) تأثر على تاريخ المرحلة بالمسار بس، **مو على تواريخ الموظف**.
+4. **عقوبة مستوردة من رقم:** التاريخ ورقم الأمر مستنتجين، يحتاج تدقيق.
+
+## 11. حالة البيانات على `edu` (لقطة 2026-11-18، تتقادم)
+- 155 موظف مستورد. مقارنة الاستيراد مع `أستحقاق جديد`: 148/155. الباقي معروف: 13 (كتاب بدون رقم)، 88 (كتاب مكرر)، 110 (سؤال §10.2)، 136/143/147 (الملف ما يحسب كتبهم، سؤال مفتوح)، 156 (قطع إجازة، إدخال يدوي).
+- `TeacherJobTitlesSeeder` انشغّل: "معلم" فئة 36، "معلم جامعي" فئة 37.
+- إجازة مؤثرة وحدة (#155، سنة كاملة). ماكو سجلات تاريخية ولا تسريع. ما انستعمل التصويب.
+- الأمر 1 تنفّذ 2026-11-18 بتاريخ استحقاق 2026-11-28.
