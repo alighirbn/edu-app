@@ -11,6 +11,7 @@
 **مواقع الكود** (ما في مجلد مستقل):
 `routes/hr/hr.php` (prefix `hr.`) · `app/Http/Controllers/Hr/` · `app/Services/EmployeeCalculation/` · `app/Services/Import/EmployeeImportService.php` · `app/Models/Hr/` · `app/Models/Basic/Employee/Employee.php` · `app/Jobs/` · `config/hr.php` · `database/migrations/hr/` (وجزء بالجذر) · `resources/views/hr/`.
 - CRUD الموظف نفسه خارج الموديول: `routes/basic/employee.php` → `Basic\EmployeeController`.
+- **النقل والتكليف والتنسيب وتكليف الإدارة مو من الـ HR**: موديول مستقل "التعليم العام والملاك" ([ges.md](ges.md)). يكتب على `employees.facility_id` و`facility_id_assignment` و`facility_id_placement` بس، وما يأثر على حسابات الـ HR.
 - **ماكو** Policies ولا Events ولا Listeners ولا FormRequests. الـ validation داخل الـ controllers، والصلاحيات `permission:` middleware (spatie) بالـ routes.
 - الـ services تُنشأ بـ `new` (بدون DI)، و`Promotion` ↔ `Allowance` يستدعون بعض.
 - نقطة التماس الوحيدة مع موديول الرواتب: `App\Models\Financial\Salary_Scale` (grade × stage).

@@ -27,6 +27,7 @@ class Facility_Type_Seeder extends Seeder
           'مدرسة',
           'معهد',
           'روضة',
+          'مركز',
         ];
           foreach ($facility_types as $facility_type)
           {

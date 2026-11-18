@@ -37,6 +37,32 @@ class Employee extends Model
         return $this->belongsTo(Job_Title::class, 'job_title_id');
     }
 
+    public function assignmentFacility()
+    {
+        return $this->belongsTo(Facility::class, 'facility_id_assignment');
+    }
+
+    public function placementFacility()
+    {
+        return $this->belongsTo(Facility::class, 'facility_id_placement');
+    }
+
+    public function movements()
+    {
+        return $this->hasMany(\App\Models\Ges\EmployeeMovement::class, 'employee_id');
+    }
+
+    public function positionAssignments()
+    {
+        return $this->hasMany(\App\Models\Ges\EmployeePositionAssignment::class, 'employee_id');
+    }
+
+    /** مكان العمل الفعلي: التكليف، وإلا التنسيب، وإلا الملاك */
+    public function getWorkFacilityIdAttribute(): ?int
+    {
+        return $this->facility_id_assignment ?? $this->facility_id_placement ?? $this->facility_id;
+    }
+
     public function get_work_address()
     {
         return $this->hasone(Facility::class, 'id', 'facility_id');
@@ -201,6 +227,9 @@ class Employee extends Model
         //foreign id and reference
 
         'facility_id',
+
+        'facility_id_assignment', // التكليف (EmployeeMovementService)
+        'facility_id_placement',  // التنسيب
 
         'salary_address_id',
 

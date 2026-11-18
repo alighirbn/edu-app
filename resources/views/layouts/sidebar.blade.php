@@ -384,6 +384,21 @@
         </div>
     </div>
 
+    @can('dashboard-ges')
+        <div class="sidebar-item">
+            <button type="button" class="menu-btn" onclick="toggleSubmenu(this)">
+                <span class="menu-icon-wrapper">
+                    <i class='bx bx-buildings menu-icon'></i>
+                    <span>{{ __('word.ges') }}</span>
+                </span>
+                <i class='bx bx-chevron-down dropdown-icon'></i>
+            </button>
+            <div class="sub-menu">
+                @include('ges.nav.navigation')
+            </div>
+        </div>
+    @endcan
+
     <div class="sidebar-item">
         <button type="button" class="menu-btn" onclick="toggleSubmenu(this)">
             <span class="menu-icon-wrapper">

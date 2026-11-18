@@ -23,7 +23,7 @@
                         </x-nav-link>
                     @endcan
                     @can('dashboard-ges')
-                        <x-nav-link :href="route('disengagement.index')" :active="request()->routeIs('disengagement.index')">
+                        <x-nav-link :href="route('ges.index')" :active="request()->routeIs('ges.*')">
                             {{ __('word.ges') }}
                         </x-nav-link>
                     @endcan

@@ -73,6 +73,9 @@ Route::group(['middleware' => 'checkStatus'], function () {
     // Hr
     require __DIR__ . '/hr/hr.php';
 
+    // التعليم العام والملاك (مستقل عن الـ HR)
+    require __DIR__ . '/ges/ges.php';
+
 
     //profile routes
     require __DIR__ . '/profile.php';

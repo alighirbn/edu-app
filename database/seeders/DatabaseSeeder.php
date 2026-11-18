@@ -42,6 +42,7 @@ class DatabaseSeeder extends Seeder
       Facility_Type_Seeder::class,
       Facility_Seeder::class,
       Schools_Seeder::class,
+      Centers_Seeder::class,
       //employees seeders
       Agricultural_Risk_Seeder::class,
       Driver_Allowance_Seeder::class,

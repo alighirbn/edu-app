@@ -4,5 +4,11 @@
 - التوثيق الكامل: [docs/hr.md](docs/hr.md). اقرأه قبل أي شغل على الـ HR بدل ما تستكشف الكود من جديد.
 - الكود موزّع: `routes/hr/hr.php`, `app/Http/Controllers/Hr/`, `app/Services/EmployeeCalculation/`, `app/Models/Hr/`, `app/Models/Basic/Employee/Employee.php`, `app/Jobs/`, `config/hr.php`, `database/migrations/hr/`, `resources/views/hr/`.
 
+## موديول التعليم العام والملاك (ges)
+- **مستقل عن الـ HR**: النقل والتكليف والتنسيب (انفكاك + مباشرة) وتكليف الإدارة/المعاون وملاك الجهات.
+- التوثيق الكامل: [docs/ges.md](docs/ges.md). اقرأه قبل أي شغل عليه.
+- الكود: `routes/ges/ges.php`, `app/Http/Controllers/Ges/`, `app/Services/Ges/`, `app/Models/Ges/`, `database/migrations/ges/`, `resources/views/ges/`, `tests/Feature/Ges/`.
+
 ## قواعد
 - **بعد أي تعديل على الـ HR، حدّث docs/hr.md.**
+- **بعد أي تعديل على التعليم العام والملاك، حدّث docs/ges.md.**

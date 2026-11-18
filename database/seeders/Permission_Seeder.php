@@ -293,6 +293,24 @@ class Permission_Seeder extends Seeder
             'hr-appreciation-apply-late', // migration: 2026_11_17_000002_add_late_appreciation_letter_permission
 
 
+            // ************************ التعليم العام والملاك (ges، مستقل عن الـ HR) ************************
+            'ges-facility',
+            'ges-employees-search',
+            'ges-movements-index',
+            'ges-movements-create',
+            'ges-movements-store',
+            'ges-movements-show',
+            'ges-movements-release',
+            'ges-movements-commence',
+            'ges-movements-end',
+            'ges-movements-cancel',
+            'ges-positions-index',
+            'ges-positions-create',
+            'ges-positions-store',
+            'ges-positions-commence',
+            'ges-positions-end',
+            'ges-positions-cancel',
+
             // ************************ Users ************************
             'user-list',
             'user-show',

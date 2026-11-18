@@ -7,3 +7,21 @@ php artisan cache:clear
 php artisan route:clear
 php artisan view:clear
 npm run build
+
+cd /c/xampp/htdocs/edu-app
+
+chmod -R u+rwX storage bootstrap/cache
+
+mkdir -p storage/framework/cache/data
+mkdir -p storage/framework/sessions
+mkdir -p storage/framework/views
+
+php artisan optimize:clear
+php artisan db:wipe
+php artisan migrate
+php artisan db:seed
+php artisan config:clear
+php artisan cache:clear
+php artisan route:clear
+php artisan view:clear
+npm run build
