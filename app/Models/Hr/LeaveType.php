@@ -14,6 +14,7 @@ class LeaveType extends Model
         'name',
         'name_en',
         'affects_service',
+        'appreciation_credit',
         'duration_months',
         'is_active',
         'description',
@@ -21,6 +22,7 @@ class LeaveType extends Model
 
     protected $casts = [
         'is_active' => 'boolean',
+        'appreciation_credit' => 'boolean',
     ];
 
     /**

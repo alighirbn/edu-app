@@ -315,6 +315,92 @@ test('16 غياب 30 يوم: تأخير شهر', function () {
     expect(scDates($id))->toBe(['2025-02-01', '2026-02-01']);
 });
 
+/** إجازة معين متفرغ (ما تأثر على الخدمة، وكتب الشكر خلالها بدون قدم) من 2024-03-01 لـ 2024-09-01 */
+function scFullTimeCompanionLeave(int $employeeId, ?string $return = '2024-09-01'): void
+{
+    $typeId = DB::table('leave_types')->insertGetId([
+        'name' => 'اجازة معين متفرغ (سنتين)', 'affects_service' => 'none',
+        'appreciation_credit' => false, 'duration_months' => 24, 'is_active' => true,
+    ]);
+    $leaves = new LeaveService();
+    $leave = $leaves->addLeave(
+        Employee::findOrFail($employeeId), $typeId,
+        Carbon::parse('2024-03-01'), Carbon::parse('2026-03-01'), 'LV-M', Carbon::parse('2024-02-20')
+    );
+    $leaves->recordRelease($leave->id, Carbon::parse('2024-03-01'), 'R-M', Carbon::parse('2024-03-01'));
+    if ($return) {
+        $leaves->recordReturn($leave->id, Carbon::parse($return), 'B-M', Carbon::parse($return));
+    }
+}
+
+test('32 معين متفرغ: كتاب خلال الإجازة بدون قدم، وقبل الانفكاك أو يوم المباشرة ينحسب', function () {
+    $id = scEmployee();
+    scFullTimeCompanionLeave($id);
+    scLetter($id, '2024-05-01');                    // خلال الإجازة
+    scLetter($id, '2024-05-01', 'prime_minister'); // خلال الإجازة
+
+    expect(scDates($id))->toBe(['2025-01-01', '2026-01-01']);
+
+    scLetter($id, '2024-02-01'); // قبل الانفكاك
+    scLetter($id, '2024-09-01'); // يوم المباشرة
+
+    expect(scDates($id))->toBe(['2024-11-01', '2025-11-01']);
+
+    $service = new \App\Services\EmployeeCalculation\AppreciationService();
+    $employee = Employee::findOrFail($id);
+    expect(count($service->getAvailableLettersForEmployee($employee, Carbon::parse('2024-01-01'))))->toBe(2)
+        ->and($service->getUnusedLettersCountBatch(collect([$employee]))[$id])->toBe(2);
+});
+
+test('33 معين متفرغ بدون مباشرة: الفترة مفتوحة والكتاب ما ينحسب ولا يتطبق كمتأخر', function () {
+    $id = scEmployee();
+    scFullTimeCompanionLeave($id, null);
+    $letter = \App\Models\HR\AppreciationLetter::find(scLetter($id, '2025-03-01'));
+
+    expect(scDates($id))->toBe(['2025-01-01', '2026-01-01'])
+        ->and((new \App\Services\EmployeeCalculation\LateAppreciationLetterService())->plan(Employee::find($id), $letter)['status'])
+        ->toBe('no_credit_leave');
+});
+
+test('34 معين متفرغ: كتاب خلال الإجازة يلغي لفت النظر', function () {
+    $id = scEmployee();
+    $penalty = scPenalty($id, 'attention', '2024-02-01');
+    scFullTimeCompanionLeave($id);
+    $letter = scLetter($id, '2024-05-01');
+
+    (new PenaltyService())->cancelPenaltyByAppreciation($penalty->id, [$letter], 'C-M');
+
+    expect($penalty->fresh()->status)->toBe('cancelled')
+        ->and(scDates($id))->toBe(['2025-01-01', '2026-01-01']);
+});
+
+test('35 كتاب رئيس وزراء ثالث بالخدمة: يُحسب اعتيادي (شهر) حتى لو الأولين قبل المرحلة', function () {
+    $id = scEmployee();
+    scLetter($id, '2023-03-01', 'prime_minister');
+    scLetter($id, '2023-06-01', 'prime_minister');
+    scLetter($id, '2024-02-01', 'prime_minister');
+
+    expect(scDates($id))->toBe(['2024-12-01', '2025-12-01']);
+});
+
+test('36 أول كتابين رئيس وزراء بالتاريخ هم المؤثرين، والثالث ينصرف شهر', function () {
+    $id = scEmployee();
+    $third = scLetter($id, '2024-06-01', 'prime_minister');
+    $first = scLetter($id, '2024-02-01', 'prime_minister');
+    $second = scLetter($id, '2024-03-01', 'prime_minister');
+
+    $service = new \App\Services\EmployeeCalculation\AppreciationService();
+    $letters = collect($service->getEmployeeAppreciationLetters(Employee::find($id)))->keyBy('id');
+
+    expect($letters[$first]['credit_months'])->toBe(6)
+        ->and($letters[$second]['credit_months'])->toBe(6)
+        ->and($letters[$third]['credit_months'])->toBe(1)
+        ->and($letters[$third]['pm_over_limit'])->toBeTrue()
+        ->and(array_column($service->getAvailablePmLettersForEmployee(Employee::find($id), \Carbon\Carbon::parse('2024-01-01')), 'id'))
+        ->toEqualCanonicalizing([$first, $second])
+        ->and(scDates($id))->toBe(['2024-01-01', '2025-01-01']);
+});
+
 // ---------------------------------------------------------------- 4.1 علاوة أو ترفيع؟ (قرار واحد)
 
 test('19 خلص علاواته وعنوانه بلا عنوان تالي: يظهر بقائمة الترفيع فقط مع تنبيه، مو بالقائمتين', function () {

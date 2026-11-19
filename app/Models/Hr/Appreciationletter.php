@@ -80,6 +80,67 @@ class AppreciationLetter extends Model
         return $query->where('status', 'issued');
     }
 
+    /** حد كتب رئيس الوزراء المؤثرة (6 أشهر) طيلة خدمة الموظف */
+    public const PM_EFFECTIVE_LIMIT = 2;
+
+    /**
+     * كتب رئيس الوزراء المؤثرة لكل موظف: أول كتابين صادرين حسب تاريخ الكتاب طيلة الخدمة.
+     * الكل يستهلك من الحد (مستعمل لعلاوة/ترفيع/إلغاء عقوبة/pre_import أو غير مستعمل).
+     * أي كتاب رئيس وزراء بعدهن يُعامل كاعتيادي (شهر).
+     *
+     * @param iterable<Employee> $employees
+     * @return array<int, int[]> [employee_id => [letter_id, ...]]
+     */
+    public static function effectivePmLetterIds(iterable $employees): array
+    {
+        $employees = collect($employees)->filter()->keyBy('id');
+        $result = $employees->map(fn () => [])->all();
+
+        if ($employees->isEmpty()) {
+            return $result;
+        }
+
+        $individual = static::issued()->where('type', 'individual')
+            ->where('letter_category', 'prime_minister')
+            ->whereHas('employees', fn ($q) => $q->whereIn('employee_id', $employees->keys()))
+            ->with(['employees' => fn ($q) => $q->whereIn('employee_id', $employees->keys())])
+            ->get(['id', 'letter_date', 'type']);
+
+        $collective = static::issued()->where('type', 'collective')
+            ->where('letter_category', 'prime_minister')
+            ->with('criteria')
+            ->get(['id', 'letter_date', 'type']);
+
+        foreach ($employees as $id => $employee) {
+            $result[$id] = $individual->filter(fn ($l) => $l->employees->contains('id', $id))
+                ->merge($collective->filter(fn ($l) => $l->appliesToEmployee($employee)))
+                ->sortBy(fn ($l) => ($l->letter_date ? $l->letter_date->format('Y-m-d') : '9999-12-31') . '#' . str_pad((string) $l->id, 12, '0', STR_PAD_LEFT))
+                ->take(self::PM_EFFECTIVE_LIMIT)
+                ->pluck('id')
+                ->all();
+        }
+
+        return $result;
+    }
+
+    /** الأشهر اللي يمنحها الكتاب للموظف: 6 لكتاب رئيس وزراء ضمن الحد، وإلا شهر */
+    public function creditMonthsFor(Employee $employee, ?array $effectivePmIds = null): int
+    {
+        return $this->isEffectivePmFor($employee, $effectivePmIds) ? 6 : 1;
+    }
+
+    /** هل الكتاب رئيس وزراء ضمن أول كتابين للموظف؟ */
+    public function isEffectivePmFor(Employee $employee, ?array $effectivePmIds = null): bool
+    {
+        if ($this->letter_category !== 'prime_minister') {
+            return false;
+        }
+
+        $effectivePmIds ??= static::effectivePmLetterIds([$employee])[$employee->id] ?? [];
+
+        return in_array($this->id, $effectivePmIds);
+    }
+
     /**
      * هل هذا كتاب شكر فردي؟
      */

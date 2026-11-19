@@ -39,6 +39,9 @@ class LateAppreciationLetterService
         if (AppreciationLetterUsage::where('appreciation_letter_id', $letter->id)->where('employee_id', $employee->id)->exists()) {
             return $this->status('already_used', 'الكتاب مستعمل مسبقاً لهذا الموظف');
         }
+        if (\App\Models\HR\EmployeeLeave::blocksAppreciationCredit($employee->id, $letter->letter_date)) {
+            return $this->status('no_credit_leave', 'الكتاب صادر خلال إجازة لا تمنح قدم');
+        }
 
         $letterDate = Carbon::parse($letter->letter_date)->startOfDay();
         $events = $this->events($employee);
@@ -53,11 +56,12 @@ class LateAppreciationLetterService
         }
 
         $event = $events[$index];
-        $letterMonths = $letter->letter_category === 'prime_minister' ? 6 : 1;
+        // كتاب رئيس وزراء بعد أول كتابين بالخدمة = شهر
+        $letterMonths = $letter->creditMonthsFor($employee);
 
         // سقف الحدث نفسه
         $eventUsages = $this->eventUsages($employee, $event);
-        $pm = $eventUsages->where('category', 'prime_minister')->count();
+        $pm = $eventUsages->where('months_credited', 6)->count();
         $regular = $eventUsages->count() - $pm;
         $before = $this->monthsFor($pm, $regular);
         $after = $letterMonths === 6 ? $this->monthsFor($pm + 1, $regular) : $this->monthsFor($pm, $regular + 1);
@@ -225,7 +229,7 @@ class LateAppreciationLetterService
         });
     }
 
-    /** الكتب المنصرفة لهذا الحدث (مع نوع كل كتاب) */
+    /** الكتب المنصرفة لهذا الحدث (months_credited = 6 لرئيس وزراء ضمن الحد) */
     protected function eventUsages(Employee $employee, array $event): Collection
     {
         $query = AppreciationLetterUsage::query()
@@ -240,7 +244,7 @@ class LateAppreciationLetterService
             $query->whereIn('appreciation_letter_usage.used_for', ['promotion', 'promotion_correction']);
         }
 
-        return $query->get(['appreciation_letters.letter_category as category']);
+        return $query->get(['appreciation_letter_usage.months_credited']);
     }
 
     /** نقل مدخل المسار الوظيفي للحدث (ونقطة البداية للحدث المستورد) لتاريخه الجديد */

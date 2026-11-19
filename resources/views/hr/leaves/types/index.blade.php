@@ -61,6 +61,9 @@
                                                     };
                                                 @endphp
                                                 {{ $effectLabel }}
+                                                @unless ($type->appreciation_credit)
+                                                    <br><span class="text-xs text-amber-700">كتب الشكر خلالها بدون قدم</span>
+                                                @endunless
                                             </td>
                                             <td class="px-4 py-2 text-sm">
                                                 @if ($type->is_active)

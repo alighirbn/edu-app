@@ -72,6 +72,20 @@
                             @enderror
                         </div>
 
+                        {{-- كتب الشكر خلال الإجازة --}}
+                        <div class="mb-4">
+                            <input type="hidden" name="appreciation_credit" value="0">
+                            <label class="inline-flex items-center">
+                                <input type="checkbox" name="appreciation_credit" value="1"
+                                    class="rounded border-gray-300 text-blue-600 shadow-sm focus:ring-blue-500"
+                                    {{ old('appreciation_credit', $type->appreciation_credit) ? 'checked' : '' }}>
+                                <span class="mr-2 text-sm text-gray-700">كتب الشكر خلال الإجازة تمنح قدم</span>
+                            </label>
+                            <p class="mt-1 text-xs text-gray-500">
+                                ألغِ التحديد لإجازات مثل المعين المتفرغ: الكتاب الصادر بين الانفكاك والمباشرة ما يقدّم العلاوة ولا الترفيع، بس يلغي العقوبات.
+                            </p>
+                        </div>
+
                         {{-- عدد الأشهر --}}
                         <div class="mb-4">
                             <label for="duration_months" class="block text-sm font-medium text-gray-700">

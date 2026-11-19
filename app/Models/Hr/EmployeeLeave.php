@@ -67,6 +67,64 @@ class EmployeeLeave extends Model
     }
 
     /**
+     * فترات الإجازات اللي كتب الشكر خلالها ما تمنح قدم (`LeaveType.appreciation_credit = false`).
+     * الفترة من الانفكاك لحد المباشرة (يوم المباشرة خارجها)، وبدون مباشرة = مفتوحة.
+     *
+     * @return array<int, array<int, array{0: Carbon, 1: ?Carbon}>> [employee_id => [[from, to], ...]]
+     */
+    public static function noAppreciationCreditPeriods(array $employeeIds): array
+    {
+        $result = [];
+
+        if (empty($employeeIds)) {
+            return $result;
+        }
+
+        static::query()
+            ->whereIn('employee_id', $employeeIds)
+            ->where('status', '!=', 'cancelled')
+            ->whereNotNull('release_date')
+            ->whereHas('leaveType', fn ($q) => $q->where('appreciation_credit', false))
+            ->get(['employee_id', 'release_date', 'return_date'])
+            ->each(function ($leave) use (&$result) {
+                $result[$leave->employee_id][] = [
+                    $leave->release_date->copy()->startOfDay(),
+                    $leave->return_date?->copy()->startOfDay(),
+                ];
+            });
+
+        return $result;
+    }
+
+    /**
+     * هل التاريخ داخل وحدة من الفترات (من noAppreciationCreditPeriods)؟
+     */
+    public static function dateInPeriods($date, array $periods): bool
+    {
+        if (!$date || empty($periods)) {
+            return false;
+        }
+
+        $day = Carbon::parse($date)->startOfDay();
+
+        foreach ($periods as [$from, $to]) {
+            if ($day->gte($from) && (!$to || $day->lt($to))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * هل كتاب الشكر بهذا التاريخ صدر خلال إجازة لا تمنح قدم للموظف؟
+     */
+    public static function blocksAppreciationCredit(int $employeeId, $date): bool
+    {
+        return static::dateInPeriods($date, static::noAppreciationCreditPeriods([$employeeId])[$employeeId] ?? []);
+    }
+
+    /**
      * هل الإجازة جارية؟
      */
     public function isActive(): bool

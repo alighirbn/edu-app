@@ -41,11 +41,12 @@
 | التسريع | Acceleration (`AcademicPlacementAcceleration`) | رجوع تدريجي لدرجته السابقة بعد الاحتساب |
 | التسكين | — | بداية الموظف بمرحلة > 1 (مثلاً ماجستير 6/3) |
 | علاوة ضمنية | `startingStage − 1` | علاوات محسوبة بدون سجل |
-| كتاب شكر | `AppreciationLetter` · `status: draft/issued` | اعتيادي = شهر، رئيس الوزراء (PM) = 6 أشهر |
+| كتاب شكر | `AppreciationLetter` · `status: draft/issued` | اعتيادي = شهر، رئيس الوزراء (PM) = 6 أشهر لأول كتابين بالخدمة بس |
 | كتاب جماعي | `AppreciationLetterCriterion` · `appliesToEmployee` | ينطبق حسب `criteria` |
 | استعمال الكتاب | `AppreciationLetterUsage` · `used_for` | allowance / promotion / penalty / `*_correction` / `pre_import` |
 | عقوبة | `EmployeePenalty` · `PenaltyType` | لفت نظر 3 أشهر، إنذار 6، توبيخ 12 (`base_delay_months`) |
 | إجازة | `EmployeeLeave` · `LeaveType.affects_service` | none / allowance / promotion / both |
+| إجازة بدون قدم شكر | `LeaveType.appreciation_credit = false` | مثل المعين المتفرغ: كتب الشكر خلالها ما تقدّم |
 | الانفكاك | `recordRelease` | بدايتها الفعلية، وقبله الإجازة ما تأثر |
 | المباشرة | `recordReturn` | نهاية الإجازة |
 | غياب | `EmployeeAbsence` | `excluded_dates` JSON |
@@ -179,6 +180,7 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 
 ### 4.4 كتب الشكر
 - الاعتيادي = شهر، رئيس الوزراء = 6 أشهر. الحد: 3 اعتيادي بدون PM، أو 6+2 مع PM واحد، أو 12 مع اثنين.
+- **كتب PM المؤثرة كتابين بس طيلة الخدمة** (`AppreciationLetter::PM_EFFECTIVE_LIMIT`): أول كتابين صادرين حسب `letter_date` (ثم id)، فردي وجماعي، **والكل يستهلك** (مستعمل لعلاوة/ترفيع/إلغاء عقوبة/`pre_import`، قبل المرحلة، أو خلال إجازة بدون قدم). الثالث وما بعده **يُعامل اعتيادي (شهر)** ويدخل بحد الاعتيادي. المصدر الوحيد `AppreciationLetter::effectivePmLetterIds` + `creditMonthsFor`/`isEffectivePmFor`؛ مطبّق بـ `AppreciationService` (`calculateAdvancementMonths`/`ForYear`، `getEmployeeAppreciationLetters` يرجع `credit_months` الفعلي و`pm_over_limit`، و`getAvailablePm/Regular*` تفلتر على `credit_months` مو التصنيف)، و`LateAppreciationLetterService` (أشهر الكتاب، وكتب الحدث تنعدّ PM بـ `months_credited = 6`)، ومنتقي كتب تصويب المسار. **أي مسار جديد يحسب أشهر كتاب لازم يستعمل `creditMonthsFor` مو `letter_category`.** حالات 35–36 بـ `HrScenarioTest`.
 - **بس `status = issued` تنحسب أو تنستعمل** (`AppreciationLetter::issued()`) بكل حسابات `AppreciationService` وبإلغاء العقوبة. `getEmployeeAppreciationLetters` يرجع المسودات للعرض، و`getAvailable*Letters` تفلترها.
 - **الكتاب يُستخدم مرة وحدة:** أي سجل `AppreciationLetterUsage` للموظف = مستعمل. `regularUsages`/`pmUsages` (deprecated) = `usages()`.
 - **بالترفيع** (`calculateAdvancementMonthsForPromotion`) = `months_credited` للكتب المستعملة للعلاوات **بنفس الدرجة** + غير المستعملة من `career_stage_date`، أقصاه 12. يعني الكتاب اللي قدّم العلاوة يقدّم الترفيع هم.
@@ -196,6 +198,7 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 ### 4.5 العقوبات، الإجازات، الغيابات
 - **العقوبات:** تُطبَّق **الأشد فقط** (المادة 9 ثانياً)، مو المجموع. الإلغاء بالشكر (المادة 21): لفت نظر = كتاب واحد، إنذار = كتابين، فقط إذا `can_be_cancelled_by_appreciation`. الدرجة والمرحلة وقت العقوبة تُحفظ ويُفلتر عليها، والـ `null` القديم يدخل بالفلترة.
 - **الإجازة:** ما تأثر إلا **بعد الانفكاك**، والمباشرة تحدد نهايتها. التأثير حسب `affects_service`. المدة بـ `diffInMonths` (أشهر كاملة، الكسر ينشال) — شوف §6.
+- **كتب الشكر خلال إجازة `appreciation_credit = false`** (المعين المتفرغ، `affects_service = none`): الكتاب اللي تاريخه من الانفكاك لحد قبل يوم المباشرة (بدون مباشرة = مفتوحة، والملغاة ما تدخل) **ما يمنح قدم** للعلاوة ولا للترفيع، فردي وجماعي، **بس يلغي العقوبات**. الفترات من `EmployeeLeave::noAppreciationCreditPeriods` و`dateInPeriods`، ومطبّقة بـ `AppreciationService` (`calculateAdvancementMonths`/`ForYear`، `getEmployeeAppreciationLetters` يعلّم `no_credit_leave` و`getAvailable*Letters` تستبعده، `getUnusedLettersCountBatch`)، و`LateAppreciationLetterService::plan` (`no_credit_leave`)، ومنتقي كتب تصويب المسار. **أي مسار جديد يحسب كتب شكر لازم يستعملها.** تغيير الخاصية بنوع الإجازة يعيد حساب أصحاب الإجازات المنفكّة منه. حالات 32–34 بـ `HrScenarioTest`.
 - **الغياب:** الأيام ÷ 30 يتقرّب للأعلى، مع استثناء `excluded_dates`.
 
 ### 4.6 احتساب الشهادة والتسريع (قرار 103)

@@ -48,6 +48,7 @@ class LeaveController extends Controller
             'name'            => 'required|string|max:255',
             'name_en'         => 'nullable|string|max:255',
             'affects_service' => 'required|in:none,allowance,promotion,both',
+            'appreciation_credit' => 'boolean',
             'duration_months' => 'nullable|integer|min:1|max:120',
             'description'     => 'nullable|string',
         ]);
@@ -62,6 +63,7 @@ class LeaveController extends Controller
             'name'            => $request->name,
             'name_en'         => $request->name_en,
             'affects_service' => $request->affects_service,
+            'appreciation_credit' => $request->boolean('appreciation_credit'),
             'duration_months' => $request->duration_months,
             'description'     => $request->description,
             'is_active'       => true,
@@ -89,6 +91,7 @@ class LeaveController extends Controller
             'name'            => 'required|string|max:255',
             'name_en'         => 'nullable|string|max:255',
             'affects_service' => 'required|in:none,allowance,promotion,both',
+            'appreciation_credit' => 'boolean',
             'duration_months' => 'nullable|integer|min:1|max:120',
             'description'     => 'nullable|string',
             'is_active'       => 'boolean',
@@ -101,18 +104,32 @@ class LeaveController extends Controller
         }
 
         $type = LeaveType::findOrFail($id);
+        $creditChanged = $type->appreciation_credit !== $request->boolean('appreciation_credit');
 
         $type->update([
             'name'            => $request->name,
             'name_en'         => $request->name_en,
             'affects_service' => $request->affects_service,
+            'appreciation_credit' => $request->boolean('appreciation_credit'),
             'duration_months' => $request->duration_months,
             'description'     => $request->description,
             'is_active'       => $request->boolean('is_active'),
         ]);
 
+        // تغيّر حكم كتب الشكر = إعادة حساب أصحاب الإجازات المنفكّة من هذا النوع
+        $message = 'تم تحديث نوع الإجازة بنجاح';
+        if ($creditChanged) {
+            $employeeIds = $type->leaves()->whereNotNull('release_date')->where('status', '!=', 'cancelled')
+                ->distinct()->pluck('employee_id')->all();
+            if ($employeeIds) {
+                $result = (new \App\Services\EmployeeCalculation\EmployeeRecalculationService())
+                    ->dispatchRecalculationJobs($employeeIds, 'leave_type_appreciation_credit');
+                $message .= ' — ' . $result['message'];
+            }
+        }
+
         return redirect()->route('hr.leaves.types.index')
-            ->with('success', 'تم تحديث نوع الإجازة بنجاح');
+            ->with('success', $message);
     }
 
     // ========== إدارة إجازات الموظفين ==========

@@ -552,23 +552,25 @@
             let html = '';
             availableLetters.forEach(letter => {
                 const isChecked = selectedLetterIds.includes(letter.id) ? 'checked' : '';
-                const isDisabled = letter.is_used_elsewhere ? 'disabled' : '';
+                const blocked = letter.is_used_elsewhere || letter.no_credit_leave;
+                const isDisabled = blocked ? 'disabled' : '';
                 const categoryClass = letter.letter_category === 'prime_minister' ? 'bg-yellow-100 text-yellow-800' : 'bg-green-100 text-green-800';
-                const usedClass = letter.is_used_elsewhere ? 'opacity-50 bg-gray-100' : 'hover:bg-gray-100';
-                const cursorClass = letter.is_used_elsewhere ? 'cursor-not-allowed' : 'cursor-pointer';
+                const usedClass = blocked ? 'opacity-50 bg-gray-100' : 'hover:bg-gray-100';
+                const cursorClass = blocked ? 'cursor-not-allowed' : 'cursor-pointer';
 
                 html += `
                     <label class="flex items-center p-2 ${usedClass} rounded ${cursorClass} border-b border-gray-100 last:border-0">
                         <input type="checkbox" value="${letter.id}" data-months="${letter.months}"
                                onchange="toggleLetter(${letter.id}, ${letter.months})"
                                ${isChecked} ${isDisabled}
-                               class="h-4 w-4 text-yellow-600 focus:ring-yellow-500 border-gray-300 rounded ${letter.is_used_elsewhere ? 'cursor-not-allowed' : ''}">
+                               class="h-4 w-4 text-yellow-600 focus:ring-yellow-500 border-gray-300 rounded ${blocked ? 'cursor-not-allowed' : ''}">
                         <div class="mr-3 flex-1">
                             <div class="flex items-center gap-2">
-                                <span class="text-sm font-medium ${letter.is_used_elsewhere ? 'text-gray-400' : 'text-gray-900'}">${letter.letter_number || 'بدون رقم'}</span>
+                                <span class="text-sm font-medium ${blocked ? 'text-gray-400' : 'text-gray-900'}">${letter.letter_number || 'بدون رقم'}</span>
                                 <span class="px-1.5 py-0.5 text-xs rounded ${categoryClass}">${letter.category_name}</span>
                                 <span class="text-xs text-gray-500">(${letter.months} شهر)</span>
                                 ${letter.is_used_elsewhere ? '<span class="px-1.5 py-0.5 text-xs rounded bg-red-100 text-red-800">مستخدم</span>' : ''}
+                                ${letter.no_credit_leave ? '<span class="px-1.5 py-0.5 text-xs rounded bg-amber-100 text-amber-800">خلال إجازة بدون قدم</span>' : ''}
                             </div>
                             <div class="text-xs text-gray-500">${letter.letter_date || ''} - ${letter.title || ''}</div>
                         </div>

@@ -231,6 +231,12 @@ class CareerTimelineController extends Controller
             ->pluck('appreciation_letter_id')
             ->toArray();
 
+        // كتب صادرة خلال إجازة لا تمنح قدم (معين متفرغ): تظهر بس ما تنختار
+        $noCreditPeriods = \App\Models\HR\EmployeeLeave::noAppreciationCreditPeriods([$employee->id])[$employee->id] ?? [];
+
+        // كتاب رئيس وزراء بعد أول كتابين بالخدمة = شهر
+        $effectivePm = \App\Models\HR\AppreciationLetter::effectivePmLetterIds([$employee])[$employee->id] ?? [];
+
         // جلب جميع كتب الشكر الصادرة للموظف
         $letters = \App\Models\HR\AppreciationLetter::where('status', 'issued')
             ->orderBy('letter_date', 'desc')
@@ -238,8 +244,8 @@ class CareerTimelineController extends Controller
             ->filter(function ($letter) use ($employee) {
                 return $letter->appliesToEmployee($employee);
             })
-            ->map(function ($letter) use ($currentLetterIds, $usedInOtherStages) {
-                $months = $letter->letter_category === 'prime_minister' ? 6 : 1;
+            ->map(function ($letter) use ($employee, $currentLetterIds, $usedInOtherStages, $noCreditPeriods, $effectivePm) {
+                $months = $letter->creditMonthsFor($employee, $effectivePm);
                 $isSelected = in_array($letter->id, $currentLetterIds);
                 $isUsedElsewhere = in_array($letter->id, $usedInOtherStages) && !$isSelected;
 
@@ -250,10 +256,13 @@ class CareerTimelineController extends Controller
                     'title' => $letter->title,
                     'type' => $letter->type,
                     'letter_category' => $letter->letter_category,
-                    'category_name' => $letter->letter_category === 'prime_minister' ? 'رئيس الوزراء' : 'اعتيادي',
+                    'category_name' => $letter->letter_category === 'prime_minister'
+                        ? ($months === 6 ? 'رئيس الوزراء' : 'رئيس الوزراء (زايد عن الحد - شهر)')
+                        : 'اعتيادي',
                     'months' => $months,
                     'is_selected' => $isSelected,
                     'is_used_elsewhere' => $isUsedElsewhere,
+                    'no_credit_leave' => !$isSelected && \App\Models\HR\EmployeeLeave::dateInPeriods($letter->letter_date, $noCreditPeriods),
                 ];
             })
             ->values();

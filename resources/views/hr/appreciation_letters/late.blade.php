@@ -13,7 +13,7 @@
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
                     <div><span class="text-gray-500">رقم الكتاب:</span> <span class="font-semibold">{{ $letter->letter_number }}</span></div>
                     <div><span class="text-gray-500">تاريخ الكتاب:</span> <span class="font-semibold">{{ $letter->letter_date?->format('Y-m-d') }}</span></div>
-                    <div><span class="text-gray-500">النوع:</span> <span class="font-semibold">{{ $letter->letter_category === 'prime_minister' ? 'رئيس وزراء (6 أشهر)' : 'اعتيادي (شهر)' }}</span></div>
+                    <div><span class="text-gray-500">النوع:</span> <span class="font-semibold">{{ $letter->letter_category === 'prime_minister' ? (($plan['letter_months'] ?? 6) === 6 ? 'رئيس وزراء (6 أشهر)' : 'رئيس وزراء زايد عن الحد (شهر)') : 'اعتيادي (شهر)' }}</span></div>
                 </div>
             </div>
 

@@ -107,12 +107,17 @@
                                                     {{ $letter['type'] }}
                                                 </span>
                                                 <span class="text-xs text-gray-500">{{ $letter['category'] }}</span>
+                                                @if(!empty($letter['pm_over_limit']))
+                                                    <span class="block text-xs text-amber-700" title="كتب رئيس الوزراء المؤثرة كتابين فقط طيلة الخدمة">زايد عن الحد - يُحسب شهر</span>
+                                                @endif
                                             </td>
                                             <td class="px-6 py-4 text-sm">
                                                 @if(($letter['status'] ?? null) !== 'issued')
                                                     <span class="text-gray-500">مسودة</span>
                                                 @elseif(!empty($letter['usage']['is_used']))
                                                     <span class="text-gray-500">مستعمل</span>
+                                                @elseif(!empty($letter['no_credit_leave']))
+                                                    <span class="text-amber-700">صادر خلال إجازة لا تمنح قدم (يلغي العقوبات فقط)</span>
                                                 @elseif($lateStatus && $lateStatus['status'] === 'applicable')
                                                     <span class="text-amber-800">يعود لحدث منفّذ</span>
                                                 @elseif($lateStatus && $lateStatus['status'] === 'over_cap')

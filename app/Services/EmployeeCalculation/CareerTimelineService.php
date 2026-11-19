@@ -816,7 +816,7 @@ class CareerTimelineService
             'letter_id' => $letter->id,
             'letter_number' => $letter->letter_number,
             'letter_date' => $letter->letter_date?->format('Y-m-d'),
-            'months' => $letter->letter_category === 'prime_minister' ? 6 : 1,
+            'months' => $letter->creditMonthsFor($entry->employee),
             'type' => $letter->letter_category,
             'added_at' => now()->toDateTimeString(),
         ];

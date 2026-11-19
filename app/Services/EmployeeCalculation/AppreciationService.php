@@ -5,6 +5,7 @@ namespace App\Services\EmployeeCalculation;
 use App\Models\Basic\Employee\Employee;
 use App\Models\HR\AppreciationLetter;
 use App\Models\HR\AppreciationLetterUsage;
+use App\Models\HR\EmployeeLeave;
 use Carbon\Carbon;
 
 class AppreciationService
@@ -59,6 +60,7 @@ class AppreciationService
      * - إذا لم يوجد كتاب رئيس وزراء: الحد الأقصى 3 كتب اعتيادية = 3 أشهر
      * - إذا وجد كتاب رئيس وزراء واحد: 6 + 2 اعتيادي = 8 أشهر
      * - إذا وجد كتابان رئيس وزراء: 6 + 6 = 12 شهر (بدون كتب اعتيادية)
+     * - كتب رئيس الوزراء المؤثرة كتابين فقط طيلة الخدمة (الأوائل بالتاريخ)، والزايد يُحسب اعتيادي
      * - بعد استخدام الكتاب لا يمكن استخدامه مطلقاً (لا للعلاوة ولا للترفيع)
      * - ✅ تُحتسب الكتب التي تاريخها >= تاريخ دخول المرحلة (وليس حسب السنة)
      *
@@ -77,6 +79,12 @@ class AppreciationService
         $pmLettersCount = 0;
         $regularLettersCount = 0;
 
+        // كتب صادرة خلال إجازة لا تمنح قدم (معين متفرغ) ما تنحسب
+        $noCreditPeriods = EmployeeLeave::noAppreciationCreditPeriods([$employee->id])[$employee->id] ?? [];
+
+        // كتب رئيس الوزراء المؤثرة: أول كتابين طيلة الخدمة، والباقي يُحسب اعتيادي
+        $effectivePm = AppreciationLetter::effectivePmLetterIds([$employee])[$employee->id] ?? [];
+
         // ✅ جلب الكتب الفردية التي تاريخها >= تاريخ دخول المرحلة (وليس حسب السنة)
         $individualLettersQuery = AppreciationLetter::issued()->where('type', 'individual')
             ->whereDate('letter_date', '>=', $fromDate)
@@ -92,6 +100,10 @@ class AppreciationService
         $individualLetters = $individualLettersQuery->get();
 
         foreach ($individualLetters as $letter) {
+            if (EmployeeLeave::dateInPeriods($letter->letter_date, $noCreditPeriods)) {
+                continue;
+            }
+
             $isUsed = false;
 
             if ($checkUsage) {
@@ -103,7 +115,7 @@ class AppreciationService
             }
 
             if (!$isUsed) {
-                if ($letter->letter_category === 'prime_minister') {
+                if (in_array($letter->id, $effectivePm)) {
                     $pmLettersCount++;
                 } else {
                     $regularLettersCount++;
@@ -126,7 +138,8 @@ class AppreciationService
         $collectiveLetters = $collectiveLettersQuery->get();
 
         foreach ($collectiveLetters as $letter) {
-            if ($letter->appliesToEmployee($employee)) {
+            if ($letter->appliesToEmployee($employee)
+                && !EmployeeLeave::dateInPeriods($letter->letter_date, $noCreditPeriods)) {
                 $isUsed = false;
 
                 if ($checkUsage) {
@@ -138,7 +151,7 @@ class AppreciationService
                 }
 
                 if (!$isUsed) {
-                    if ($letter->letter_category === 'prime_minister') {
+                    if (in_array($letter->id, $effectivePm)) {
                         $pmLettersCount++;
                     } else {
                         $regularLettersCount++;
@@ -178,6 +191,12 @@ class AppreciationService
         $regularIndividualCount = 0;
         $regularCollectiveCount = 0;
 
+        // كتب صادرة خلال إجازة لا تمنح قدم (معين متفرغ) ما تنحسب
+        $noCreditPeriods = EmployeeLeave::noAppreciationCreditPeriods([$employee->id])[$employee->id] ?? [];
+
+        // كتب رئيس الوزراء المؤثرة: أول كتابين طيلة الخدمة، والباقي يُحسب اعتيادي
+        $effectivePm = AppreciationLetter::effectivePmLetterIds([$employee])[$employee->id] ?? [];
+
         // استعلام واحد لكل الكتب الفردية
         $individualLettersQuery = AppreciationLetter::issued()->where('type', 'individual')
             ->where('year', $year)
@@ -196,6 +215,10 @@ class AppreciationService
         $individualLetters = $individualLettersQuery->get();
 
         foreach ($individualLetters as $letter) {
+            if (EmployeeLeave::dateInPeriods($letter->letter_date, $noCreditPeriods)) {
+                continue;
+            }
+
             $isUsed = false;
 
             if ($checkUsage) {
@@ -207,7 +230,7 @@ class AppreciationService
             }
 
             if (!$isUsed) {
-                if ($letter->letter_category === 'prime_minister') {
+                if (in_array($letter->id, $effectivePm)) {
                     $pmLettersCount++;
                 } else {
                     $regularIndividualCount++;
@@ -233,7 +256,8 @@ class AppreciationService
         $collectiveLetters = $collectiveLettersQuery->get();
 
         foreach ($collectiveLetters as $letter) {
-            if ($letter->appliesToEmployee($employee)) {
+            if ($letter->appliesToEmployee($employee)
+                && !EmployeeLeave::dateInPeriods($letter->letter_date, $noCreditPeriods)) {
                 $isUsed = false;
 
                 if ($checkUsage) {
@@ -245,7 +269,7 @@ class AppreciationService
                 }
 
                 if (!$isUsed) {
-                    if ($letter->letter_category === 'prime_minister') {
+                    if (in_array($letter->id, $effectivePm)) {
                         $pmLettersCount++;
                     } else {
                         $regularCollectiveCount++;
@@ -395,6 +419,12 @@ class AppreciationService
     ): array {
         $letters = [];
 
+        // كتاب صادر خلال إجازة لا تمنح قدم: يظهر بس ما ينصرف لعلاوة أو ترفيع
+        $noCreditPeriods = EmployeeLeave::noAppreciationCreditPeriods([$employee->id])[$employee->id] ?? [];
+
+        // كتاب رئيس وزراء بعد أول كتابين بالخدمة = اعتيادي (شهر)
+        $effectivePm = AppreciationLetter::effectivePmLetterIds([$employee])[$employee->id] ?? [];
+
         // ⚡ تحسين: Eager Loading لاستخدامات الكتب لتجنب N+1 Query
         // ✅ استخدام علاقة usages الموحدة بدلاً من regularUsages/pmUsages
         $usagesQuery = function ($query) use ($employee) {
@@ -430,8 +460,10 @@ class AppreciationService
                 'type' => 'فردي',
                 'status' => $letter->status,
                 'category' => $letter->letter_category === 'prime_minister' ? 'رئيس وزراء' : 'اعتيادي',
-                'credit_months' => $letter->letter_category === 'prime_minister' ? 6 : 1,
+                'credit_months' => $letter->creditMonthsFor($employee, $effectivePm),
+                'pm_over_limit' => $letter->letter_category === 'prime_minister' && !in_array($letter->id, $effectivePm),
                 'usage' => $this->getLetterUsageInfoFromLoaded($letter, $purpose),
+                'no_credit_leave' => EmployeeLeave::dateInPeriods($letter->letter_date, $noCreditPeriods),
             ];
         }
 
@@ -461,8 +493,10 @@ class AppreciationService
                     'type' => 'جماعي',
                     'status' => $letter->status,
                     'category' => $letter->letter_category === 'prime_minister' ? 'رئيس وزراء' : 'اعتيادي',
-                    'credit_months' => $letter->letter_category === 'prime_minister' ? 6 : 1,
+                    'credit_months' => $letter->creditMonthsFor($employee, $effectivePm),
+                    'pm_over_limit' => $letter->letter_category === 'prime_minister' && !in_array($letter->id, $effectivePm),
                     'usage' => $this->getLetterUsageInfoFromLoaded($letter, $purpose),
+                    'no_credit_leave' => EmployeeLeave::dateInPeriods($letter->letter_date, $noCreditPeriods),
                 ];
             }
         }
@@ -633,7 +667,7 @@ class AppreciationService
 
         // ✅ التحقق من أي استخدام سابق (مطلقاً - بغض النظر عن الغرض)
         return array_filter($allLetters, function ($letter) {
-            if ($letter['category'] !== 'رئيس وزراء' || $letter['status'] !== 'issued') {
+            if ($letter['credit_months'] !== 6 || $letter['status'] !== 'issued' || $letter['no_credit_leave']) {
                 return false;
             }
 
@@ -659,7 +693,8 @@ class AppreciationService
 
         // ✅ التحقق من أي استخدام سابق (مطلقاً - بغض النظر عن الغرض)
         return array_filter($allLetters, function ($letter) {
-            if ($letter['category'] !== 'اعتيادي' || $letter['status'] !== 'issued') {
+            // يشمل كتب رئيس الوزراء الزايدة عن الحد (تنحسب شهر)
+            if ($letter['credit_months'] !== 1 || $letter['status'] !== 'issued' || $letter['no_credit_leave']) {
                 return false;
             }
 
@@ -800,6 +835,8 @@ class AppreciationService
             ])
             ->get();
 
+        $noCreditPeriods = EmployeeLeave::noAppreciationCreditPeriods($employeeIds);
+
         // تجميع الاستخدامات للوصول السريع (بدون فلترة بالسنة)
         $regularUsagesMap = [];
         $pmUsagesMap = [];
@@ -831,12 +868,18 @@ class AppreciationService
             }
 
             $empStartDate = Carbon::parse($startDate);
+            $empNoCreditPeriods = $noCreditPeriods[$employee->id] ?? [];
             $count = 0;
 
             // الكتب الفردية
             foreach ($individualLetters as $letter) {
                 // ✅ التحقق من تاريخ الكتاب >= تاريخ دخول المرحلة
                 if (!$letter->letter_date || Carbon::parse($letter->letter_date)->lt($empStartDate)) {
+                    continue;
+                }
+
+                // صادر خلال إجازة لا تمنح قدم
+                if (EmployeeLeave::dateInPeriods($letter->letter_date, $empNoCreditPeriods)) {
                     continue;
                 }
 
@@ -861,6 +904,11 @@ class AppreciationService
             foreach ($collectiveLetters as $letter) {
                 // ✅ التحقق من تاريخ الكتاب >= تاريخ دخول المرحلة
                 if (!$letter->letter_date || Carbon::parse($letter->letter_date)->lt($empStartDate)) {
+                    continue;
+                }
+
+                // صادر خلال إجازة لا تمنح قدم
+                if (EmployeeLeave::dateInPeriods($letter->letter_date, $empNoCreditPeriods)) {
                     continue;
                 }
 
