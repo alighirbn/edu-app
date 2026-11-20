@@ -208,3 +208,34 @@ test('controller passes view data and records release with a redirect', function
     $controller->movementsRelease($request, $movement->id);
     expect(session('error'))->toBe('لا يمكن تسجيل الانفكاك لهذا الأمر بحالته الحالية.');
 });
+
+test('facility correction changes the permanent post directly and refuses employees with orders', function () {
+    [$a, $b, $c] = [staffingFacility('A'), staffingFacility('B'), staffingFacility('C')];
+    [$e1, $e2, $withOrder] = [staffingEmployee($a), staffingEmployee($a), staffingEmployee($a)];
+    $service = new StaffingService();
+
+    expect($service->correctFacilities([$e1->id => $b, $e2->id => $c]))->toBe(2)
+        ->and($e1->fresh()->facility_id)->toBe($b)
+        ->and($e2->fresh()->facility_id)->toBe($c)
+        ->and(EmployeeMovement::count())->toBe(0)
+        // نفس الجهة ما تنحسب
+        ->and($service->correctFacilities([$e1->id => $b]))->toBe(0);
+
+    $service->createMovement(staffingOrder(['employee_id' => $withOrder->id, 'type' => 'transfer', 'to_facility_id' => $b]));
+    expect($service->correctionLockedIds([$e1->id, $withOrder->id]))->toBe([$withOrder->id]);
+
+    // الكل يترفض إذا واحد مقفول
+    expect(fn () => $service->correctFacilities([$e1->id => $c, $withOrder->id => $c]))->toThrow(DomainException::class);
+    expect($e1->fresh()->facility_id)->toBe($b);
+
+    $controller = new \App\Http\Controllers\Ges\StaffingController();
+    $data = $controller->facilityCorrection(\Illuminate\Http\Request::create('/', 'GET', ['facility_id' => $a]))->getData();
+    expect($data['employees']->pluck('id')->all())->toBe([$withOrder->id])
+        ->and($data['locked'])->toBe([$withOrder->id]);
+
+    $request = \Illuminate\Http\Request::create('/', 'POST', ['changes' => [$e2->id => $a]]);
+    app()->instance('request', $request);
+    $controller->facilityCorrectionStore($request);
+    expect($e2->fresh()->facility_id)->toBe($a)
+        ->and(session('success'))->toBe('تم تصحيح ملاك 1 موظف.');
+});

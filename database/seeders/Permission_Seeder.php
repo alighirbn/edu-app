@@ -310,6 +310,8 @@ class Permission_Seeder extends Seeder
             'ges-positions-commence',
             'ges-positions-end',
             'ges-positions-cancel',
+            'ges-facility-correction',
+            'ges-facility-correction-store',
 
             // ************************ Users ************************
             'user-list',

@@ -6,6 +6,7 @@
             ['ges.movements.index', 'ges-movements-index', 'أوامر النقل والتكليف والتنسيب', 'ges.movements.*'],
             ['ges.positions.index', 'ges-positions-index', 'تكليف الإدارة والمعاونين', 'ges.positions.*'],
             ['ges.facility', 'ges-facility', 'ملاك جهة', 'ges.facility'],
+            ['ges.facility-correction', 'ges-facility-correction', 'تصحيح الملاك جماعياً', 'ges.facility-correction*'],
         ];
     @endphp
     @foreach ($links as [$name, $perm, $label, $pattern])

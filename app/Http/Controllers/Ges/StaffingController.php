@@ -265,6 +265,46 @@ class StaffingController extends Controller
         return view('ges.facility', compact('facilities', 'facility', 'staff'));
     }
 
+    // ======================= تصحيح الملاك جماعياً =======================
+
+    public function facilityCorrection(Request $request)
+    {
+        $query = Employee::with(['facility', 'get_job_title']);
+
+        if ($request->filled('facility_id')) {
+            $query->where('facility_id', $request->facility_id);
+        }
+        if ($request->filled('q')) {
+            $term = $request->q;
+            $query->where(fn ($q) => $q->where('full_name', 'like', "%{$term}%")->orWhere('job_number', 'like', "%{$term}%"));
+        }
+
+        $employees = $query->orderBy('full_name')->paginate(200)->withQueryString();
+        $locked = $this->service->correctionLockedIds($employees->pluck('id')->all());
+        $facilities = $this->facilities();
+
+        return view('ges.facility-correction', compact('employees', 'locked', 'facilities'));
+    }
+
+    public function facilityCorrectionStore(Request $request)
+    {
+        // المفتاح employee_id والقيمة facility_id
+        $data = $request->validate([
+            'changes'   => ['required', 'array', 'min:1', function ($attribute, $value, $fail) {
+                $ids = array_keys($value);
+                if (Employee::whereIn('id', $ids)->count() !== \count($ids)) {
+                    $fail('بعض الموظفين غير موجودين.');
+                }
+            }],
+            'changes.*' => 'required|integer|exists:facilitys,id',
+        ]);
+
+        return $this->attempt(function () use ($data) {
+            $count = $this->service->correctFacilities($data['changes'], auth()->id());
+            return back()->with('success', "تم تصحيح ملاك {$count} موظف.");
+        });
+    }
+
     /** بحث select2 عن موظف (الاسم أو الرقم الوظيفي) مع مكان عمله، بدون الاعتماد على الـ HR */
     public function searchEmployees(Request $request)
     {

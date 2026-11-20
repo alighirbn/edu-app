@@ -20,3 +20,7 @@
 @can('ges-facility')
     <a href="{{ route('ges.facility') }}" class="mx-2">ملاك جهة</a>
 @endcan
+
+@can('ges-facility-correction')
+    <a href="{{ route('ges.facility-correction') }}" class="mx-2">تصحيح الملاك جماعياً</a>
+@endcan

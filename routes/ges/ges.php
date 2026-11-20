@@ -12,6 +12,11 @@ Route::middleware(['auth'])->prefix('ges')->name('ges.')->group(function () {
                 ->middleware('permission:dashboard-ges')->name('index');
         Route::get('/facility', [StaffingController::class, 'facility'])
                 ->middleware('permission:ges-facility')->name('facility');
+        // تصحيح الملاك جماعياً (تصحيح أخطاء إدخال، بدون أمر نقل)
+        Route::get('/facility-correction', [StaffingController::class, 'facilityCorrection'])
+                ->middleware('permission:ges-facility-correction')->name('facility-correction');
+        Route::post('/facility-correction', [StaffingController::class, 'facilityCorrectionStore'])
+                ->middleware('permission:ges-facility-correction-store')->name('facility-correction.store');
         Route::get('/employees/search', [StaffingController::class, 'searchEmployees'])
                 ->middleware('permission:ges-employees-search')->name('employees.search');
 

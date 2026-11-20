@@ -277,6 +277,45 @@ class StaffingService
         ];
     }
 
+    // ======================= تصحيح الملاك (تصحيح بيانات، مو نقل) =======================
+
+    /** الموظفون اللي ملاكهم مقفول على التصحيح: عندهم أمر نقل/تكليف/تنسيب غير ملغى */
+    public function correctionLockedIds(array $employeeIds): array
+    {
+        return EmployeeMovement::whereIn('employee_id', $employeeIds)
+            ->where('status', '!=', 'cancelled')
+            ->distinct()->pluck('employee_id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    /**
+     * يصحّح الملاك (facility_id) مباشرة بدون أمر نقل، لتصحيح أخطاء الإدخال.
+     * $changes = [employee_id => facility_id]. يرفض الكل إذا أحدهم عنده أمر غير ملغى.
+     * يرجع عدد اللي تغيّروا فعلاً.
+     */
+    public function correctFacilities(array $changes, ?int $userId = null): int
+    {
+        $changes = collect($changes)->mapWithKeys(fn ($f, $e) => [(int) $e => (int) $f])->filter()->all();
+        if (!$changes) {
+            throw new DomainException('ما اكو تغييرات للحفظ.');
+        }
+
+        return DB::transaction(function () use ($changes, $userId) {
+            $locked = $this->correctionLockedIds(array_keys($changes));
+            if ($locked) {
+                $names = Employee::whereIn('id', $locked)->pluck('full_name')->implode('، ');
+                throw new DomainException('ما ينصحّح ملاكهم لأن عندهم أوامر نقل/تكليف/تنسيب (غيّره بأمر نقل): ' . $names);
+            }
+
+            $updated = 0;
+            foreach ($changes as $employeeId => $facilityId) {
+                $updated += Employee::whereKey($employeeId)->where('facility_id', '!=', $facilityId)
+                    ->update(['facility_id' => $facilityId, 'user_id_update' => $userId]);
+            }
+
+            return $updated;
+        });
+    }
+
     private function assertNotBefore(string $date, $reference, string $message): void
     {
         if ($reference && Carbon::parse($date)->lt(Carbon::parse($reference)->startOfDay())) {

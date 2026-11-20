@@ -33,6 +33,8 @@ return new class extends Migration
         'ges-positions-commence',
         'ges-positions-end',
         'ges-positions-cancel',
+        'ges-facility-correction',
+        'ges-facility-correction-store',
     ];
 
     private string $source = 'dashboard-ges';
