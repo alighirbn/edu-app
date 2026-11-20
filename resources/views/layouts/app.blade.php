@@ -605,17 +605,72 @@
             filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.1));
         }
 
-        /* Smooth Transitions - تحويل سلس وبطيء */
         /* تعطيل الانتقالات أثناء التحميل الأولي */
         html.preload * {
             transition: none !important;
         }
 
-        /* تفعيل الانتقالات بعد التحميل - الكل يبدأ وينتهي معاً */
-        html:not(.preload) *,
-        html:not(.preload) *::before,
-        html:not(.preload) *::after {
-            transition: all 1s ease-in-out 0s !important;
+        /* تبديل الوضع: crossfade واحد للصفحة كاملة عبر View Transitions (رخيص على المعالج)
+           بدل transition على كل عنصر. أثناء التبديل نطفي انتقالات العناصر حتى ما تتأخر. */
+        ::view-transition-old(root),
+        ::view-transition-new(root) {
+            animation-duration: 0.3s;
+            animation-timing-function: ease-in-out;
+        }
+
+        html.theme-switching *,
+        html.theme-switching *::before,
+        html.theme-switching *::after {
+            transition: none !important;
+        }
+
+        /* Select2 في الوضع المظلم — قاعدة background:none على span/div كانت تخلي القائمة شفافة */
+        html.dark-mode .select2-container .select2-selection,
+        html.dark-mode .select2-container .select2-dropdown,
+        html.dark-mode .select2-container .select2-search__field {
+            background-color: var(--bg-tertiary) !important;
+            border-color: var(--border-color) !important;
+            color: var(--text-primary) !important;
+        }
+
+        html.dark-mode .select2-container .select2-selection__rendered {
+            color: var(--text-primary) !important;
+        }
+
+        html.dark-mode .select2-container .select2-selection__placeholder {
+            color: var(--text-muted) !important;
+        }
+
+        html.dark-mode .select2-container .select2-selection--multiple .select2-selection__choice {
+            background-color: var(--bg-secondary) !important;
+            border-color: var(--border-color) !important;
+            color: var(--text-primary) !important;
+        }
+
+        html.dark-mode .select2-container .select2-results__option {
+            color: var(--text-primary);
+        }
+
+        html.dark-mode .select2-container .select2-results__option--selected,
+        html.dark-mode .select2-container .select2-results__option[aria-selected="true"] {
+            background-color: #2d3133 !important;
+        }
+
+        html.dark-mode .select2-container .select2-results__option--highlighted,
+        html.dark-mode .select2-container .select2-results__option--highlighted[aria-selected] {
+            background-color: #4f46e5 !important;
+            color: #ffffff !important;
+        }
+
+        html.dark-mode .select2-container .select2-selection__arrow b {
+            border-color: var(--text-muted) transparent transparent transparent !important;
+        }
+
+        /* نفس المشكلة لقوائم وموديلات Bootstrap */
+        html.dark-mode .dropdown-menu,
+        html.dark-mode .modal-content {
+            background-color: var(--bg-secondary) !important;
+            border-color: var(--border-color) !important;
         }
 
         /* Timeline & Acceleration Specific Fixes */
@@ -1045,6 +1100,17 @@
 
             // Toggle dark mode
             darkModeToggle.addEventListener('click', () => {
+                // crossfade واحد للصفحة إذا المتصفح يدعمه، وإلا تبديل فوري بدون تقطيع
+                if (document.startViewTransition) {
+                    html.classList.add('theme-switching');
+                    const t = document.startViewTransition(applyToggle);
+                    t.finished.finally(() => html.classList.remove('theme-switching'));
+                } else {
+                    applyToggle();
+                }
+            });
+
+            function applyToggle() {
                 const isDark = html.classList.contains('dark-mode');
 
                 if (isDark) {
@@ -1058,7 +1124,7 @@
                     sunIcon.style.display = 'none';
                     moonIcon.style.display = 'block';
                 }
-            });
+            }
         })();
     </script>
 
