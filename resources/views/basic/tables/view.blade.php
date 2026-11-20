@@ -14,8 +14,8 @@
                     <table dir="rtl" class="table text-center border-white">
                         <thead>
                             <tr>
-                                <th class="wd-15p border-bottom-0 font-weight-bold"
-                                    style="font-size: x-large; background-color: #e9e7e0"> {{ __('word.tables') }}</th>
+                                <th class="wd-15p border-bottom-0 font-weight-bold !bg-gray-200"
+                                    style="font-size: x-large"> {{ __('word.tables') }}</th>
 
                             </tr>
                         </thead>

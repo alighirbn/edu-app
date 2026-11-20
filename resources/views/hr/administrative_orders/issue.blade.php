@@ -174,6 +174,10 @@
         .list-group-item:hover {
             background-color: #f8f9fa;
         }
+
+        html.dark-mode .list-group-item:hover {
+            background-color: var(--bg-tertiary);
+        }
     </style>
 
     <script>

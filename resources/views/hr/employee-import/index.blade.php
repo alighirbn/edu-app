@@ -42,6 +42,10 @@
         border-radius: 5px;
     }
 
+    html.dark-mode .drop-zone { background: var(--bg-tertiary); }
+    html.dark-mode .drop-zone.dragover { background: rgba(0, 123, 255, 0.15); }
+    html.dark-mode .file-item { background: var(--bg-secondary); border-color: var(--border-color); }
+
     .progress-container {
         margin-top: 20px;
     }

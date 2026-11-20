@@ -96,6 +96,10 @@
         .employee-row:hover {
             background-color: #f8fafc;
         }
+        html.dark-mode .editable-cell:hover { background-color: rgba(59, 130, 246, 0.18) !important; }
+        html.dark-mode .readonly-cell { background-color: var(--bg-tertiary) !important; color: var(--text-muted); }
+        html.dark-mode .editing-cell { background-color: rgba(234, 179, 8, 0.18) !important; }
+        html.dark-mode .employee-row:hover { background-color: rgba(255, 255, 255, 0.04); }
     </style>
 
     <div class="container-fluid py-3" x-data="employeeCorrectionApp()">

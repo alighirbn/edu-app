@@ -263,6 +263,9 @@
         .card-header h5 {
             font-size: 1.1rem;
         }
+        html.dark-mode code { background-color: var(--bg-tertiary); }
+        html.dark-mode pre code { background-color: transparent; }
+        html.dark-mode .table th { background-color: var(--bg-tertiary); }
     </style>
 
 </x-app-layout>

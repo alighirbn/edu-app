@@ -46,6 +46,10 @@
         padding: 15px;
         margin-bottom: 20px;
     }
+
+    html.dark-mode .filter-section {
+        background: var(--bg-tertiary);
+    }
 </style>
 
 <div class="container-fluid">
