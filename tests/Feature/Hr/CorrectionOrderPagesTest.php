@@ -213,3 +213,76 @@ test('the career timeline is view only and points to correction orders', functio
         expect(\Illuminate\Support\Facades\Route::has("hr.career-timeline.{$name}"))->toBeFalse();
     }
 });
+
+/*
+ * تاريخ الدرجة المستورد محسوب من المرحلة (2024-01-01 − 2 سنين = 2022-01-01)، فكتاب انحسب خطأ
+ * بتاريخ المرحلة داخل بتاريخ الدرجة وبالترفيع (2022-01-01 + 4 سنين = 2026-01-01).
+ */
+function corGradeDate(int $id): string
+{
+    return Carbon::parse(Employee::find($id)->job_grade_date)->toDateString();
+}
+
+test('a wrongly credited letter before the import also delays the derived grade date and the promotion', function () {
+    $input = array_merge($this->input, ['new_date' => '2024-02-01', 'reason_type' => 'wrong_credit']);
+
+    $this->actingAs($this->user)
+        ->get(route('hr.correction-orders.create', $input + ['preview' => 1]))
+        ->assertOk()
+        ->assertSee('تصويب تاريخ الدرجة بنفس المدة')
+        ->assertSee('2022-02-01');
+    expect(corGradeDate($this->employeeId))->toBe('2022-01-01');
+
+    $this->actingAs($this->user)->post(route('hr.correction-orders.store'), $input + ['shift_grade_date' => 1]);
+    $order = CorrectionOrder::first();
+
+    expect(corStageDate($this->employeeId))->toBe('2024-02-01')
+        ->and(corGradeDate($this->employeeId))->toBe('2022-02-01')
+        ->and($order->job_grade_date_after->toDateString())->toBe('2022-02-01')
+        ->and($order->next_promotion_date_before->toDateString())->toBe('2026-01-01')
+        ->and($order->next_promotion_date_after->toDateString())->toBe('2026-02-01');
+
+    $this->actingAs($this->user)->get(route('hr.correction-orders.print', $order->id))
+        ->assertOk()
+        ->assertSee('ويُصوَّب تاريخ حصوله على الدرجة من (2022/01/01) إلى (2022/02/01)');
+});
+
+test('the grade date follows the reason by default and can be turned off', function () {
+    // الافتراضي لكتاب انحسب خطأ = يتصوّب
+    $this->actingAs($this->user)->post(route('hr.correction-orders.store'),
+        array_merge($this->input, ['new_date' => '2024-02-01', 'reason_type' => 'wrong_credit']));
+    expect(corGradeDate($this->employeeId))->toBe('2022-02-01');
+
+    // المستخدم يطفيه
+    $this->actingAs($this->user)->post(route('hr.correction-orders.store'),
+        array_merge($this->input, ['new_date' => '2024-03-01', 'reason_type' => 'wrong_credit', 'shift_grade_date' => 0]));
+    expect(corStageDate($this->employeeId))->toBe('2024-03-01')
+        ->and(corGradeDate($this->employeeId))->toBe('2022-02-01');
+});
+
+test('a correction for a leave or a late letter keeps the grade date by default', function () {
+    // إجازة (الافتراضي بالـ beforeEach): سجلها يأخّر الترفيع بنفسه
+    $this->actingAs($this->user)->post(route('hr.correction-orders.store'), $this->input);
+    expect(corStageDate($this->employeeId))->toBe('2024-03-01')
+        ->and(corGradeDate($this->employeeId))->toBe('2022-01-01');
+
+    // كتاب ما انحسب يقدّم المرحلة: تاريخ الدرجة يبقى، حتى ما ينحسب الكتاب مرتين بالترفيع
+    $this->actingAs($this->user)->post(route('hr.correction-orders.store'),
+        array_merge($this->input, ['new_date' => '2024-02-01', 'reason_type' => 'appreciation_letter']));
+    expect(corStageDate($this->employeeId))->toBe('2024-02-01')
+        ->and(corGradeDate($this->employeeId))->toBe('2022-01-01');
+});
+
+test('no grade date option when the grade date was not derived from the stage', function () {
+    // تاريخ الدرجة انصحّح يدوياً بعد الاستيراد: ما يطابق المعادلة
+    DB::table('employees')->where('id', $this->employeeId)->update(['job_grade_date' => '2021-06-01']);
+
+    $this->actingAs($this->user)
+        ->get(route('hr.correction-orders.create', array_merge($this->input, ['reason_type' => 'wrong_credit', 'preview' => 1])))
+        ->assertOk()
+        ->assertDontSee('تصويب تاريخ الدرجة بنفس المدة');
+
+    $this->actingAs($this->user)->post(route('hr.correction-orders.store'),
+        array_merge($this->input, ['reason_type' => 'wrong_credit', 'shift_grade_date' => 1]));
+    expect(corGradeDate($this->employeeId))->toBe('2021-06-01');
+});

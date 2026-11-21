@@ -772,6 +772,10 @@ class AllowanceCalculationService
             $canPromote = $this->canEmployeeBePromoted($employee);
             $gradeRule = JobGradeRule::forGrade($employee->job_grade_id);
             $allowancesInGrade = $this->countAllowancesInCurrentGrade($employee);
+            // بدون سجل (مستورد): العلاوات تنستنتج من المرحلة، مثل calculateNextAllowanceDate
+            if ($allowancesInGrade == 0) {
+                $allowancesInGrade = max(0, (int) $employee->career_stage_id - 1);
+            }
 
             if ($allowancesInGrade >= ($gradeRule->max_allowances ?? 0)) {
                 if ($canPromote) {

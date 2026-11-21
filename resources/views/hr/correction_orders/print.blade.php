@@ -137,6 +137,11 @@
             </tbody>
         </table>
 
+        @if ($order->job_grade_date_before && $order->job_grade_date_after
+            && !$order->job_grade_date_before->equalTo($order->job_grade_date_after))
+            <p class="next-due">ويُصوَّب تاريخ حصوله على الدرجة من ({{ $fmt($order->job_grade_date_before) }}) إلى ({{ $fmt($order->job_grade_date_after) }}).</p>
+        @endif
+
         @if ($nextDue)
             <p class="next-due">ويصبح استحقاقه القادم: {{ implode('، و', $nextDue) }}.</p>
         @endif

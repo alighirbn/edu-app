@@ -186,6 +186,24 @@
                             </table>
                             <p class="text-xs text-gray-500 mb-6">الزحف المقترح = نفس مدة التصويب. عدّل التاريخ إذا الاستحقاق ما يتأثر بنفس المدة (مثلاً الترفيع واصل سقف الشكر)، وبعدها "إعادة المعاينة".</p>
 
+                            @if ($preview['grade_date'])
+                                <div class="mb-6 p-4 rounded border border-amber-200 bg-amber-50 text-sm">
+                                    <input type="hidden" name="shift_grade_date" value="0">
+                                    <label class="flex items-start gap-2">
+                                        <input type="checkbox" name="shift_grade_date" value="1" id="shift_grade_date" class="mt-1" @checked($preview['shift_grade_date'])>
+                                        <span>
+                                            <span class="font-semibold">تصويب تاريخ الدرجة بنفس المدة</span>
+                                            ({{ $preview['grade_date']['old']->format('Y-m-d') }} ← {{ $preview['grade_date']['new']->format('Y-m-d') }})
+                                            <span class="block text-xs text-gray-600 mt-1">
+                                                تاريخ الدرجة محسوب وقت الاستيراد من تاريخ المرحلة، فأي خطأ بتاريخ المرحلة داخل بيه وبالترفيع.
+                                                فعّله إذا السبب انحسب أصلاً بتاريخ المرحلة (مثلاً كتاب انحسب خطأ).
+                                                لا تفعّله لكتاب شكر أو إجازة مسجّلة بالنظام: سجلها يأثر على الترفيع بنفسه، وينحسب مرتين.
+                                            </span>
+                                        </span>
+                                    </label>
+                                </div>
+                            @endif
+
                             <h3 class="font-semibold mb-3">الاستحقاق القادم (بعد إعادة الحساب)</h3>
                             <table class="min-w-full divide-y divide-gray-200 text-sm">
                                 <thead class="bg-gray-50">
@@ -231,9 +249,10 @@
                 @if ($ok)
                     <form method="POST" action="{{ route('hr.correction-orders.store') }}" id="store-form" class="bg-white shadow-sm sm:rounded-lg p-6">
                         @csrf
-                        @foreach (collect($input)->except(['overrides', 'letter_ids']) as $key => $value)
+                        @foreach (collect($input)->except(['overrides', 'letter_ids', 'shift_grade_date']) as $key => $value)
                             <input type="hidden" name="{{ $key }}" value="{{ $value }}">
                         @endforeach
+                        <input type="hidden" name="shift_grade_date" value="{{ $preview['shift_grade_date'] ? 1 : 0 }}">
                         @foreach ($preview['rows'] as $row)
                             @unless ($row['is_anchor'])
                                 <input type="hidden" name="overrides[{{ $row['index'] }}]" value="{{ $row['new']->format('Y-m-d') }}">
@@ -270,6 +289,11 @@
                     cache: true,
                 },
             }).on('select2:select', () => $('#employee-form').submit());
+
+            // تغيير السبب يرجّع تصويب تاريخ الدرجة لافتراضي السبب الجديد
+            $('#reason_type').on('change', function () {
+                $('#shift_grade_date').prop('checked', this.value === 'wrong_credit');
+            });
 
             // أي تعديل بعد المعاينة يوقف الحفظ لحد إعادة المعاينة
             $('#preview-form').on('change input', 'input, select', function () {

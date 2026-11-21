@@ -121,7 +121,39 @@ class CorrectionOrderService
             'rows' => $rows,
             'new_dates' => $newDates,
             'events' => $events,
+            'grade_date' => $this->derivedGradeDate($employee, $anchor, $new),
         ];
+    }
+
+    /**
+     * الاستيراد بدون "تاريخ الحصول على الدرجة" يحسبه = تاريخ المرحلة − (المرحلة − 1) سنين،
+     * فأي شي قدّم/أخّر تاريخ المرحلة بالملف (كتاب انحسب خطأ مثلاً) داخل بتاريخ الدرجة وبالترفيع.
+     * تصويب علاوة "قبل الاستيراد" بهالحالة ممكن يصوّب تاريخ الدرجة بنفس المدة.
+     * null = تاريخ الدرجة مو محسوب من المرحلة (ترفيع بالنظام، أو انصحّح يدوياً)، أو الحدث مو علاوة مستوردة.
+     *
+     * @return array{old: Carbon, new: Carbon}|null
+     */
+    public function derivedGradeDate(Employee $employee, array $anchor, Carbon $newDate): ?array
+    {
+        if (!$anchor['pseudo'] || $anchor['type'] !== 'allowance' || !$employee->job_grade_date
+            || \App\Models\HR\PromotionHistory::lastIntoCurrentGrade($employee)) {
+            return null;
+        }
+
+        // المرحلة وقت الاستيراد = from_stage + 1، فالفرق عن بداية الدرجة = from_stage سنين
+        $years = (int) $anchor['from_stage'];
+        $old = Carbon::parse($employee->job_grade_date)->startOfDay();
+        if (!$anchor['date']->copy()->subYearsNoOverflow($years)->equalTo($old)) {
+            return null;
+        }
+
+        return ['old' => $old, 'new' => $newDate->copy()->subYearsNoOverflow($years)];
+    }
+
+    /** تصويب تاريخ الدرجة المحسوب: مفعّل افتراضياً بس لكتاب انحسب خطأ (الكتاب المتأخر والإجازة لهم سجل يأثر على الترفيع) */
+    public static function shiftsGradeDateByDefault(?string $reasonType): bool
+    {
+        return $reasonType === 'wrong_credit';
     }
 
     /**
@@ -140,10 +172,16 @@ class CorrectionOrderService
         $anchor = $events[$plan['index']];
         $meta = collect($data)->only(['reason_type', 'reason_text', 'order_number', 'order_date', 'notes'])->all();
 
+        $shiftGrade = isset($data['shift_grade_date']) && $data['shift_grade_date'] !== ''
+            ? filter_var($data['shift_grade_date'], FILTER_VALIDATE_BOOLEAN)
+            : self::shiftsGradeDateByDefault($data['reason_type'] ?? null);
+        $plan['shift_grade_date'] = $shiftGrade && $plan['grade_date'];
+
         DB::beginTransaction();
         try {
             $order = $this->execute($employee, $events, $plan['new_dates'], $plan['index'], $meta, $userId,
-                fn () => $this->recordLetters($employee, $anchor, $data['letter_ids'] ?? []));
+                fn () => $this->recordLetters($employee, $anchor, $data['letter_ids'] ?? []),
+                $plan['shift_grade_date'] ? $plan['grade_date']['new'] : null);
 
             $persist ? DB::commit() : DB::rollBack();
         } catch (\Throwable $e) {
@@ -165,6 +203,7 @@ class CorrectionOrderService
      * يرمي exception إذا فشلت إعادة الحساب.
      *
      * @param  array<int, Carbon>  $newDates  index => التاريخ الجديد (المتغيّرة بس)
+     * @param  Carbon|null  $newGradeDate  تاريخ الدرجة المحسوب من المرحلة بعد التصويب (derivedGradeDate)
      */
     public function execute(
         Employee $employee,
@@ -173,12 +212,16 @@ class CorrectionOrderService
         int $anchorIndex,
         array $meta,
         int $userId,
-        ?callable $beforeRecalculate = null
+        ?callable $beforeRecalculate = null,
+        ?Carbon $newGradeDate = null
     ): CorrectionOrder {
         $this->recalculate($employee);
         $before = $this->snapshot($employee);
 
         $changes = $this->events->shift($employee, $events, $newDates);
+        if ($newGradeDate) {
+            $changes += $this->events->shiftImportedGradeDate($employee, $newGradeDate);
+        }
         if ($beforeRecalculate) {
             $beforeRecalculate();
         }

@@ -142,6 +142,8 @@ class CorrectionOrderController extends Controller
             'notes' => 'nullable|string|max:2000',
             'letter_ids' => 'nullable|array',
             'letter_ids.*' => 'integer',
+            // فارغ = الافتراضي حسب السبب (CorrectionOrderService::shiftsGradeDateByDefault)
+            'shift_grade_date' => 'nullable|boolean',
         ];
     }
 

@@ -70,6 +70,7 @@ class CorrectionOrderExcel
         $x->addRow();
         $x->mergeRow($x->addRow(['الاستحقاق القادم بعد التصويب:'], XlsxWriter::STYLE_BOLD), 1, $last);
         foreach ([
+            'تاريخ الدرجة' => [$order->job_grade_date_before, $order->job_grade_date_after],
             'العلاوة السنوية' => [$order->next_allowance_date_before, $order->next_allowance_date_after],
             'الترفيع' => [$order->next_promotion_date_before, $order->next_promotion_date_after],
         ] as $label => [$before, $after]) {

@@ -120,6 +120,25 @@ class ExecutedEventsService
     }
 
     /**
+     * تاريخ الدرجة المحسوب من المرحلة وقت الاستيراد ينتقل لتاريخه الجديد (بالموظف ونقطة البداية).
+     *
+     * @return array<string, array{0: ?string, 1: string}>
+     */
+    public function shiftImportedGradeDate(Employee $employee, Carbon $newDate): array
+    {
+        $old = $employee->job_grade_date ? Carbon::parse($employee->job_grade_date)->toDateString() : null;
+        $new = $newDate->toDateString();
+        if ($old === $new) {
+            return [];
+        }
+
+        $employee->update(['job_grade_date' => $new]);
+        EmployeeCareerTimeline::forEmployee($employee->id)->importedBaseline()->update(['imported_job_grade_date' => $new]);
+
+        return ['job_grade_date' => [$old, $new]];
+    }
+
+    /**
      * وصف الحدث للعرض وللتخزين بأمر التصويب: الدرجة والمرحلة قبل الاستحقاق وبعده.
      */
     public function describe(array $event): array

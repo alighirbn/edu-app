@@ -82,3 +82,21 @@ it('gives the third allowance a year before the promotion', function () {
 
     expect($date?->toDateString())->toBe('2023-01-01');
 });
+
+it('explains a missing allowance as awaiting promotion for an imported employee at the max stage', function () {
+    // مستورد بدون سجل علاوات: الدرجة 5 بالمرحلة 5 = 4 علاوات (الحد)، الترفيع 2025-01-01
+    Carbon::setTestNow('2024-02-01');
+    $employee = hrEmployee([
+        'job_grade_id' => 5,
+        'career_stage_id' => 5,
+        'job_title_id' => null,
+        'academic_achievement_id' => 9,
+        'job_grade_date' => '2020-01-01',
+        'career_stage_date' => '2024-01-01',
+    ]);
+
+    $details = (new AllowanceCalculationService())->getAllowanceCalculationDetails($employee);
+
+    expect($details['next_allowance_date'])->toBeNull()
+        ->and($details['requires_promotion'] ?? false)->toBeTrue();
+});
