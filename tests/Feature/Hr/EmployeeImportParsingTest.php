@@ -202,3 +202,38 @@ test('the appointment date column is read under its common names', function (str
 
     expect(importCall('mapExcelRowToEmployee', $row)['appointment_date'])->toBe('2004-09-15');
 })->with(['المباشرة لأول مرة', 'تاريخ التعيين', ' تاريخ  التعيين ', 'المباشرة لاول مرة', 'تاريخ المباشرة', 'تاريخ اول مباشرة']);
+
+test('the literacy center column becomes the workplace, matched to the full center name', function () {
+    foreach (['مركز محو الامية ', 'المركز / المدرسة'] as $header) {
+        $row = importCall('normalizeRowKeys', [$header => 'العلوية ', 'الاسم الثلاثي' => 'أحمد']);
+        expect(importCall('mapExcelRowToEmployee', $row)['literacy_center_name'])->toBe('العلوية');
+    }
+
+    $service = new EmployeeImportService();
+    $cache = new ReflectionProperty($service, 'facilitiesCache');
+    $cache->setAccessible(true);
+    $cache->setValue($service, [
+        'العلوية' => 514,                              // مدرسة بنفس الاسم: ما تنختار
+        'مركز العلوية لمحو الأمية' => 934,
+        'مركز العباسية لمحو الأمية' => 931,
+        'مدرسة النخيل للتعليم المسرع' => 971,
+        'الشهب الثاقبة للتعليم المسرع' => 398,
+        'بطلة كربلاء' => 850,
+        'قسم محو الامية' => 7,
+        'مركز الاولياء اناث لمحو الأمية' => 918,
+        'مركز الأولياء ذكور لمحو الأمية' => 919,
+    ]);
+    $find = new ReflectionMethod($service, 'findLiteracyCenterFacility');
+    $find->setAccessible(true);
+
+    expect($find->invoke($service, 'العلوية'))->toBe(934)
+        ->and($find->invoke($service, 'مركز العباسية '))->toBe(931)
+        ->and($find->invoke($service, 'النخيل'))->toBe(971)
+        ->and($find->invoke($service, 'مدرسة النخيل'))->toBe(971)
+        ->and($find->invoke($service, 'مركز العلوية'))->toBe(934)
+        ->and($find->invoke($service, 'مدرسة الشهب الثاقبة'))->toBe(398)
+        ->and($find->invoke($service, 'بطلة كربلاء'))->toBe(850)
+        ->and($find->invoke($service, 'قسم محو الأمية'))->toBe(7)
+        ->and($find->invoke($service, 'الاولياء'))->toBeNull()   // ذكور أو إناث؟ يبقى فارغ مع تحذير
+        ->and($find->invoke($service, 'غير موجود'))->toBeNull();  // ما ينشئ منشأة
+});

@@ -502,6 +502,13 @@ class EmployeeImportService
         'تاريخ المباشرة لاول مرة' => 'المباشرة لأول مرة',
         'تاريخ أول مباشرة' => 'المباشرة لأول مرة',
         'تاريخ اول مباشرة' => 'المباشرة لأول مرة',
+        'مركز محو الأمية' => 'مركز محو الامية',
+        'المركز / المدرسة' => 'مركز محو الامية',
+        'المركز/المدرسة' => 'مركز محو الامية',
+        'المركز / المدرسه' => 'مركز محو الامية',
+        'المدرسة / المركز' => 'مركز محو الامية',
+        'المركز' => 'مركز محو الامية',
+        'المدرسة' => 'مركز محو الامية',
     ];
 
     /**
@@ -536,6 +543,8 @@ class EmployeeImportService
             'full_name' => $row['الاسم الثلاثي'] ?? null,
             'job_title_name' => $row['العنوان الوظيفي'] ?? null,
             'facility_name' => $row['مكان العمل'] ?? null,
+            // ملف محو الأمية: المكان بعمود "مركز محو الامية" وبأسماء مختصرة (العلوية = مركز العلوية لمحو الأمية)
+            'literacy_center_name' => $row['مركز محو الامية'] ?? null,
             // الراتب القديم هو الراتب الاسمي الحالي للموظف
             'nominal_salary' => $row['راتب قديم'] ?? null,
             'job_grade' => $row['الدرجة الوظيفية'] ?? null,
@@ -769,6 +778,11 @@ class EmployeeImportService
         // البحث عن مكان العمل
         if (!empty($data['facility_name'])) {
             $facilityId = $this->findOrCreateFacility($data['facility_name']);
+            if ($facilityId) {
+                $prepared['facility_id'] = $facilityId;
+            }
+        } elseif (!empty($data['literacy_center_name'])) {
+            $facilityId = $this->findLiteracyCenterFacility($data['literacy_center_name']);
             if ($facilityId) {
                 $prepared['facility_id'] = $facilityId;
             }
@@ -1336,6 +1350,60 @@ class EmployeeImportService
         $title = preg_replace('/\s+/u', ' ', trim($title));
 
         return str_replace(['أ', 'إ', 'آ'], 'ا', $title);
+    }
+
+    /**
+     * توحيد اسم منشأة للمقارنة: المسافات، أ/إ/آ = ا، ة = ه، ى = ي
+     */
+    protected function normalizeFacilityName(string $name): string
+    {
+        $name = preg_replace('/\s+/u', ' ', trim($name));
+        return str_replace(['أ', 'إ', 'آ', 'ة', 'ى'], ['ا', 'ا', 'ا', 'ه', 'ي'], $name);
+    }
+
+    /**
+     * مكان العمل من عمود "مركز محو الامية" (اسم مختصر).
+     * عمود "مركز محو الامية" أو "المركز / المدرسة". "مدرسة X" تبدأ بالمدرسة، والباقي بالمركز:
+     * "مركز X لمحو الأمية" ← الاسم نفسه ← "مدرسة X للتعليم المسرع" ← "X للتعليم المسرع" ← منشأة وحيدة تحتوي الاسم.
+     * ما ينشئ منشأة جديدة: إذا ما انطابق أو انطابق على أكثر من وحدة، يبقى فارغ مع تحذير.
+     */
+    protected function findLiteracyCenterFacility(string $name): ?int
+    {
+        $key = $this->normalizeFacilityName($name);
+        if ($key === '') {
+            return null;
+        }
+
+        $byName = [];
+        foreach ($this->facilitiesCache as $facilityName => $id) {
+            $byName[$this->normalizeFacilityName((string) $facilityName)][] = $id;
+        }
+
+        $base = preg_replace('/^(مركز|مدرسه) /u', '', $key);
+        $candidates = str_starts_with($key, 'مدرسه ')
+            ? [$key, "مدرسه {$base} للتعليم المسرع", "{$base} للتعليم المسرع", "مركز {$base} لمحو الاميه"]
+            : ["مركز {$base} لمحو الاميه", $key, "مدرسه {$base} للتعليم المسرع", "{$base} للتعليم المسرع"];
+        foreach ($candidates as $candidate) {
+            if (isset($byName[$candidate]) && count($byName[$candidate]) === 1) {
+                return $byName[$candidate][0];
+            }
+        }
+
+        $matches = [];
+        foreach ($byName as $facilityName => $ids) {
+            if (mb_strpos($facilityName, $key) !== false) {
+                array_push($matches, ...$ids);
+            }
+        }
+        if (count($matches) === 1) {
+            return $matches[0];
+        }
+
+        Log::warning('مكان العمل (مركز محو الامية) ما انطابق مع منشأة', [
+            'name' => $name,
+            'candidates' => count($matches),
+        ]);
+        return null;
     }
 
     /**
