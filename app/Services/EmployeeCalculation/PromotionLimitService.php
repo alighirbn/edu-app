@@ -5,6 +5,7 @@ namespace App\Services\EmployeeCalculation;
 use App\Models\Basic\Employee\Employee;
 use App\Models\Financial\Salary_Scale;
 use App\Models\HR\JobGradeRule;
+use Carbon\Carbon;
 
 /**
  * خدمة تحديد حدود الترفيع والعلاوات حسب الشهادة
@@ -42,8 +43,7 @@ class PromotionLimitService
         }
 
         $certificateId = $employee->academic_achievement_id;
-        $isCertificateMatching = $employee->is_certificate_matching;
-        $experienceYears = $employee->experience_years ?? 0;
+        $isCertificateMatching = $this->isCertificateMatching($employee);
 
         // الماجستير والدكتوراه: بلا حد خاص
         if (in_array($certificateId, [self::DOCTORATE_ID, self::MASTERS_ID])) {
@@ -58,20 +58,10 @@ class PromotionLimitService
             return 4; // الحد الأعلى = الدرجة 4
         }
 
-        // الدبلوم
+        // الدبلوم: المطابق (والمعلم دائماً) يوصل الدرجة 2 ويستمر بالعلاوات.
+        // الإداري: الترفيع للـ 3 والـ 2 ينتظر سنوات الخدمة (serviceEligibilityDate)
         if ($certificateId == self::DIPLOMA_ID) {
-            $diplomaGrade2MinExp = config('hr.promotion_limits.diploma_grade_2_min_experience', 25);
-            $diplomaGrade3MinExp = config('hr.promotion_limits.diploma_grade_3_min_experience', 20);
-
-            if ($isCertificateMatching) {
-                if ($experienceYears >= $diplomaGrade2MinExp) {
-                    return 2;
-                } elseif ($experienceYears >= $diplomaGrade3MinExp) {
-                    return 3;
-                }
-                return 4; // افتراضي
-            }
-            return 4; // غير مطابق = الدرجة 4
+            return $isCertificateMatching ? 2 : 4;
         }
 
         // الإعدادية
@@ -129,9 +119,84 @@ class PromotionLimitService
             return false;
         }
 
+        // شرط الخدمة بدون تاريخ تعيين: ما نعرف متى يكمل، فنعتمد الخبرة اليدوية إذا تكفي
+        if ($this->lacksServiceData($employee, $employee->job_grade_id - 1)) {
+            return false;
+        }
+
         $gradeRule = \App\Models\HR\JobGradeRule::forGrade($employee->job_grade_id);
 
         return $gradeRule && $gradeRule->can_promote;
+    }
+
+    /**
+     * العنوان الوظيفي تدريسي (معلم...)؟ فئته معلّمة is_teaching.
+     * العناوين التدريسية ما تخضع لقاعدة مطابقة الشهادة وسنوات الخدمة؛ القاعدة للعناوين الإدارية بس.
+     */
+    public function isTeachingTitle(Employee $employee): bool
+    {
+        return (bool) $employee->jobTitle?->category?->is_teaching;
+    }
+
+    /** مطابقة الشهادة الفعلية: العنوان التدريسي يُعامل مطابق دائماً */
+    public function isCertificateMatching(Employee $employee): bool
+    {
+        return $this->isTeachingTitle($employee) || (bool) $employee->is_certificate_matching;
+    }
+
+    /** سنوات الخدمة من تاريخ التعيين لحد $at (افتراضي اليوم). بدون تاريخ تعيين: الخبرة المدخلة يدوياً */
+    public function serviceYears(Employee $employee, ?Carbon $at = null): float
+    {
+        if (!$employee->appointment_date) {
+            return (float) ($employee->experience_years ?? 0);
+        }
+
+        $months = Carbon::parse($employee->appointment_date)->diffInMonths($at ?? now(), false);
+
+        return max(0, $months) / 12;
+    }
+
+    /**
+     * سنوات الخدمة المطلوبة للترفيع للدرجة $targetGrade (null = ماكو شرط).
+     * بس الدبلوم المطابق بعنوان إداري: الدرجة 3 بعد 20 سنة، والدرجة 2 بعد 25 (config).
+     */
+    public function requiredServiceYears(Employee $employee, int $targetGrade): ?int
+    {
+        if ((int) $employee->academic_achievement_id !== self::DIPLOMA_ID
+            || $this->isTeachingTitle($employee)
+            || !$this->isCertificateMatching($employee)) {
+            return null;
+        }
+
+        return match (true) {
+            $targetGrade <= 2 => (int) config('hr.promotion_limits.diploma_grade_2_min_experience', 25),
+            $targetGrade === 3 => (int) config('hr.promotion_limits.diploma_grade_3_min_experience', 20),
+            default => null,
+        };
+    }
+
+    /**
+     * أقرب تاريخ يسمح بيه شرط الخدمة بالترفيع للدرجة $targetGrade = تاريخ التعيين + السنوات المطلوبة.
+     * null = ماكو شرط (أو ماكو تاريخ تعيين، وهذا يتعالج بـ lacksServiceData).
+     */
+    public function serviceEligibilityDate(Employee $employee, int $targetGrade): ?Carbon
+    {
+        $years = $this->requiredServiceYears($employee, $targetGrade);
+        if ($years === null || !$employee->appointment_date) {
+            return null;
+        }
+
+        return Carbon::parse($employee->appointment_date)->startOfDay()->addYears($years);
+    }
+
+    /** شرط خدمة مطلوب، وماكو تاريخ تعيين، والخبرة اليدوية ما تكفي ← ما يترفّع */
+    public function lacksServiceData(Employee $employee, int $targetGrade): bool
+    {
+        $years = $this->requiredServiceYears($employee, $targetGrade);
+
+        return $years !== null
+            && !$employee->appointment_date
+            && (float) ($employee->experience_years ?? 0) < $years;
     }
 
     /**
@@ -151,7 +216,7 @@ class PromotionLimitService
     public function getAllowancePathAfterLimit(Employee $employee): ?array
     {
         $certificateId = $employee->academic_achievement_id;
-        $isCertificateMatching = $employee->is_certificate_matching;
+        $isCertificateMatching = $this->isCertificateMatching($employee);
         $maxStage = config('hr.promotion_limits.max_stage_in_allowance_path', 11);
 
         // البكالوريوس/الدبلوم العالي غير المطابق
@@ -170,8 +235,9 @@ class PromotionLimitService
             $maxGrade = $this->getMaxJobGrade($employee);
             $path = [];
 
-            // بناء المسار من درجة الموظف الحالية (أو الحد الأقصى) نزولاً
-            $startGrade = $maxGrade ?? 4;
+            // بناء المسار من حده، أو من درجته الحالية إذا واقف تحت حده (بانتظار سنوات الخدمة أو بدون تاريخ تعيين)،
+            // حتى قيمة العلاوة بعد المرحلة 11 تنحسب من درجته مو من الدرجة 2
+            $startGrade = max($maxGrade ?? 4, (int) $employee->job_grade_id);
             for ($grade = $startGrade; $grade >= 1; $grade--) {
                 $path[] = [
                     'grade' => $grade,
@@ -333,8 +399,10 @@ class PromotionLimitService
             'absolute_max_salary' => $absoluteMaxSalary,
             'has_reached_max_salary' => $hasReachedMaxSalary,
             'certificate_id' => $employee->academic_achievement_id,
-            'is_certificate_matching' => $employee->is_certificate_matching,
-            'experience_years' => $employee->experience_years,
+            'is_certificate_matching' => $this->isCertificateMatching($employee),
+            'is_teaching_title' => $this->isTeachingTitle($employee),
+            'experience_years' => round($this->serviceYears($employee), 1),
+            'service_eligibility_date' => $this->serviceEligibilityDate($employee, $employee->job_grade_id - 1)?->toDateString(),
             'reason' => $reason,
         ];
     }
@@ -348,12 +416,13 @@ class PromotionLimitService
     protected function getPromotionLimitReason(Employee $employee): ?string
     {
         $certificateId = $employee->academic_achievement_id;
-        $isCertificateMatching = $employee->is_certificate_matching;
+        $isCertificateMatching = $this->isCertificateMatching($employee);
         $maxGrade = $this->getMaxJobGrade($employee);
 
         if ($maxGrade === null) {
             return null;
         }
+
 
         // البكالوريوس/الدبلوم العالي غير المطابق
         if (in_array($certificateId, [self::BACHELORS_ID, self::HIGHER_DIPLOMA_ID]) && !$isCertificateMatching) {
@@ -362,14 +431,16 @@ class PromotionLimitService
 
         // الدبلوم
         if ($certificateId == self::DIPLOMA_ID) {
+            if ($this->isTeachingTitle($employee)) {
+                return 'معلم دبلوم: الحد الأعلى الدرجة الثانية، ويستمر بالعلاوات (بدون شرط مطابقة أو خدمة)';
+            }
             if ($isCertificateMatching) {
-                $experienceYears = $employee->experience_years ?? 0;
-                if ($experienceYears < 20) {
-                    return 'خبرة أقل من 20 سنة';
-                } elseif ($experienceYears < 25) {
-                    return 'خبرة 20-24 سنة';
-                }
-                return 'خبرة 25 سنة فأكثر';
+                return sprintf(
+                    'دبلوم مطابق: الدرجة 3 بعد %d سنة خدمة والدرجة 2 بعد %d (خدمته %.1f سنة)',
+                    config('hr.promotion_limits.diploma_grade_3_min_experience', 20),
+                    config('hr.promotion_limits.diploma_grade_2_min_experience', 25),
+                    $this->serviceYears($employee)
+                );
             }
             return 'الشهادة غير مطابقة للعنوان الوظيفي';
         }
@@ -482,14 +553,21 @@ class PromotionLimitService
             // التحقق من إمكانية الترفيع
             $canPromote = ($maxGrade === null || $currentGrade > $maxGrade) && $currentGrade > 1;
 
+            // شرط الخدمة (دبلوم مطابق إداري): الترفيع ينتظر، والعلاوات تستمر بالدرجة لحد ما يكمل
+            $serviceDate = $canPromote ? $this->serviceEligibilityDate($employee, $currentGrade - 1) : null;
+            $waitingForService = $serviceDate && $currentDueDate && $currentDueDate->lt($serviceDate);
+            if ($canPromote && $this->lacksServiceData($employee, $currentGrade - 1)) {
+                $canPromote = false;
+            }
+
             // ✅ الحصول على عدد العلاوات المطلوبة للترفيع من JobGradeRule
             $gradeRule = JobGradeRule::forGrade($currentGrade);
             $maxAllowancesForGrade = $gradeRule ? $gradeRule->max_allowances : 10;
             // المرحلة التي يُرفّع عندها = 1 + عدد العلاوات (يبدأ من المرحلة 1)
             $promotionStage = 1 + $maxAllowancesForGrade;
 
-            if ($currentStage < $promotionStage) {
-                // ========== علاوة عادية ==========
+            if ($currentStage < $promotionStage || ($canPromote && $waitingForService && $currentStage < 11)) {
+                // ========== علاوة عادية (أو علاوة بانتظار إكمال سنوات الخدمة للترفيع) ==========
                 $stepNumber++;
                 $currentStage++;
                 $newSalary = $this->getSalaryFromScale($currentGrade, $currentStage);
@@ -508,7 +586,9 @@ class PromotionLimitService
                     'salary' => $newSalary,
                     'salary_increase' => $newSalary - $currentSalary,
                     'due_date' => $currentDueDate ? $currentDueDate->format('Y-m-d') : null,
-                    'note' => null,
+                    'note' => ($canPromote && $waitingForService && $currentStage > $promotionStage)
+                        ? 'بانتظار إكمال سنوات الخدمة للترفيع'
+                        : null,
                 ];
 
                 $currentSalary = $newSalary;
@@ -519,6 +599,9 @@ class PromotionLimitService
 
             } elseif ($canPromote) {
                 // ========== ترفيع ==========
+                if ($serviceDate && $currentDueDate && $currentDueDate->lt($serviceDate)) {
+                    $currentDueDate = $serviceDate->copy();
+                }
                 $stepNumber++;
                 $currentGrade--;
                 $currentStage = 1;

@@ -18,10 +18,12 @@ class JobCategory extends Model
         'description',
         'sort_order',
         'is_active',
+        'is_teaching', // عنوان تدريسي: بدون شرط مطابقة الشهادة وسنوات الخدمة
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'is_teaching' => 'boolean',
         'sort_order' => 'integer',
     ];
 

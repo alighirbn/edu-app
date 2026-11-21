@@ -709,6 +709,88 @@ test('43 كتاب مختار بالتصويب ينسجّل مستعمل ويقد
         ->and((new \App\Services\EmployeeCalculation\CorrectionOrderService())->candidateLetters(Employee::find($id)))->toBe([]);
 });
 
+// ---------------------------------------------------------------- 4.2 حد ترفيع الدبلوم: المطابقة وسنوات الخدمة
+
+/**
+ * موظف دبلوم بالدرجة 4 مرحلة 2: بداية الدرجة 2024-01-01 ← الترفيع الطبيعي 2028-01-01، والعلاوة 2026-01-01.
+ * $teaching = عنوانه بفئة تدريسية (is_teaching).
+ */
+function scDiploma(array $overrides = [], bool $teaching = false): int
+{
+    DB::table('academic_achievements')->insertOrIgnore(['id' => 6, 'academic_achievement' => 'دبلوم', 'amount' => 6]);
+    if ($teaching) {
+        DB::table('job_categories')->insertOrIgnore(['id' => 2, 'category_name' => 'معلم', 'is_teaching' => true]);
+        DB::table('job_title')->insertOrIgnore(['id' => 13, 'job_title' => 'معلم اقدم', 'job_category_id' => 2, 'job_grade_id' => 4]);
+        DB::table('job_title')->insertOrIgnore(['id' => 12, 'job_title' => 'معلم اول', 'job_category_id' => 2, 'job_grade_id' => 3]);
+    }
+
+    return scEmployee(array_merge([
+        'job_grade_id' => 4, 'career_stage_id' => 2, 'job_title_id' => $teaching ? 13 : 3,
+        'academic_achievement_id' => 6, 'is_certificate_matching' => true,
+        'appointment_date' => '2010-01-01', 'job_grade_date' => '2024-01-01', 'career_stage_date' => '2025-01-01',
+    ], $overrides));
+}
+
+test('44 دبلوم مطابق بعنوان إداري: الترفيع للدرجة 3 ينتظر 20 سنة خدمة من التعيين، والعلاوات تستمر', function () {
+    $waits = scDiploma();                                          // التعيين 2010 ← 20 سنة = 2030-01-01
+    $enough = scDiploma(['appointment_date' => '2006-01-01']);    // 20 سنة = 2026 قبل الترفيع الطبيعي
+
+    expect(scDates($waits))->toBe(['2026-01-01', '2030-01-01'])
+        ->and(scDates($enough))->toBe(['2026-01-01', '2028-01-01']);
+});
+
+test('45 دبلوم مطابق بالدرجة 3: الترفيع للدرجة 2 ينتظر 25 سنة خدمة', function () {
+    $id = scDiploma(['job_grade_id' => 3, 'job_title_id' => 4, 'appointment_date' => '2005-01-01']); // 25 سنة = 2030-01-01
+
+    expect(scDates($id)[1])->toBe('2030-01-01');
+});
+
+test('46 عنوان معلم: ما يخضع لشرط الخدمة ولا للمطابقة', function () {
+    $teacher = scDiploma([], true);
+    $mismatchedTeacher = scDiploma(['is_certificate_matching' => false], true);
+    $mismatchedAdmin = scDiploma(['is_certificate_matching' => false]);
+
+    expect(scDates($teacher))->toBe(['2026-01-01', '2028-01-01'])
+        ->and(scDates($mismatchedTeacher))->toBe(['2026-01-01', '2028-01-01'])
+        // إداري غير مطابق: حده الدرجة 4، يكمل بالعلاوات
+        ->and(scDates($mismatchedAdmin))->toBe(['2026-01-01', null]);
+});
+
+test('47 بدون تاريخ تعيين: تنحسب الخبرة المدخلة يدوياً', function () {
+    $enough = scDiploma(['appointment_date' => null, 'experience_years' => 22]);
+    $short = scDiploma(['appointment_date' => null, 'experience_years' => 5]);
+
+    expect(scDates($enough)[1])->toBe('2028-01-01')
+        ->and(scDates($short)[1])->toBeNull()
+        // واقف بالدرجة 4: علاواته بعد المرحلة 11 من مسار يبدأ بدرجته، مو من حده (2)
+        ->and((new \App\Services\EmployeeCalculation\PromotionLimitService())->getAllowancePathAfterLimit(Employee::find($short))[0]['grade'])->toBe(4);
+});
+
+test('48 معلم دبلوم: الحد الأعلى الدرجة 2 ويستمر بالعلاوات، والمعلم الجامعي يترفّع للأولى', function () {
+    // الدرجة 2 (بداية الدرجة 2024-01-01، 4 سنين) + فئة تدريسية بعنواني الدرجة 3 و2
+    DB::table('job_grade_rules')->insert(['job_grade' => 2, 'required_service_years' => 4, 'max_allowances' => 10, 'allowance_amount' => 5000, 'can_promote' => true]);
+    foreach (range(1, 11) as $st) {
+        DB::table('salary_scales')->insert(['job_grade_id' => 2, 'career_stage_id' => $st, 'salary' => scSalary(2, $st)]);
+    }
+    DB::table('job_categories')->insert(['id' => 3, 'category_name' => 'معلم جامعي', 'is_teaching' => true]);
+    DB::table('job_title')->insert([
+        ['id' => 21, 'job_title' => 'معلم جامعي اقدم', 'job_category_id' => 3, 'job_grade_id' => 3],
+        ['id' => 22, 'job_title' => 'معلم جامعي اقدم ثاني', 'job_category_id' => 3, 'job_grade_id' => 2],
+    ]);
+    DB::table('job_title')->insert(['id' => 23, 'job_title' => 'T2', 'job_category_id' => 1, 'job_grade_id' => 2]);
+    $at = fn ($grade, $title, $cert) => scEmployee([
+        'job_grade_id' => $grade, 'career_stage_id' => 2, 'job_title_id' => $title, 'academic_achievement_id' => $cert,
+        'job_grade_date' => '2024-01-01', 'career_stage_date' => '2025-01-01',
+    ]);
+
+    DB::table('academic_achievements')->insertOrIgnore(['id' => 6, 'academic_achievement' => 'دبلوم', 'amount' => 6]);
+
+    expect(scDates($at(3, 21, 6)))->toBe(['2026-01-01', '2028-01-01'])  // معلم دبلوم بالدرجة 3: يترفّع للثانية بدون شرط خدمة
+        ->and(scDates($at(2, 22, 6)))->toBe(['2026-01-01', null])        // معلم دبلوم بالدرجة 2: علاوات بس
+        ->and(scDates($at(2, 22, 7)))->toBe(['2026-01-01', '2028-01-01']) // معلم بكالوريوس: يترفّع للأولى
+        ->and(scDates($at(2, 23, 7)))->toBe(['2026-01-01', '2028-01-01']); // الإداري البكالوريوس يترفّع للأولى
+});
+
 // ---------------------------------------------------------------- 5. أوامر إدارية كاملة
 
 test('17 أمر علاوات: القائمة تاخذ المستحقين فقط، والتنفيذ يحدّث المرحلة والراتب والتواريخ', function () {

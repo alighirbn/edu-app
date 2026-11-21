@@ -161,6 +161,20 @@
                                         إلغاء التفعيل سيؤثر على جميع المسميات المرتبطة
                                     </p>
                                 </div>
+
+                                {{-- عنوان تدريسي --}}
+                                <div class="mt-4">
+                                    <label class="flex items-center gap-2 cursor-pointer">
+                                        <input type="checkbox" name="is_teaching" value="1"
+                                            {{ old('is_teaching', $category->is_teaching) ? 'checked' : '' }}
+                                            class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500">
+                                        <span class="text-sm font-medium text-gray-700">عنوان تدريسي (معلم...)</span>
+                                    </label>
+                                    <p class="mt-1 text-xs text-gray-500">
+                                        العناوين التدريسية ما تخضع لقاعدة مطابقة الشهادة وسنوات الخدمة بحد الترفيع؛ القاعدة للعناوين الإدارية بس.
+                                        التغيير يعيد حساب موظفي عناوين الفئة.
+                                    </p>
+                                </div>
                             </div>
                         </div>
 

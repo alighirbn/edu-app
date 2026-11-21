@@ -96,6 +96,12 @@ class PromotionCalculationService
             null                            // بدون فلترة بالمرحلة (للترفيع)
         );
 
+        // ✅ شرط سنوات الخدمة (دبلوم مطابق بعنوان إداري): ما يترفّع قبل التعيين + 20/25 سنة
+        $serviceDate = $this->promotionLimitService->serviceEligibilityDate($employee, $employee->job_grade_id - 1);
+        if ($serviceDate && $nextPromotionDate->lt($serviceDate)) {
+            $nextPromotionDate = $serviceDate;
+        }
+
         return $nextPromotionDate;
     }
 

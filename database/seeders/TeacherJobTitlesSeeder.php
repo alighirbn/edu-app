@@ -53,9 +53,12 @@ class TeacherJobTitlesSeeder extends Seeder
                         'category_name_en' => $trackEn,
                         'sort_order' => ++$sortOrder,
                         'is_active' => true,
+                        'is_teaching' => true,
                         'created_at' => now(),
                         'updated_at' => now(),
                     ]);
+                // عنوان تدريسي: ما يخضع لقاعدة مطابقة الشهادة وسنوات الخدمة
+                DB::table('job_categories')->where('id', $categoryId)->update(['is_teaching' => true]);
 
                 // العناوين من الأدنى للأعلى، وكل واحد يشير للي بعده
                 $ranks = array_filter(self::RANKS, fn ($grade) => $grade >= self::TOP_GRADE[$track], ARRAY_FILTER_USE_KEY);

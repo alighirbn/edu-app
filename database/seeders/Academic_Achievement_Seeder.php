@@ -47,7 +47,7 @@ class Academic_Achievement_Seeder extends Seeder
               'academic_achievement' => 'اعدادية',
               'amount_type_id' => 2,
               'amount' => 0.25,
-              'min_job_grade_id' => 10, // الدرجة العاشرة
+              'min_job_grade_id' => 8,  // الدرجة الثامنة (قانون الرواتب 22/2008 م4 أولاً/د)
               'min_career_stage_id' => 1  // المرحلة الأولى
             ],
             [
@@ -55,7 +55,7 @@ class Academic_Achievement_Seeder extends Seeder
               'amount_type_id' => 2,
               'amount' => 0.35,
               'min_job_grade_id' => 8,  // الدرجة الثامنة
-              'min_career_stage_id' => 1  // المرحلة الأولى
+              'min_career_stage_id' => 5  // المرحلة الخامسة (قانون الرواتب 22/2008 م4 أولاً/هـ)
             ],
             [
               'academic_achievement' => 'بكلوريوس',

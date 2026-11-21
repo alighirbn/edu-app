@@ -72,6 +72,7 @@ class JobCategoryController extends Controller
                 'description' => $request->description,
                 'sort_order' => JobCategory::max('sort_order') + 1,
                 'is_active' => true,
+                'is_teaching' => $request->boolean('is_teaching'),
             ]);
 
             // 2. معالجة المسميات الوظيفية
@@ -174,7 +175,16 @@ class JobCategoryController extends Controller
 
         try {
             $oldName = $category->category_name;
-            $category->update($request->all());
+            $wasTeaching = (bool) $category->is_teaching;
+            $category->update(array_merge($request->except('is_teaching'), ['is_teaching' => $request->boolean('is_teaching')]));
+
+            // تغيير "عنوان تدريسي" يغيّر حد الترفيع لموظفي عناوين الفئة: إعادة حسابهم
+            if ($wasTeaching !== (bool) $category->is_teaching) {
+                $employeeIds = \App\Models\Basic\Employee\Employee::whereIn('job_title_id', $category->jobTitles()->pluck('id'))->pluck('id')->all();
+                if ($employeeIds) {
+                    (new \App\Services\EmployeeCalculation\EmployeeRecalculationService())->dispatchRecalculationJobs($employeeIds, 'job_category_teaching_changed');
+                }
+            }
 
             // ✅ تحديث job_category في القواعد المرتبطة (للتوافق مع البيانات القديمة)
             if ($request->filled('category_name') && $oldName !== $request->category_name) {
