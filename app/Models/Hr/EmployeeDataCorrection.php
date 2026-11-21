@@ -32,6 +32,7 @@ class EmployeeDataCorrection extends Model
         'academic_achievement_id' => 'الشهادة',
         'is_certificate_matching' => 'الشهادة مطابقة',
         'experience_years' => 'سنوات الخبرة',
+        'appointment_date' => 'تاريخ التعيين',
         'job_grade_date' => 'تاريخ دخول الدرجة',
         'career_stage_date' => 'تاريخ دخول المرحلة',
         'nominal_salary' => 'الراتب الاسمي',

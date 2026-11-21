@@ -181,6 +181,7 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 - **سنوات الخدمة من تاريخ التعيين** (`serviceYears`)، مو حقل يدوي. شرط الخدمة **مو حد ثابت**: `getMaxJobGrade` للدبلوم المطابق = 2 دائماً، و`PromotionCalculationService::calculateNextPromotionDate` يأخّر الترفيع لـ `serviceEligibilityDate` (التعيين + 20/25، `config hr.promotion_limits.diploma_grade_*_min_experience`). فالنتيجة ما تعتمد على يوم الحساب، والعلاوات تستمر لحد 12 شهر قبل الترفيع (§4.1).
 - بالطريق الاعتيادي (تعيين 8/5، مدد 4/4/4/5) يوصل الدرجة 4 بـ 17 سنة ويستحق الـ 3 بـ 22، فالشرط يأثر بس على اللي تقدّم بكتب الشكر.
 - **بدون تاريخ تعيين:** `experience_years` اليدوي؛ إذا ما يكفي = ما يترفّع (`lacksServiceData` بـ `canBePromotedStructurally`).
+- **صفحة تصحيح البيانات** بيها عمود "تاريخ التعيين" (و"الخبرة" صار "الخبرة (بدون تعيين)"). تغيير تاريخ التعيين أو الشهادة أو المطابقة أو الخبرة أو العنوان يعيد حساب الموظف (`fieldsRequiringRecalculation`). `EmployeeDataCorrectionAppointmentTest`.
 - المسار المستقبلي (`calculateFutureCareerPath`) يعطي علاوات "بانتظار إكمال سنوات الخدمة" لحد التاريخ.
 - تغيير `is_teaching` بفورم الفئة يعيد حساب موظفي عناوينها.
 - مثبّت بحالات 44–48 بـ `HrScenarioTest`.
@@ -282,6 +283,7 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 ## 7. استيراد Excel (`EmployeeImportService`)
 - يقرأ **الورقة الأولى فقط** عبر Node: `resources/scripts/read-excel.cjs` (`node_modules/xlsx`، المسار بـ `escapeshellarg`). **السكربت يقص `!ref` على الخلايا الفعلية**، لأن ملفات تعلن مدى مليون صف وتخلي القراءة دقائق (`ReadExcelFileTest`). Node يشتغل تحت Apache (SYSTEM، الـ PATH بيه nodejs).
 - الأعمدة تنعرف بالعنوان (`mapExcelRowToEmployee`)، و`normalizeRowKeys` يشيل المسافات ويطبق `$headerAliases` (مثلاً `استحقاق قديم` = `أستحقاق قديم`).
+- **تاريخ التعيين** (`appointment_date`) من عمود `المباشرة لأول مرة`، وأسماؤه البديلة بـ `$headerAliases`: `تاريخ التعيين`، `تاريخ المباشرة`، `المباشرة لاول مرة`، `تاريخ اول مباشرة`... منه تنحسب سنوات الخدمة (§4.2). إعادة استيراد موظف موجود تحدّثه، والكتب والإجازات والعقوبات ما تتكرر (تفحص الموجود).
 - **`أستحقاق قديم` = `career_stage_date`**. إذا ماكو `تاريخ الحصول على الدرجة`: تقديري = تاريخ المرحلة − (المرحلة − 1) سنة.
 - الموظف ينعرف بـ `الرقم الوظيفي` **أو** `الاسم الثلاثي`، وبدون الاثنين `skipped`.
 - **كتب الشكر:** `(7211 في 1/3/2026)` أو `3300في2025/3/1`، وبدون تاريخ ما ينضاف. **التواريخ النصية يوم/شهر/سنة**، أو سنة/شهر/يوم إذا السنة أولاً. الكتاب قبل بداية المرحلة = `pre_import`.

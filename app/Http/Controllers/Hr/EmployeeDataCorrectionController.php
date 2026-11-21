@@ -28,6 +28,7 @@ class EmployeeDataCorrectionController extends Controller
         'academic_achievement_id',
         'is_certificate_matching',
         'experience_years',
+        'appointment_date',
         'job_grade_date',
         'career_stage_date',
         'nominal_salary',
@@ -42,6 +43,12 @@ class EmployeeDataCorrectionController extends Controller
         'job_grade_date',
         'career_stage_date',
         'nominal_salary',
+        // حد ترفيع الدبلوم: سنوات الخدمة من التعيين، والمطابقة، والخبرة (بدون تعيين)
+        'appointment_date',
+        'academic_achievement_id',
+        'is_certificate_matching',
+        'experience_years',
+        'job_title_id',
     ];
 
     /**
@@ -323,6 +330,7 @@ class EmployeeDataCorrectionController extends Controller
                 }
                 break;
 
+            case 'appointment_date':
             case 'job_grade_date':
             case 'career_stage_date':
                 if ($value && !strtotime($value)) {

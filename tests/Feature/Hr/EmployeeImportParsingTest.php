@@ -196,3 +196,9 @@ test('teacher titles come from track + grade; other titles need an exact match',
         ->and($next('معلم جامعي أقدم ثاني'))->toBe('معلم جامعي أقدم أول')
         ->and($next('معلم جامعي أقدم أول'))->toBeNull();
 });
+
+test('the appointment date column is read under its common names', function (string $header) {
+    $row = importCall('normalizeRowKeys', [$header => '15/9/2004', 'الاسم الثلاثي' => 'أحمد']);
+
+    expect(importCall('mapExcelRowToEmployee', $row)['appointment_date'])->toBe('2004-09-15');
+})->with(['المباشرة لأول مرة', 'تاريخ التعيين', ' تاريخ  التعيين ', 'المباشرة لاول مرة', 'تاريخ المباشرة', 'تاريخ اول مباشرة']);

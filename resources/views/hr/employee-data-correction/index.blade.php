@@ -160,7 +160,8 @@
                                 <th>العنوان الوظيفي</th>
                                 <th>الشهادة</th>
                                 <th class="text-center">مطابقة</th>
-                                <th class="text-center">الخبرة</th>
+                                <th class="text-center">تاريخ التعيين</th>
+                                <th class="text-center" title="تنحسب بس للموظف اللي ماعنده تاريخ تعيين">الخبرة (بدون تعيين)</th>
                                 <th class="text-center">تاريخ الدرجة</th>
                                 <th class="text-center">تاريخ المرحلة</th>
                                 <th class="text-center">الراتب</th>
@@ -179,6 +180,7 @@
                                 'academic_achievement_id' => $emp->academic_achievement_id,
                                 'is_certificate_matching' => $emp->is_certificate_matching ? 1 : 0,
                                 'experience_years' => $emp->experience_years,
+                                'appointment_date' => $emp->appointment_date ? \Carbon\Carbon::parse($emp->appointment_date)->format('Y-m-d') : '',
                                 'job_grade_date' => $emp->job_grade_date ? \Carbon\Carbon::parse($emp->job_grade_date)->format('Y-m-d') : '',
                                 'career_stage_date' => $emp->career_stage_date ? \Carbon\Carbon::parse($emp->career_stage_date)->format('Y-m-d') : '',
                                 'nominal_salary' => $emp->nominal_salary,
@@ -309,7 +311,28 @@
                                     </template>
                                 </td>
 
-                                {{-- الخبرة --}}
+                                {{-- تاريخ التعيين: منه تنحسب سنوات الخدمة (شرط ترفيع الدبلوم الإداري) --}}
+                                <td class="text-center editable-cell"
+                                    :class="{ 'editing-cell': editing === 'appointment_date', 'saving-cell': saving === 'appointment_date', 'cell-updated': updated === 'appointment_date' }"
+                                    @click="edit('appointment_date', 'date')">
+                                    <template x-if="editing === 'appointment_date'">
+                                        <input type="date"
+                                               class="editable-input"
+                                               x-model="editValue"
+                                               @keydown.enter.prevent="save()"
+                                               @keydown.escape.prevent="cancel()"
+                                               x-ref="input"
+                                               x-init="$nextTick(() => $refs.input?.focus())">
+                                    </template>
+                                    <template x-if="editing !== 'appointment_date'">
+                                        <span>
+                                            <template x-if="saving === 'appointment_date'"><span class="spinner"></span></template>
+                                            <span x-text="data.appointment_date || '-'"></span>
+                                        </span>
+                                    </template>
+                                </td>
+
+                                {{-- الخبرة (بس إذا ماكو تاريخ تعيين) --}}
                                 <td class="text-center editable-cell"
                                     :class="{ 'editing-cell': editing === 'experience_years', 'saving-cell': saving === 'experience_years', 'cell-updated': updated === 'experience_years' }"
                                     @click="edit('experience_years', 'number')">
@@ -410,7 +433,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="15" class="text-center py-4 text-muted">لا توجد بيانات</td>
+                                <td colspan="16" class="text-center py-4 text-muted">لا توجد بيانات</td>
                             </tr>
                             @endforelse
                         </tbody>
