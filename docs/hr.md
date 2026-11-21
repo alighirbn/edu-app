@@ -2,7 +2,7 @@
 
 > مرجع لـ Claude بالجلسات القادمة: المسميات، والترابط، ونقاط الدخول، والقواعد. مو توثيق لكل دالة.
 > قصة كل إصلاح مكانها `git log`. هنا تنكتب **القاعدة الناتجة** بس.
-> آخر تحديث: 2026-11-18.
+> آخر تحديث: 2026-11-21.
 
 ## 1. الغرض والمواقع
 
@@ -54,6 +54,8 @@
 | المحضر / القرار | protocol / decision | مراحل أمر الترفيع |
 | المسار الوظيفي | `EmployeeCareerTimeline` · `CareerTimelineService` | سجل المراحل |
 | تصويب المرحلة | `correctStage` → `cascadeRecalculate` | تصحيح مرحلة بالمسار |
+| أمر التصويب | `CorrectionOrder` + `CorrectionOrderLine` · `CorrectionOrderService` | تصويب تاريخ استحقاق **منفّذ** وزحف اللي بعده، ينطبع وينصدّر Excel (§4.8) |
+| الاستحقاقات المنفّذة | `ExecutedEventsService::events` | سجلات العلاوة والترفيع + بداية المرحلة وقت الاستيراد (pseudo) |
 | تصحيح البيانات | `EmployeeDataCorrection` | سجل كل تعديل يدوي |
 | الدورة التدريبية | `TrainingCourse` (pivot `employee_training_course`, `completion_date`) | شرط للترفيع والتسريع |
 | قفل إعادة الحساب | `RecalculationLock` | يمنع عمليتين جماعيتين سوا |
@@ -92,6 +94,7 @@ AdministrativeOrder ─ hasMany AdministrativeOrderDetail (from/to grade+stage, 
 AllowanceHistory / PromotionHistory ─ belongsTo Employee     (مصدر "تاريخ البداية" بالحسابات)
 AcademicPlacementOrder ─ hasMany Detail ─ (Acceleration ─ belongsTo TrainingCourse)
 EmployeeCareerTimeline ─ belongsTo Employee, AdministrativeOrder, Job_Grade/Career_Stage/Job_Title (from/to)
+CorrectionOrder ─ belongsTo Employee, User (created_by), AppreciationLetter · hasMany CorrectionOrderLine (from/to grade+stage, old/new date)
 JobGradeRule · JobTitleRule ─ JobCategory, Job_Title (next title)
 RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · EmployeeDataCorrection · EmployeeAccelerationImport
 ```
@@ -104,6 +107,7 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 | غيابات | `absences.*` | `AbsenceController` | `AbsenceService` | EmployeeAbsence | — |
 | عقوبات | `penalties.*` | `PenaltyController` | `PenaltyService` | EmployeePenalty, PenaltyType, AppreciationLetterUsage | — |
 | كتب شكر | `appreciation-letters.*` | `AppreciationLetterController` | `AppreciationService`, `LateAppreciationLetterService`, `EmployeeRecalculationService` | AppreciationLetter, Criterion, Usage | `RecalculateEmployeesBatchJob` |
+| أوامر التصويب | `correction-orders.*` | `CorrectionOrderController` | `CorrectionOrderService`, `ExecutedEventsService`, `Export\CorrectionOrderExcel` | CorrectionOrder(+Line), AppreciationLetterUsage | — |
 | علاوة/ترفيع فردي | `promotions.*` | `EmployeePromotionController` | `AllowanceCalculationService`, `PromotionCalculationService`, `PromotionLimitService` | AllowanceHistory, PromotionHistory, JobGradeRule | `RecalculateEmployeesBatchJob` |
 | أوامر إدارية | `administrative-orders.*` | `AdministrativeOrderController` | `AdministrativeOrderService` | AdministrativeOrder(+Detail), RecalculationLock | `ExecuteAdministrativeOrderJob` |
 | احتساب شهادة | `academic-placement.*` | `AcademicPlacementController` | `AcademicPlacementOrderService`, `AcademicPlacementService` | AcademicPlacementOrder/Detail/History | — |
@@ -191,7 +195,7 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 - `plan()` معاينة بدون كتابة، و`apply()` نفس الخطة داخل transaction.
 - الأحداث من `allowance_history` + `promotion_history`، و**بداية المرحلة وقت الاستيراد** حدث (علاوة إذا المرحلة > 1، وإلا ترفيع). فترة كل حدث تبدأ من اللي قبله.
 - الكتاب لأول حدث فترته تحتوي تاريخه، بسقف الحدث. **السقف واصل = الكتاب يضيع** (قرار المستخدم). المنصرف لعلاوة يقدّم ترفيع نفس الدرجة (لحد 12). علاوات نفس الدرجة بعده تنزاح بأشهر العلاوة، والترفيع وما بعده بأشهر الترفيع.
-- `apply` يحدّث: تواريخ السجلات، و`career_stage_date`/`job_grade_date`، ومداخل المسار ونقطة البداية، وسجل استخدام، وسجل تصحيح البيانات (مع رقم وتاريخ أمر التصويب الاختياريين)، ثم إعادة الحساب.
+- `apply` يمر بـ `CorrectionOrderService::execute` (§4.8): يحدّث تواريخ السجلات، و`career_stage_date`/`job_grade_date`، ومداخل المسار ونقطة البداية، وسجل استخدام، وسجل تصحيح البيانات، ثم إعادة الحساب، و**ينشئ أمر تصويب** (السبب `appreciation_letter` أو `pm_appreciation_letter` إذا الكتاب انحسب 6 أشهر، مع رقم وتاريخ الأمر الاختياريين). بعد التطبيق الصفحة تفتح الأمر للطباعة إذا عند المستخدم `hr-correction-orders-show`.
 - صفحة كتب الموظف تعلّم الكتب المتأخرة بزر "تطبيق على حدث سابق"، و`issue()` ينبّه بأسماء الموظفين.
 - مثبّت بحالات 26–31 بـ `HrScenarioTest` و`LateAppreciationLetterPagesTest`.
 
@@ -213,6 +217,22 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 - كتب الشكر المختارة بتصويب **المرحلة الحالية** ما تنسجّل مستعملة (تنصرف عند تنفيذ الأمر). بمرحلة سابقة تنسجّل `allowance_correction`/`promotion_correction`، و`allowance_correction` ينحسب للترفيع بنفس الدرجة.
 - `createInitialBaseline` (بعد الاستيراد) **ما يكتب** التواريخ القادمة؛ إعادة الحساب قبله هي المصدر.
 - مثبّت بحالات 21–24 بـ `HrScenarioTest`.
+
+### 4.8 أمر التصويب (`CorrectionOrderService`، صفحات `hr.correction-orders.*`)
+الدائرة تصدر أمر تصويب لموظف لما يطلع تاريخ استحقاق **منفّذ** غلط: كتاب شكر ما انحسب (اعتيادي أو رئيس وزراء)، إجازة ما انحسبت، كتاب انحسب وهو خطأ، خطأ أو نقص. الأسباب ثابتة بـ `CorrectionOrder::REASONS` (اسم بالقائمة + عبارة الديباجة).
+- **مداخل الصفحة:** القائمة الجانبية (الموارد البشرية ← أوامر التصويب)، كرت بلوحة الـ HR (`hr.dashboard`)، وبصفحة معلومات الموظف (`employee-details.show`) زر "أمر تصويب" بالعنوان (يفتح الإنشاء بـ `?employee_id=`) وقسم بآخر 10 أوامر للموظف (`$correctionOrders`). وكتاب الشكر المتأخر يفتح أمره بعد التطبيق.
+- **موظف واحد لكل أمر.** المستخدم يختار الاستحقاق المنفّذ (من `ExecutedEventsService::events`، والموظف المستورد حدثه الوحيد بداية مرحلته) والتاريخ الصحيح.
+- **الزحف:** كل استحقاق منفّذ بعده يزحف بنفس المدة (أشهر كاملة بـ `NoOverflow` + أيام)، والمستخدم يقدر يحدد تاريخ أي واحد منهم (`overrides`)، مثلاً ترفيع واصل سقف الشكر. التواريخ لازم تبقى متصاعدة وإلا الخطة تنرفض.
+- **الاستحقاق القادم ما ينكتب يدوياً:** ينحسب بإعادة الحساب من التواريخ الجديدة. السبب إذا إجازة أو عقوبة لازم يتسجّل بصفحته حتى يأثر على الترفيع القادم (الإجازة تنفلتر بالدرجة للترفيع).
+- **كتب شكر مختارة بالأمر** (اختياري، من `candidateLetters`: صادرة، غير مستعملة، مو خلال إجازة بدون قدم) تنسجّل `allowance_correction`/`promotion_correction` بدرجة ومرحلة الاستحقاق المصوَّب و`creditMonthsFor`، فتقدّم الترفيع بنفس الدرجة وما تنحسب مرتين. المدة نفسها يحددها المستخدم بالتاريخ.
+- **`execute()`** (داخل transaction المستدعي): إعادة حساب (حالة "قبل" دقيقة) ← `ExecutedEventsService::shift` ← callback (تسجيل كتب) ← إعادة حساب ← الأمر بسطوره (سطر لكل استحقاق تغيّر، `is_anchor` للمصوَّب، `is_pre_import`) + قبل/بعد لتاريخ المرحلة والدرجة والعلاوة والترفيع القادمين ← سجل تصحيح `correction_order` وحقول التواريخ.
+- **`shift`** يكتب `career_stage_date` بس إذا آخر حدث تغيّر، و`job_grade_date` بس إذا آخر ترفيع تغيّر.
+- **المعاينة** (`create(..., persist: false)`، GET `?preview=1`) = نفس التطبيق داخل transaction يتراجع، فالمعروض هو المحفوظ بالضبط. فورم الحفظ ياخذ تواريخ الزحف من صفوف المعاينة، وأي تعديل بعد المعاينة يوقف زر الحفظ لحد إعادة المعاينة. تواريخ الزحف اليدوية تنحسب بس إذا الاستحقاق المصوَّب وتاريخه ما تغيّروا (`planned_index/planned_date`).
+- **بعد الحفظ** تتعدّل بيانات الأمر بس (العدد والتاريخ والمستند والملاحظات). الأمر بدون عدد = "غير نافذ". **ماكو حذف ولا تراجع:** الغلط يتصلّح بأمر تصويب جديد.
+- **الطباعة** (`print`): نفس ترويسة وتواقيع الأمر الإداري (`hr.partials.print_styles` + `config('hr.print')`)، "م/ تصويب تاريخ استحقاق"، ديباجة بالسبب والمستند، جدول (الاستحقاق، الدرجة/المرحلة قبل وبعد، تاريخ الاستحقاق قبل وبعد التصويب، مدة التصويب، ملاحظة المصوَّب/الزحف)، والاستحقاق القادم.
+- **Excel** (`excel`): نفس الجدول بملف xlsx عبر `App\Services\Export\XlsxWriter` (ZipArchive، بدون مكتبة، الورقة من اليمين لليسار).
+- فروقات الراتب بأثر رجعي ما يحسبها النظام.
+- مثبّت بحالات 37–43 بـ `HrScenarioTest` و`CorrectionOrderPagesTest`.
 
 ## 5. الأوامر الإدارية
 
@@ -278,11 +298,12 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 1. **الروابط:** الموقع تحت `https://localhost/edu-app/public/{ar|en}/` (مجلد فرعي + `mcamara/laravel-localization`). **أي رابط أو `fetch` بالـ JS بـ `route()`**، مو مسار ثابت. للمعرّف: `'{{ route('hr.x.show', 987654321) }}'.replace('987654321', id)` (`HrRoutesTest`).
 2. **المسارات:** أي مسار بمقطع ثابت ينحط **قبل** `/{id}`، و`{id}` عليه `whereNumber`.
 3. **الصلاحيات:** كل route عليه `permission:hr-<feature>-<action>` (`HrRoutesTest`). **صلاحية جديدة = migration تنشئها وتعطيها للأدوار + سطر بـ `Permission_Seeder` (`findOrCreate`)**. الصلاحية غير الموجودة تمنع الكل حتى الأدمن. مثال: `2026_11_17_000001_add_missing_hr_route_permissions`.
-4. **أسماء الملفات = اسم الكلاس حرفياً** (PSR-4 على Linux). ملفات قديمة ما تطابق (مثل `Allowancehistory.php`، `Penaltycontroller.php`)، والـ namespace `App\Models\HR` و`App\Http\Controllers\HR` بينما المجلد `Hr`. هذا يشتغل على Windows بس. `TrainingCourse` و`EmployeeCareerTimeline` يستعملون `App\Models\Hr`.
-5. **Models مكررة ميتة:** `app/Models/Models/HR/AcademicPlacement*`، لا تعدّل عليها.
-6. **حقول جديدة على `Employee`** لازم تنضاف لـ `$fillable`، وإلا تنحذف بصمت من `update()`.
-7. **السجل التاريخي للدرجة** عبر دوال §4.3، و**شروط الترفيع** عبر `canBePromotedStructurally`، و**التواريخ بعد أي تعديل** عبر نفس دوال إعادة الحساب.
-8. **Tests:** `tests/Feature/Hr/` (Pest)، التشغيل `php vendor/bin/pest tests/Feature/Hr`. القاعدة **`edu_testing`** مفروضة بـ `phpunit.xml`، و`tests/CreatesApplication.php` يرفض غيرها لأن `RefreshDatabase` يمسح كل الجداول.
+4. **تصدير Excel:** ماكو مكتبة (لا PhpSpreadsheet ولا maatwebsite). استعمل `App\Services\Export\XlsxWriter` (ورقة وحدة RTL، دمج، عرض أعمدة، A4). صفحات الطباعة الرسمية تستعمل `@include('hr.partials.print_styles')`.
+5. **أسماء الملفات = اسم الكلاس حرفياً** (PSR-4 على Linux). ملفات قديمة ما تطابق (مثل `Allowancehistory.php`، `Penaltycontroller.php`)، والـ namespace `App\Models\HR` و`App\Http\Controllers\HR` بينما المجلد `Hr`. هذا يشتغل على Windows بس. `TrainingCourse` و`EmployeeCareerTimeline` يستعملون `App\Models\Hr`.
+6. **Models مكررة ميتة:** `app/Models/Models/HR/AcademicPlacement*`، لا تعدّل عليها.
+7. **حقول جديدة على `Employee`** لازم تنضاف لـ `$fillable`، وإلا تنحذف بصمت من `update()`.
+8. **السجل التاريخي للدرجة** عبر دوال §4.3، و**شروط الترفيع** عبر `canBePromotedStructurally`، و**التواريخ بعد أي تعديل** عبر نفس دوال إعادة الحساب.
+9. **Tests:** `tests/Feature/Hr/` (Pest)، التشغيل `php vendor/bin/pest tests/Feature/Hr`. القاعدة **`edu_testing`** مفروضة بـ `phpunit.xml`، و`tests/CreatesApplication.php` يرفض غيرها لأن `RefreshDatabase` يمسح كل الجداول.
    - **`HrScenarioTest.php` هو المرجع العملي للقواعد** بقيم محسوبة يدوياً. أي تعديل على الحسابات يبقيها ناجحة أو يحدّث الحالة عن قصد.
    - البيانات المرجعية تنزرع داخل كل test بـ `DB::table`، وأعمدة FK بـ `employees` لازم تنحط `null` (`hrEmployee()`).
    - باختبارات الصفحات عطّل `LocaleSessionRedirect` و`LaravelLocalizationRedirectFilter` (`EmployeeSearchPageTest`).
@@ -306,9 +327,11 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 2. **كتاب شكر بالدرجة الحالية قبل دخول المرحلة الحالية وغير مستعمل:** ما ينحسب لا للعلاوة ولا للترفيع (حالة 06 بـ `HrScenarioTest`). على `edu` الموظف #110 عنده كتاب مسجّل `pre_import`؛ إذا الجواب "ينحسب للعلاوة الجاية"، احذف سجله.
 3. **أرقام التصويب اليدوية** (أشهر شكر/عقوبة/إجازة/غياب بدون سجلات) تأثر على تاريخ المرحلة بالمسار بس، **مو على تواريخ الموظف**.
 4. **عقوبة مستوردة من رقم:** التاريخ ورقم الأمر مستنتجين، يحتاج تدقيق.
+5. **أمر تصويب لكتاب انحسب خطأ:** الأمر يأخّر التواريخ، بس سجل استخدام الكتاب (`months_credited`) يبقى، فيدخل بقدم الترفيع القادم بنفس الدرجة. يحتاج قرار: يتصفّر سجل الاستخدام بالأمر؟
 
 ## 11. حالة البيانات على `edu` (لقطة 2026-11-18، تتقادم)
 - 155 موظف مستورد. مقارنة الاستيراد مع `أستحقاق جديد`: 148/155. الباقي معروف: 13 (كتاب بدون رقم)، 88 (كتاب مكرر)، 110 (سؤال §10.2)، 136/143/147 (الملف ما يحسب كتبهم، سؤال مفتوح)، 156 (قطع إجازة، إدخال يدوي).
 - `TeacherJobTitlesSeeder` انشغّل: "معلم" فئة 36، "معلم جامعي" فئة 37.
 - إجازة مؤثرة وحدة (#155، سنة كاملة). ماكو سجلات تاريخية ولا تسريع. ما انستعمل التصويب.
+- أوامر التصويب: `2026_11_21_000001/2` انشغّلت على `edu` (2026-11-21، الصلاحيات لـ admin وaccountant).
 - الأمر 1 تنفّذ 2026-11-18 بتاريخ استحقاق 2026-11-28.

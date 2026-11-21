@@ -4,6 +4,7 @@ namespace App\Http\Controllers\HR;
 
 use App\Http\Controllers\Controller;
 use App\Models\Basic\Employee\Employee;
+use App\Models\Hr\CorrectionOrder;
 use App\Models\HR\AllowanceHistory;
 use App\Models\HR\PromotionHistory;
 use App\Models\HR\AppreciationLetter;
@@ -235,6 +236,13 @@ class EmployeeSearchAndDetailsController extends Controller
         // ✅ المسار المستقبلي للموظف (الترفيعات والعلاوات المتوقعة)
         $futureCareerPath = $this->promotionLimitService->calculateFutureCareerPath($employee, maxSteps: 30);
 
+        // أوامر التصويب (آخر 10، والباقي من صفحة الأوامر مفلترة بالموظف)
+        $correctionOrders = CorrectionOrder::with('lines')
+            ->where('employee_id', $employee->id)
+            ->latest('id')
+            ->limit(10)
+            ->get();
+
         return view('hr.employee_search.show', compact(
             'employee',
             'allowanceEligibility',
@@ -254,7 +262,8 @@ class EmployeeSearchAndDetailsController extends Controller
             'accelerationInfo',
             'hasActiveAcceleration',
             'accelerationSteps',
-            'futureCareerPath'
+            'futureCareerPath',
+            'correctionOrders'
         ));
     }
 

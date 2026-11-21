@@ -638,6 +638,129 @@ test('31 كتاب ضمن المرحلة الحالية: مو متأخر، ينح
     expect((new \App\Services\EmployeeCalculation\LateAppreciationLetterService())->plan(Employee::find($id), $letter)['status'])->toBe('not_late');
 });
 
+// ---------------------------------------------------------------- 4.8 أمر التصويب
+
+/** أمر تصويب يدوي. الأحداث بالترتيب: 0 علاوة 5 (2022)، 1 علاوة 5 (2023)، 2 ترفيع 5←4 (2024)، 3 علاوة 4 (2025) */
+function scCorrect(int $id, int $index, string $newDate, array $extra = [], bool $persist = true): array
+{
+    return (new \App\Services\EmployeeCalculation\CorrectionOrderService())->create(Employee::find($id), array_merge([
+        'event_index' => $index, 'new_date' => $newDate, 'reason_type' => 'leave_not_counted',
+    ], $extra), scUserId(), $persist);
+}
+
+test('37 إجازة ما انحسبت: العلاوة تتأخر 6 أشهر والترفيع والعلاوة اللي بعده يزحفون، والأمر يحفظ قبل وبعد', function () {
+    $id = scEmployeeWithHistory();
+
+    $result = scCorrect($id, 1, '2023-07-01', ['order_number' => 'T-5', 'order_date' => '2025-06-01']);
+    $order = $result['order']->fresh('lines');
+
+    expect($result['success'])->toBeTrue()
+        ->and(scHistoryDates($id))->toBe([
+            'allowances' => ['2022-01-01', '2023-07-01', '2025-07-01'],
+            'promotion' => '2024-07-01',
+            'grade_date' => '2024-07-01',
+            'stage_date' => '2025-07-01',
+        ])
+        ->and(scDates($id))->toBe(['2026-07-01', '2028-07-01'])
+        ->and($order->lines->map(fn ($l) => [$l->event_type, $l->is_anchor, $l->old_date->toDateString(), $l->new_date->toDateString(), $l->from_label, $l->to_label])->all())->toBe([
+            ['allowance', true, '2023-01-01', '2023-07-01', '5 / 2', '5 / 3'],
+            ['promotion', false, '2024-01-01', '2024-07-01', '5 / 3', '4 / 1'],
+            ['allowance', false, '2025-01-01', '2025-07-01', '4 / 1', '4 / 2'],
+        ])
+        ->and($order->lines->first()->shift_label)->toBe('تأخير 6 أشهر')
+        ->and($order->next_allowance_date_before->toDateString())->toBe('2026-01-01')
+        ->and($order->next_allowance_date_after->toDateString())->toBe('2026-07-01')
+        ->and($order->next_promotion_date_before->toDateString())->toBe('2028-01-01')
+        ->and($order->next_promotion_date_after->toDateString())->toBe('2028-07-01')
+        ->and(DB::table('employee_data_corrections')->where('employee_id', $id)->where('field_name', 'correction_order')->value('notes'))->toContain('T-5');
+});
+
+test('38 تاريخ زحف يحدده المستخدم: الترفيع وما بعده ما يتغيرون، فتاريخ الدرجة والمرحلة يبقون', function () {
+    $id = scEmployeeWithHistory();
+
+    $result = scCorrect($id, 1, '2022-12-01', ['reason_type' => 'appreciation_letter', 'overrides' => [2 => '2024-01-01', 3 => '2025-01-01']]);
+
+    expect($result['order']->lines)->toHaveCount(1)
+        ->and($result['order']->lines->first()->shift_label)->toBe('تقديم شهر واحد')
+        ->and(scHistoryDates($id))->toBe([
+            'allowances' => ['2022-01-01', '2022-12-01', '2025-01-01'],
+            'promotion' => '2024-01-01',
+            'grade_date' => '2024-01-01',
+            'stage_date' => '2025-01-01',
+        ]);
+});
+
+test('39 التصويب ما يكسر الترتيب: تاريخ قبل الاستحقاق السابق يُرفض وما يتغيّر شي', function () {
+    $id = scEmployeeWithHistory();
+    $before = scHistoryDates($id);
+
+    $result = scCorrect($id, 1, '2021-12-01');
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['message'])->toContain('لازم يكون بعد')
+        ->and(scHistoryDates($id))->toBe($before)
+        ->and(\App\Models\Hr\CorrectionOrder::count())->toBe(0);
+});
+
+test('40 المعاينة تعطي نفس نتيجة الحفظ وما تكتب شي', function () {
+    $id = scEmployeeWithHistory();
+    $before = scHistoryDates($id);
+
+    $preview = scCorrect($id, 1, '2023-07-01', [], false);
+
+    expect($preview['success'])->toBeTrue()
+        ->and($preview['order']->next_allowance_date_after->toDateString())->toBe('2026-07-01')
+        ->and($preview['order']->next_promotion_date_after->toDateString())->toBe('2028-07-01')
+        ->and($preview['order']->lines)->toHaveCount(3)
+        ->and(scHistoryDates($id))->toBe($before)
+        ->and(\App\Models\Hr\CorrectionOrder::count())->toBe(0)
+        ->and(DB::table('employee_data_corrections')->count())->toBe(0);
+});
+
+test('41 موظف مستورد: تصويب بداية مرحلته يغيّر العلاوة القادمة بس، وتاريخ الدرجة يبقى', function () {
+    $id = scEmployee();
+    scBaseline($id);
+
+    $result = scCorrect($id, 0, '2024-03-01');
+
+    expect($result['order']->lines->first()->is_pre_import)->toBeTrue()
+        ->and(Carbon::parse(Employee::find($id)->career_stage_date)->toDateString())->toBe('2024-03-01')
+        ->and(scGradeDate($id))->toBe('2022-01-01')
+        ->and(Carbon::parse(\App\Models\HR\EmployeeCareerTimeline::forEmployee($id)->importedBaseline()->value('imported_career_stage_date'))->toDateString())->toBe('2024-03-01')
+        ->and(scDates($id))->toBe(['2025-03-01', '2026-01-01']);
+});
+
+test('42 كتاب شكر متأخر ينشئ أمر تصويب بسطر لكل استحقاق انزاح', function () {
+    $id = scEmployeeWithHistory();
+    $letter = \App\Models\HR\AppreciationLetter::find(scLetter($id, '2022-06-01'));
+
+    $result = (new \App\Services\EmployeeCalculation\LateAppreciationLetterService())->apply(Employee::find($id), $letter, scUserId(), 'COR-2', '2025-06-10');
+    $order = \App\Models\Hr\CorrectionOrder::with('lines')->find($result['correction_order_id']);
+
+    expect($order->reason_type)->toBe('appreciation_letter')
+        ->and($order->appreciation_letter_id)->toBe($letter->id)
+        ->and($order->order_number)->toBe('COR-2')
+        ->and($order->reason_text)->toContain($letter->letter_number)
+        ->and($order->lines->pluck('new_date')->map->toDateString()->all())->toBe(['2022-12-01', '2023-12-01', '2024-12-01'])
+        ->and($order->lines->first()->is_anchor)->toBeTrue()
+        ->and($order->next_allowance_date_after->toDateString())->toBe('2025-12-01');
+});
+
+test('43 كتاب مختار بالتصويب ينسجّل مستعمل ويقدّم الترفيع بنفس الدرجة', function () {
+    $id = scEmployee();
+    scBaseline($id);
+    $letterId = scLetter($id, '2023-06-01');
+
+    scCorrect($id, 0, '2023-12-01', ['reason_type' => 'appreciation_letter', 'letter_ids' => [$letterId]]);
+
+    $usage = DB::table('appreciation_letter_usage')->where('appreciation_letter_id', $letterId)->first();
+    expect($usage->used_for)->toBe('allowance_correction')
+        ->and((int) $usage->months_credited)->toBe(1)
+        // نفس نتيجة الحالة 30 (الكتاب المتأخر)
+        ->and(scDates($id))->toBe(['2024-12-01', '2025-12-01'])
+        ->and((new \App\Services\EmployeeCalculation\CorrectionOrderService())->candidateLetters(Employee::find($id)))->toBe([]);
+});
+
 // ---------------------------------------------------------------- 5. أوامر إدارية كاملة
 
 test('17 أمر علاوات: القائمة تاخذ المستحقين فقط، والتنفيذ يحدّث المرحلة والراتب والتواريخ', function () {

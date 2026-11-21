@@ -14,6 +14,11 @@
                     تصويب المسار الوظيفي
                 </a>
 
+                @can('hr-correction-orders-create')
+                    <a href="{{ route('hr.correction-orders.create', ['employee_id' => $employee->id]) }}"
+                        class="px-4 py-2 bg-teal-600 text-white rounded hover:bg-teal-700">أمر تصويب</a>
+                @endcan
+
                 <a href="{{ route('hr.appreciation-letters.create.individual', ['employee_id' => $employee->id]) }}"
                     class="px-4 py-2 bg-yellow-500 text-white rounded hover:bg-yellow-600">إضافة كتاب شكر</a>
 
@@ -1048,6 +1053,69 @@
                 </div>
 
             </div>
+
+            {{-- أوامر التصويب --}}
+            @can('hr-correction-orders-index')
+                <div class="bg-white shadow rounded-lg p-6">
+                    <div class="flex items-center justify-between mb-4 border-b pb-2">
+                        <h3 class="text-lg font-semibold">أوامر التصويب</h3>
+                        <div class="flex gap-4 text-sm">
+                            @can('hr-correction-orders-create')
+                                <a href="{{ route('hr.correction-orders.create', ['employee_id' => $employee->id]) }}" class="text-teal-700 hover:text-teal-900 font-semibold">+ أمر تصويب جديد</a>
+                            @endcan
+                            @if ($correctionOrders->count() >= 10)
+                                <a href="{{ route('hr.correction-orders.index', ['employee_id' => $employee->id]) }}" class="text-blue-600 hover:text-blue-900">عرض الكل</a>
+                            @endif
+                        </div>
+                    </div>
+
+                    @if ($correctionOrders->count() > 0)
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200 text-sm">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-3 py-2 text-right text-gray-500">الاستحقاق المصوَّب</th>
+                                        <th class="px-3 py-2 text-right text-gray-500">من ← إلى</th>
+                                        <th class="px-3 py-2 text-right text-gray-500">السبب</th>
+                                        <th class="px-3 py-2 text-right text-gray-500">الزحف</th>
+                                        <th class="px-3 py-2 text-right text-gray-500">العدد والتاريخ</th>
+                                        <th class="px-3 py-2 text-right text-gray-500"></th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100">
+                                    @foreach ($correctionOrders as $correction)
+                                        @php $anchor = $correction->anchorLine(); @endphp
+                                        <tr>
+                                            <td class="px-3 py-2">{{ $anchor?->event_label }} ({{ $anchor?->from_label }} ← {{ $anchor?->to_label }})</td>
+                                            <td class="px-3 py-2 whitespace-nowrap">
+                                                {{ $anchor?->old_date?->format('Y-m-d') }} ← <span class="font-semibold">{{ $anchor?->new_date?->format('Y-m-d') }}</span>
+                                            </td>
+                                            <td class="px-3 py-2">{{ $correction->reason_label }}</td>
+                                            <td class="px-3 py-2">{{ max(0, $correction->lines->count() - 1) }} استحقاق</td>
+                                            <td class="px-3 py-2">
+                                                @if ($correction->isIssued())
+                                                    {{ $correction->order_number }} في {{ $correction->order_date?->format('Y-m-d') }}
+                                                @else
+                                                    <span class="text-amber-700">غير صادر</span>
+                                                @endif
+                                            </td>
+                                            <td class="px-3 py-2 whitespace-nowrap space-x-2 space-x-reverse">
+                                                @can('hr-correction-orders-show')
+                                                    <a href="{{ route('hr.correction-orders.show', $correction->id) }}" class="text-blue-600 hover:text-blue-900">عرض</a>
+                                                    <a href="{{ route('hr.correction-orders.print', $correction->id) }}" target="_blank" class="text-gray-700 hover:text-gray-900">طباعة</a>
+                                                    <a href="{{ route('hr.correction-orders.excel', $correction->id) }}" class="text-green-700 hover:text-green-900">Excel</a>
+                                                @endcan
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @else
+                        <p class="text-gray-500 text-center py-6">لا توجد أوامر تصويب لهذا الموظف</p>
+                    @endif
+                </div>
+            @endcan
 
             {{-- آخر الحركات --}}
             <div class="bg-white shadow rounded-lg p-6">

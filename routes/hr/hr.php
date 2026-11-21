@@ -16,6 +16,7 @@ use App\Http\Controllers\HR\AbsenceController;
 use App\Http\Controllers\HR\RecalculationMonitorController;
 use App\Http\Controllers\HR\AccelerationManagementController;
 use App\Http\Controllers\Hr\AccelerationImportController;
+use App\Http\Controllers\Hr\CorrectionOrderController;
 use App\Http\Controllers\HR\TrainingCourseController;
 use App\Http\Controllers\HR\SalaryScaleController;
 
@@ -961,5 +962,35 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 Route::post('/entry/{entry}/recalculate', [\App\Http\Controllers\HR\CareerTimelineController::class, 'recalculate'])
                         ->middleware('permission:hr-career-timeline-recalculate')
                         ->name('entry.recalculate');
+        });
+
+        // ========== أوامر التصويب: تصويب تاريخ استحقاق منفّذ وزحف اللي بعده ==========
+        Route::prefix('correction-orders')->name('correction-orders.')->group(function () {
+                Route::get('/', [CorrectionOrderController::class, 'index'])
+                        ->middleware('permission:hr-correction-orders-index')
+                        ->name('index');
+                // معاينة بـ ?preview=1 (تطبيق + إعادة حساب داخل transaction يتراجع)
+                Route::get('/create', [CorrectionOrderController::class, 'create'])
+                        ->middleware('permission:hr-correction-orders-create')
+                        ->name('create');
+                Route::post('/', [CorrectionOrderController::class, 'store'])
+                        ->middleware('permission:hr-correction-orders-create')
+                        ->name('store');
+                Route::get('/{id}', [CorrectionOrderController::class, 'show'])
+                        ->whereNumber('id')
+                        ->middleware('permission:hr-correction-orders-show')
+                        ->name('show');
+                Route::put('/{id}', [CorrectionOrderController::class, 'update'])
+                        ->whereNumber('id')
+                        ->middleware('permission:hr-correction-orders-create')
+                        ->name('update');
+                Route::get('/{id}/print', [CorrectionOrderController::class, 'print'])
+                        ->whereNumber('id')
+                        ->middleware('permission:hr-correction-orders-show')
+                        ->name('print');
+                Route::get('/{id}/excel', [CorrectionOrderController::class, 'excel'])
+                        ->whereNumber('id')
+                        ->middleware('permission:hr-correction-orders-show')
+                        ->name('excel');
         });
 });

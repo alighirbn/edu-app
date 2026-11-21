@@ -422,6 +422,12 @@ class AppreciationLetterController extends Controller
             $validated['order_date'] ?? null
         );
 
+        // نجح التطبيق: انخلق أمر تصويب، فنفتحه للطباعة
+        if ($result['success'] && auth()->user()->can('hr-correction-orders-show')) {
+            return redirect()->route('hr.correction-orders.show', $result['correction_order_id'])
+                ->with('success', $result['message']);
+        }
+
         return redirect()->route('hr.appreciation-letters.employee', [
             'employeeId' => $employee->id,
             'year' => \Carbon\Carbon::parse($letter->letter_date)->year,

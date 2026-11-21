@@ -140,6 +140,24 @@
                     </div>
                 </a>
 
+                {{-- أوامر التصويب --}}
+                @can('hr-correction-orders-index')
+                    <a href="{{ route('hr.correction-orders.index') }}"
+                        class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition">
+                        <div class="p-6">
+                            <h3 class="text-lg font-semibold mb-4 border-b pb-2">
+                                📝 أوامر التصويب
+                            </h3>
+                            <div class="space-y-2 text-sm text-gray-700">
+                                <p>• تصويب تاريخ استحقاق علاوة أو ترفيع منفّذ (كتاب شكر، إجازة، خطأ أو نقص).</p>
+                                <p>• زحف العلاوات والترفيعات المنفّذة اللاحقة تلقائياً.</p>
+                                <p>• الدرجة والمرحلة وتاريخ الاستحقاق قبل التصويب وبعده.</p>
+                                <p>• طباعة الأمر وتصديره Excel.</p>
+                            </div>
+                        </div>
+                    </a>
+                @endcan
+
                 {{-- كتب الشكر --}}
                 <a href="{{ route('hr.appreciation-letters.index') }}"
                     class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition">

@@ -78,6 +78,13 @@
     </a>
 @endcan
 
+{{-- أوامر التصويب --}}
+@can('hr-correction-orders-index')
+    <a href="{{ route('hr.correction-orders.index') }}" class="mx-2">
+        أوامر التصويب
+    </a>
+@endcan
+
 {{-- تصحيح بيانات الموظفين --}}
 @can('hr-employee-data-correction-index')
     <a href="{{ route('hr.employee-data-correction.index') }}" class="mx-2">

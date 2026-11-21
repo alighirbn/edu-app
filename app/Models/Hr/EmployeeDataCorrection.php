@@ -35,6 +35,8 @@ class EmployeeDataCorrection extends Model
         'job_grade_date' => 'تاريخ دخول الدرجة',
         'career_stage_date' => 'تاريخ دخول المرحلة',
         'nominal_salary' => 'الراتب الاسمي',
+        'late_appreciation_letter' => 'كتاب شكر متأخر',
+        'correction_order' => 'أمر تصويب',
     ];
 
     /**
