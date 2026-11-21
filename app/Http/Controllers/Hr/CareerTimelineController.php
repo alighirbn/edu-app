@@ -4,8 +4,6 @@ namespace App\Http\Controllers\HR;
 
 use App\Http\Controllers\Controller;
 use App\Models\Basic\Employee\Employee;
-use App\Models\Basic\Employee\Job_Grade;
-use App\Models\Basic\Employee\Career_Stage;
 use App\Models\Basic\Facility\Facility;
 use App\Models\HR\EmployeeCareerTimeline;
 use App\Services\EmployeeCalculation\CareerTimelineService;
@@ -14,7 +12,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\View\View;
 
 /**
- * Controller للمسار الوظيفي للموظف
+ * Controller للمسار الوظيفي للموظف: عرض فقط.
+ * تصويب تواريخ الاستحقاق من أوامر التصويب (CorrectionOrderController)،
+ * وتصحيح الدرجة والمرحلة وتاريخ الدرجة من تصحيح البيانات (EmployeeDataCorrectionController).
  */
 class CareerTimelineController extends Controller
 {
@@ -117,90 +117,6 @@ class CareerTimelineController extends Controller
     }
 
     /**
-     * تصحيح مرحلة معينة
-     */
-    public function correct(Request $request, EmployeeCareerTimeline $entry): JsonResponse
-    {
-        $validated = $request->validate([
-            // حقول الدرجة والمرحلة
-            'to_job_grade' => 'nullable|exists:job_grade,id',
-            'to_career_stage' => 'nullable|exists:career_stage,id',
-            'start_date' => 'nullable|date',
-            'imported_job_grade_date' => 'nullable|date',
-            // حقول كتب الشكر والتأخير
-            'appreciation_months_credited' => 'nullable|integer|min:0|max:12',
-            'appreciation_letters_count' => 'nullable|integer|min:0',
-            'appreciation_letters_details' => 'nullable|array',
-            'penalty_delay_months' => 'nullable|integer|min:0',
-            'leave_delay_months' => 'nullable|integer|min:0',
-            'absence_delay_days' => 'nullable|integer|min:0',
-            'correction_notes' => 'nullable|string|max:500',
-        ]);
-
-        $result = $this->timelineService->correctStage($entry->id, $validated);
-
-        if ($result['success']) {
-            // إعادة تحميل بيانات الموظف لإرجاع التواريخ المحدثة
-            $employee = $entry->employee->fresh();
-            $updatedEntry = $entry->fresh();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'تم تصحيح المرحلة وإعادة حساب المراحل اللاحقة',
-                'updated_entries' => $result['cascade_result']['updated_count'] ?? 0,
-                'employee_dates' => [
-                    'next_allowance_date' => $employee->next_allowance_date?->format('Y-m-d'),
-                    'next_promotion_date' => $employee->next_promotion_date?->format('Y-m-d'),
-                    'career_stage_date' => $employee->career_stage_date?->format('Y-m-d'),
-                    'job_grade_date' => $employee->job_grade_date?->format('Y-m-d'),
-                ],
-                'entry' => [
-                    'id' => $updatedEntry->id,
-                    'original_eligibility_date' => $updatedEntry->original_eligibility_date?->format('Y-m-d'),
-                    'adjusted_eligibility_date' => $updatedEntry->adjusted_eligibility_date?->format('Y-m-d'),
-                ],
-            ]);
-        }
-
-        return response()->json([
-            'success' => false,
-            'message' => 'فشل في تصحيح المرحلة',
-            'error' => $result['error'],
-        ], 500);
-    }
-
-    /**
-     * إعادة حساب من مرحلة معينة (Cascade)
-     */
-    public function recalculate(EmployeeCareerTimeline $entry): JsonResponse
-    {
-        $result = $this->timelineService->cascadeRecalculate($entry->id);
-
-        if ($result['success']) {
-            // إعادة تحميل بيانات الموظف لإرجاع التواريخ المحدثة
-            $employee = $entry->employee->fresh();
-
-            return response()->json([
-                'success' => true,
-                'message' => $result['message'],
-                'updated_count' => $result['updated_count'],
-                'employee_dates' => [
-                    'next_allowance_date' => $employee->next_allowance_date?->format('Y-m-d'),
-                    'next_promotion_date' => $employee->next_promotion_date?->format('Y-m-d'),
-                    'career_stage_date' => $employee->career_stage_date?->format('Y-m-d'),
-                    'job_grade_date' => $employee->job_grade_date?->format('Y-m-d'),
-                ],
-            ]);
-        }
-
-        return response()->json([
-            'success' => false,
-            'message' => 'فشل في إعادة الحساب',
-            'error' => $result['error'],
-        ], 500);
-    }
-
-    /**
      * الحصول على ملخص المسار الوظيفي
      */
     public function summary(Employee $employee): JsonResponse
@@ -210,67 +126,6 @@ class CareerTimelineController extends Controller
         return response()->json([
             'success' => true,
             'summary' => $summary,
-        ]);
-    }
-
-    /**
-     * الحصول على كتب الشكر المتاحة للموظف في مرحلة معينة
-     */
-    public function getAvailableLetters(EmployeeCareerTimeline $entry): JsonResponse
-    {
-        $employee = $entry->employee;
-
-        // كتب الشكر المستخدمة حالياً في هذه المرحلة
-        $currentLetterIds = collect($entry->appreciation_letters_details ?? [])
-            ->pluck('letter_id')
-            ->toArray();
-
-        // كتب الشكر المستخدمة في مراحل أخرى (للعلاوة أو الترفيع)
-        $usedInOtherStages = \App\Models\HR\AppreciationLetterUsage::where('employee_id', $employee->id)
-            ->whereIn('used_for', ['allowance', 'promotion', 'allowance_correction', 'promotion_correction'])
-            ->pluck('appreciation_letter_id')
-            ->toArray();
-
-        // كتب صادرة خلال إجازة لا تمنح قدم (معين متفرغ): تظهر بس ما تنختار
-        $noCreditPeriods = \App\Models\HR\EmployeeLeave::noAppreciationCreditPeriods([$employee->id])[$employee->id] ?? [];
-
-        // كتاب رئيس وزراء بعد أول كتابين بالخدمة = شهر
-        $effectivePm = \App\Models\HR\AppreciationLetter::effectivePmLetterIds([$employee])[$employee->id] ?? [];
-
-        // جلب جميع كتب الشكر الصادرة للموظف
-        $letters = \App\Models\HR\AppreciationLetter::where('status', 'issued')
-            ->orderBy('letter_date', 'desc')
-            ->get()
-            ->filter(function ($letter) use ($employee) {
-                return $letter->appliesToEmployee($employee);
-            })
-            ->map(function ($letter) use ($employee, $currentLetterIds, $usedInOtherStages, $noCreditPeriods, $effectivePm) {
-                $months = $letter->creditMonthsFor($employee, $effectivePm);
-                $isSelected = in_array($letter->id, $currentLetterIds);
-                $isUsedElsewhere = in_array($letter->id, $usedInOtherStages) && !$isSelected;
-
-                return [
-                    'id' => $letter->id,
-                    'letter_number' => $letter->letter_number,
-                    'letter_date' => $letter->letter_date?->format('Y-m-d'),
-                    'title' => $letter->title,
-                    'type' => $letter->type,
-                    'letter_category' => $letter->letter_category,
-                    'category_name' => $letter->letter_category === 'prime_minister'
-                        ? ($months === 6 ? 'رئيس الوزراء' : 'رئيس الوزراء (زايد عن الحد - شهر)')
-                        : 'اعتيادي',
-                    'months' => $months,
-                    'is_selected' => $isSelected,
-                    'is_used_elsewhere' => $isUsedElsewhere,
-                    'no_credit_leave' => !$isSelected && \App\Models\HR\EmployeeLeave::dateInPeriods($letter->letter_date, $noCreditPeriods),
-                ];
-            })
-            ->values();
-
-        return response()->json([
-            'success' => true,
-            'letters' => $letters,
-            'current_details' => $entry->appreciation_letters_details ?? [],
         ]);
     }
 
@@ -332,25 +187,6 @@ class CareerTimelineController extends Controller
                 'previous_stage' => $entry->previousStage()?->only(['id', 'sequence_number', 'event_type']),
                 'next_stage' => $entry->nextStage()?->only(['id', 'sequence_number', 'event_type']),
             ],
-        ]);
-    }
-
-    /**
-     * الحصول على بيانات نموذج التصويب (الدرجات والمراحل)
-     */
-    public function getCorrectionFormData(): JsonResponse
-    {
-        $jobGrades = Job_Grade::orderBy('id')->get()->map(function ($grade) {
-            return ['id' => $grade->id, 'name' => $grade->job_grade];
-        });
-        $careerStages = Career_Stage::orderBy('id')->get()->map(function ($stage) {
-            return ['id' => $stage->id, 'name' => $stage->career_stage];
-        });
-
-        return response()->json([
-            'success' => true,
-            'job_grades' => $jobGrades,
-            'career_stages' => $careerStages,
         ]);
     }
 }

@@ -29,7 +29,7 @@ class AppreciationService
         // 1. حساب أشهر القدم من الكتب المستخدمة للعلاوات في نفس الدرجة
         $usedMonthsInGrade = AppreciationLetterUsage::where('employee_id', $employee->id)
             ->where('used_at_grade', $employee->job_grade_id)
-            // allowance_correction = كتب انصرفت بعلاوة سابقة بنفس الدرجة عن طريق تصويب المسار
+            // allowance_correction = كتب انصرفت بعلاوة سابقة بنفس الدرجة عن طريق أمر تصويب (أو تصويب المسار القديم)
             ->whereIn('used_for', ['allowance', 'allowance_correction'])
             ->sum('months_credited');
 

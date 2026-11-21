@@ -920,7 +920,7 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 ->middleware('permission:hr-dashboard')
                 ->name('salary-scale.index');
 
-        // ========== المسار الوظيفي - Career Timeline ==========
+        // ========== المسار الوظيفي - Career Timeline (عرض فقط؛ التصويب من أوامر التصويب) ==========
         Route::prefix('career-timeline')->name('career-timeline.')->group(function () {
 
                 // صفحة البحث عن الموظفين
@@ -938,30 +938,11 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                         ->middleware('permission:hr-career-timeline-show')
                         ->name('summary');
 
-                // بيانات نموذج التصويب (الدرجات والمراحل)
-                Route::get('/correction-form-data', [\App\Http\Controllers\HR\CareerTimelineController::class, 'getCorrectionFormData'])
-                        ->middleware('permission:hr-career-timeline-correct')
-                        ->name('correction-form-data');
-
                 // عرض تفاصيل مرحلة معينة
                 Route::get('/entry/{entry}', [\App\Http\Controllers\HR\CareerTimelineController::class, 'showEntry'])
                         ->middleware('permission:hr-career-timeline-show')
                         ->name('entry.show');
 
-                // تصحيح مرحلة معينة (يغيّر بيانات الموظف)
-                Route::put('/entry/{entry}/correct', [\App\Http\Controllers\HR\CareerTimelineController::class, 'correct'])
-                        ->middleware('permission:hr-career-timeline-correct')
-                        ->name('entry.correct');
-
-                // الحصول على كتب الشكر المتاحة لمرحلة معينة
-                Route::get('/entry/{entry}/available-letters', [\App\Http\Controllers\HR\CareerTimelineController::class, 'getAvailableLetters'])
-                        ->middleware('permission:hr-career-timeline-correct')
-                        ->name('entry.available-letters');
-
-                // إعادة حساب من مرحلة معينة (Cascade، يغيّر بيانات الموظف)
-                Route::post('/entry/{entry}/recalculate', [\App\Http\Controllers\HR\CareerTimelineController::class, 'recalculate'])
-                        ->middleware('permission:hr-career-timeline-recalculate')
-                        ->name('entry.recalculate');
         });
 
         // ========== أوامر التصويب: تصويب تاريخ استحقاق منفّذ وزحف اللي بعده ==========

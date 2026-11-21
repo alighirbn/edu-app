@@ -198,3 +198,18 @@ test('the employee details page lists the employee correction orders and offers 
         ->assertSee(route('hr.correction-orders.show', $order->id), false)
         ->assertSee(route('hr.correction-orders.create', ['employee_id' => $this->employeeId]), false);
 });
+
+test('the career timeline is view only and points to correction orders', function () {
+    Permission::findOrCreate('hr-career-timeline-show');
+    $this->user->givePermissionTo('hr-career-timeline-show');
+
+    $this->actingAs($this->user)->get(route('hr.career-timeline.show', $this->employeeId))
+        ->assertOk()
+        ->assertDontSee('openCorrectionModal')
+        ->assertDontSee('حفظ التصويب')
+        ->assertSee(route('hr.correction-orders.create', ['employee_id' => $this->employeeId]), false);
+
+    foreach (['entry.correct', 'entry.recalculate', 'entry.available-letters', 'correction-form-data'] as $name) {
+        expect(\Illuminate\Support\Facades\Route::has("hr.career-timeline.{$name}"))->toBeFalse();
+    }
+});

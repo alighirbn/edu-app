@@ -288,8 +288,7 @@ class Permission_Seeder extends Seeder
             'hr-employee-import-delete',
             'hr-career-timeline-index',
             'hr-career-timeline-show',
-            'hr-career-timeline-correct',
-            'hr-career-timeline-recalculate',
+            // hr-career-timeline-correct/recalculate انشالت: المسار عرض فقط (2026_11_21_000003)
             'hr-appreciation-apply-late', // migration: 2026_11_17_000002_add_late_appreciation_letter_permission
             'hr-correction-orders-index', // migration: 2026_11_21_000002_add_correction_order_permissions
             'hr-correction-orders-show',

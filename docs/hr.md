@@ -53,7 +53,6 @@
 | الأمر الإداري / القائمة | `AdministrativeOrder` + `AdministrativeOrderDetail` | علاوات أو ترفيعات جماعية |
 | المحضر / القرار | protocol / decision | مراحل أمر الترفيع |
 | المسار الوظيفي | `EmployeeCareerTimeline` · `CareerTimelineService` | سجل المراحل |
-| تصويب المرحلة | `correctStage` → `cascadeRecalculate` | تصحيح مرحلة بالمسار |
 | أمر التصويب | `CorrectionOrder` + `CorrectionOrderLine` · `CorrectionOrderService` | تصويب تاريخ استحقاق **منفّذ** وزحف اللي بعده، ينطبع وينصدّر Excel (§4.8) |
 | الاستحقاقات المنفّذة | `ExecutedEventsService::events` | سجلات العلاوة والترفيع + بداية المرحلة وقت الاستيراد (pseudo) |
 | تصحيح البيانات | `EmployeeDataCorrection` | سجل كل تعديل يدوي |
@@ -112,7 +111,7 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 | أوامر إدارية | `administrative-orders.*` | `AdministrativeOrderController` | `AdministrativeOrderService` | AdministrativeOrder(+Detail), RecalculationLock | `ExecuteAdministrativeOrderJob` |
 | احتساب شهادة | `academic-placement.*` | `AcademicPlacementController` | `AcademicPlacementOrderService`, `AcademicPlacementService` | AcademicPlacementOrder/Detail/History | — |
 | تسريع | `acceleration.*`, `acceleration-import.*` | `AccelerationManagementController`, `AccelerationImportController` | `AccelerationService`, `AcademicPlacementOrderService` | AcademicPlacementAcceleration, EmployeeAccelerationImport | — |
-| مسار وظيفي | `career-timeline.*` | `CareerTimelineController` | `CareerTimelineService` | EmployeeCareerTimeline | — |
+| مسار وظيفي (عرض فقط) | `career-timeline.*` | `CareerTimelineController` | `CareerTimelineService` | EmployeeCareerTimeline | — |
 | تصحيح بيانات | `employee-data-correction.*` | `EmployeeDataCorrectionController` | `EmployeeRecalculationService` | EmployeeDataCorrection | — |
 | استيراد Excel | `employee-import.*` | `EmployeeImportController` | `EmployeeImportService` | EmployeeImportLog/Source | `ImportEmployeesJob` |
 | مراقبة الحساب | `monitor.*` | `RecalculationMonitorController` | (مباشرة على `jobs`/`failed_jobs`) | RecalculationLock | — |
@@ -184,7 +183,7 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 
 ### 4.4 كتب الشكر
 - الاعتيادي = شهر، رئيس الوزراء = 6 أشهر. الحد: 3 اعتيادي بدون PM، أو 6+2 مع PM واحد، أو 12 مع اثنين.
-- **كتب PM المؤثرة كتابين بس طيلة الخدمة** (`AppreciationLetter::PM_EFFECTIVE_LIMIT`): أول كتابين صادرين حسب `letter_date` (ثم id)، فردي وجماعي، **والكل يستهلك** (مستعمل لعلاوة/ترفيع/إلغاء عقوبة/`pre_import`، قبل المرحلة، أو خلال إجازة بدون قدم). الثالث وما بعده **يُعامل اعتيادي (شهر)** ويدخل بحد الاعتيادي. المصدر الوحيد `AppreciationLetter::effectivePmLetterIds` + `creditMonthsFor`/`isEffectivePmFor`؛ مطبّق بـ `AppreciationService` (`calculateAdvancementMonths`/`ForYear`، `getEmployeeAppreciationLetters` يرجع `credit_months` الفعلي و`pm_over_limit`، و`getAvailablePm/Regular*` تفلتر على `credit_months` مو التصنيف)، و`LateAppreciationLetterService` (أشهر الكتاب، وكتب الحدث تنعدّ PM بـ `months_credited = 6`)، ومنتقي كتب تصويب المسار. **أي مسار جديد يحسب أشهر كتاب لازم يستعمل `creditMonthsFor` مو `letter_category`.** حالات 35–36 بـ `HrScenarioTest`.
+- **كتب PM المؤثرة كتابين بس طيلة الخدمة** (`AppreciationLetter::PM_EFFECTIVE_LIMIT`): أول كتابين صادرين حسب `letter_date` (ثم id)، فردي وجماعي، **والكل يستهلك** (مستعمل لعلاوة/ترفيع/إلغاء عقوبة/`pre_import`، قبل المرحلة، أو خلال إجازة بدون قدم). الثالث وما بعده **يُعامل اعتيادي (شهر)** ويدخل بحد الاعتيادي. المصدر الوحيد `AppreciationLetter::effectivePmLetterIds` + `creditMonthsFor`/`isEffectivePmFor`؛ مطبّق بـ `AppreciationService` (`calculateAdvancementMonths`/`ForYear`، `getEmployeeAppreciationLetters` يرجع `credit_months` الفعلي و`pm_over_limit`، و`getAvailablePm/Regular*` تفلتر على `credit_months` مو التصنيف)، و`LateAppreciationLetterService` (أشهر الكتاب، وكتب الحدث تنعدّ PM بـ `months_credited = 6`)، و`CorrectionOrderService::candidateLetters` (عبر `getEmployeeAppreciationLetters`). **أي مسار جديد يحسب أشهر كتاب لازم يستعمل `creditMonthsFor` مو `letter_category`.** حالات 35–36 بـ `HrScenarioTest`.
 - **بس `status = issued` تنحسب أو تنستعمل** (`AppreciationLetter::issued()`) بكل حسابات `AppreciationService` وبإلغاء العقوبة. `getEmployeeAppreciationLetters` يرجع المسودات للعرض، و`getAvailable*Letters` تفلترها.
 - **الكتاب يُستخدم مرة وحدة:** أي سجل `AppreciationLetterUsage` للموظف = مستعمل. `regularUsages`/`pmUsages` (deprecated) = `usages()`.
 - **بالترفيع** (`calculateAdvancementMonthsForPromotion`) = `months_credited` للكتب المستعملة للعلاوات **بنفس الدرجة** + غير المستعملة من `career_stage_date`، أقصاه 12. يعني الكتاب اللي قدّم العلاوة يقدّم الترفيع هم.
@@ -202,7 +201,7 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 ### 4.5 العقوبات، الإجازات، الغيابات
 - **العقوبات:** تُطبَّق **الأشد فقط** (المادة 9 ثانياً)، مو المجموع. الإلغاء بالشكر (المادة 21): لفت نظر = كتاب واحد، إنذار = كتابين، فقط إذا `can_be_cancelled_by_appreciation`. الدرجة والمرحلة وقت العقوبة تُحفظ ويُفلتر عليها، والـ `null` القديم يدخل بالفلترة.
 - **الإجازة:** ما تأثر إلا **بعد الانفكاك**، والمباشرة تحدد نهايتها. التأثير حسب `affects_service`. المدة بـ `diffInMonths` (أشهر كاملة، الكسر ينشال) — شوف §6.
-- **كتب الشكر خلال إجازة `appreciation_credit = false`** (المعين المتفرغ، `affects_service = none`): الكتاب اللي تاريخه من الانفكاك لحد قبل يوم المباشرة (بدون مباشرة = مفتوحة، والملغاة ما تدخل) **ما يمنح قدم** للعلاوة ولا للترفيع، فردي وجماعي، **بس يلغي العقوبات**. الفترات من `EmployeeLeave::noAppreciationCreditPeriods` و`dateInPeriods`، ومطبّقة بـ `AppreciationService` (`calculateAdvancementMonths`/`ForYear`، `getEmployeeAppreciationLetters` يعلّم `no_credit_leave` و`getAvailable*Letters` تستبعده، `getUnusedLettersCountBatch`)، و`LateAppreciationLetterService::plan` (`no_credit_leave`)، ومنتقي كتب تصويب المسار. **أي مسار جديد يحسب كتب شكر لازم يستعملها.** تغيير الخاصية بنوع الإجازة يعيد حساب أصحاب الإجازات المنفكّة منه. حالات 32–34 بـ `HrScenarioTest`.
+- **كتب الشكر خلال إجازة `appreciation_credit = false`** (المعين المتفرغ، `affects_service = none`): الكتاب اللي تاريخه من الانفكاك لحد قبل يوم المباشرة (بدون مباشرة = مفتوحة، والملغاة ما تدخل) **ما يمنح قدم** للعلاوة ولا للترفيع، فردي وجماعي، **بس يلغي العقوبات**. الفترات من `EmployeeLeave::noAppreciationCreditPeriods` و`dateInPeriods`، ومطبّقة بـ `AppreciationService` (`calculateAdvancementMonths`/`ForYear`، `getEmployeeAppreciationLetters` يعلّم `no_credit_leave` و`getAvailable*Letters` تستبعده، `getUnusedLettersCountBatch`)، و`LateAppreciationLetterService::plan` (`no_credit_leave`)، و`CorrectionOrderService::candidateLetters`. **أي مسار جديد يحسب كتب شكر لازم يستعملها.** تغيير الخاصية بنوع الإجازة يعيد حساب أصحاب الإجازات المنفكّة منه. حالات 32–34 بـ `HrScenarioTest`.
 - **الغياب:** الأيام ÷ 30 يتقرّب للأعلى، مع استثناء `excluded_dates`.
 
 ### 4.6 احتساب الشهادة والتسريع (قرار 103)
@@ -212,11 +211,12 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 4. **التنفيذ** (`executeAcceleration`): يحتاج `eligible` + **دورة مكتملة**. بعدها `career_stage_date = eligibility_date`، `job_grade_date = eligibility_date − (stage − 1) سنة`، العنوان من `JobTitleRule` بنفس الفئة، ثم `recalculateFutureDates`.
 5. **طول ما التسريع نشط ماكو علاوة ولا ترفيع** (`hasActiveAcceleration` → `null`).
 
-### 4.7 تصويب المسار الوظيفي (`correctStage` → `cascadeRecalculate` → `updateEmployeeDates`)
-- `updateEmployeeDates` ينقل للموظف من المرحلة الحالية: الدرجة، المرحلة، الراتب، `career_stage_date`. **`job_grade_date`** من آخر ترفيع بالمسار، وإلا `imported_job_grade_date` لنقطة البداية، وإلا يبقى. **لا تكتب تاريخ المرحلة بمكان تاريخ الدرجة.** بعدها التواريخ القادمة بنفس دوال إعادة الحساب، **حتى لو فارغة**.
-- كتب الشكر المختارة بتصويب **المرحلة الحالية** ما تنسجّل مستعملة (تنصرف عند تنفيذ الأمر). بمرحلة سابقة تنسجّل `allowance_correction`/`promotion_correction`، و`allowance_correction` ينحسب للترفيع بنفس الدرجة.
-- `createInitialBaseline` (بعد الاستيراد) **ما يكتب** التواريخ القادمة؛ إعادة الحساب قبله هي المصدر.
-- مثبّت بحالات 21–24 بـ `HrScenarioTest`.
+### 4.7 المسار الوظيفي (عرض فقط)
+- `EmployeeCareerTimeline` سجل مراحل للعرض (`career-timeline.index/show/summary/entry.show`). **ما يدخل بالحساب**: العلاوة تبدأ من `AllowanceHistory` ثم `career_stage_date`، والترفيع من `PromotionHistory` ثم `job_grade_date`.
+- **التصويب منه انشال (2026-11-21)** مع `correctStage`/`cascadeRecalculate`/`updateEmployeeDates` وصلاحيتي `hr-career-timeline-correct/recalculate` (migration `2026_11_21_000003`). السبب: كان يغيّر المسار و`career_stage_date` بس، **مو سجلات العلاوة والترفيع**، فالموظف اللي عنده علاوة منفّذة بالنظام تصويبه ما يأثر على استحقاقه الجاي، وما كان يطلع وثيقة.
+- البديل: تواريخ الاستحقاقات المنفّذة **بأمر التصويب** (§4.8)، والدرجة/المرحلة/`job_grade_date` من **تصحيح البيانات** (`employee-data-correction`).
+- `is_corrected`/`correction_notes` بالمداخل القديمة تبقى معروضة. سجلات `allowance_correction`/`promotion_correction` القديمة تبقى تنحسب.
+- `createInitialBaseline` (بعد الاستيراد) **ما يكتب** التواريخ القادمة؛ إعادة الحساب قبله هي المصدر. `ExecutedEventsService::shift` يحدّث نقطة البداية ومداخل المسار عند أمر التصويب.
 
 ### 4.8 أمر التصويب (`CorrectionOrderService`، صفحات `hr.correction-orders.*`)
 الدائرة تصدر أمر تصويب لموظف لما يطلع تاريخ استحقاق **منفّذ** غلط: كتاب شكر ما انحسب (اعتيادي أو رئيس وزراء)، إجازة ما انحسبت، كتاب انحسب وهو خطأ، خطأ أو نقص. الأسباب ثابتة بـ `CorrectionOrder::REASONS` (اسم بالقائمة + عبارة الديباجة).
@@ -325,9 +325,8 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 
 1. **مدة الإجازة مقابل الغياب:** الإجازة بـ `diffInMonths` (أشهر كاملة، 24 يوم = صفر)، والغياب أيام ÷ 30 للأعلى (24 يوم = شهر). مو مصلَّح لأنه قرار قانوني.
 2. **كتاب شكر بالدرجة الحالية قبل دخول المرحلة الحالية وغير مستعمل:** ما ينحسب لا للعلاوة ولا للترفيع (حالة 06 بـ `HrScenarioTest`). على `edu` الموظف #110 عنده كتاب مسجّل `pre_import`؛ إذا الجواب "ينحسب للعلاوة الجاية"، احذف سجله.
-3. **أرقام التصويب اليدوية** (أشهر شكر/عقوبة/إجازة/غياب بدون سجلات) تأثر على تاريخ المرحلة بالمسار بس، **مو على تواريخ الموظف**.
-4. **عقوبة مستوردة من رقم:** التاريخ ورقم الأمر مستنتجين، يحتاج تدقيق.
-5. **أمر تصويب لكتاب انحسب خطأ:** الأمر يأخّر التواريخ، بس سجل استخدام الكتاب (`months_credited`) يبقى، فيدخل بقدم الترفيع القادم بنفس الدرجة. يحتاج قرار: يتصفّر سجل الاستخدام بالأمر؟
+3. **عقوبة مستوردة من رقم:** التاريخ ورقم الأمر مستنتجين، يحتاج تدقيق.
+4. **أمر تصويب لكتاب انحسب خطأ:** الأمر يأخّر التواريخ، بس سجل استخدام الكتاب (`months_credited`) يبقى، فيدخل بقدم الترفيع القادم بنفس الدرجة. يحتاج قرار: يتصفّر سجل الاستخدام بالأمر؟
 
 ## 11. حالة البيانات على `edu` (لقطة 2026-11-18، تتقادم)
 - 155 موظف مستورد. مقارنة الاستيراد مع `أستحقاق جديد`: 148/155. الباقي معروف: 13 (كتاب بدون رقم)، 88 (كتاب مكرر)، 110 (سؤال §10.2)، 136/143/147 (الملف ما يحسب كتبهم، سؤال مفتوح)، 156 (قطع إجازة، إدخال يدوي).

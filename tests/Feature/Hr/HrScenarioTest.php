@@ -436,7 +436,8 @@ test('20 خلص علاواته ووصل حد شهادته: يكمل بالعلا
         ->and($service->getEligibleEmployeesForPromotion([$id])['employees'])->toHaveCount(0);
 });
 
-// ---------------------------------------------------------------- 4.2 تصويب المسار الوظيفي
+// ---------------------------------------------------------------- مساعدات المسار الوظيفي (نقطة بداية المستورد)
+// الحالات 21–24 كانت لتصويب المسار، وانشال (2026-11-21): التصويب صار بأمر التصويب (37–43).
 
 function scBaseline(int $employeeId): \App\Models\HR\EmployeeCareerTimeline
 {
@@ -448,59 +449,6 @@ function scGradeDate(int $employeeId): string
 {
     return Carbon::parse(Employee::findOrFail($employeeId)->job_grade_date)->toDateString();
 }
-
-test('21 زر إعادة الحساب بالمسار ما يغيّر تاريخ الدرجة', function () {
-    $id = scEmployee();
-    $baseline = scBaseline($id);
-
-    (new \App\Services\EmployeeCalculation\CareerTimelineService())->cascadeRecalculate($baseline->id);
-
-    // قبل الإصلاح: تاريخ الدرجة يصير تاريخ المرحلة (2024-01-01) والترفيع ينزاح سنتين
-    expect(scGradeDate($id))->toBe('2022-01-01')
-        ->and(scDates($id))->toBe(['2025-01-01', '2026-01-01']);
-});
-
-test('22 تصويب تاريخ الحصول على الدرجة ينحفظ ويغيّر الترفيع', function () {
-    $id = scEmployee();
-    $baseline = scBaseline($id);
-
-    (new \App\Services\EmployeeCalculation\CareerTimelineService())
-        ->correctStage($baseline->id, ['imported_job_grade_date' => '2021-06-01']);
-
-    expect(scGradeDate($id))->toBe('2021-06-01')
-        ->and(Carbon::parse(Employee::find($id)->next_promotion_date)->toDateString())->toBe('2025-06-01');
-});
-
-test('23 كتب شكر مختارة بتصويب المرحلة الحالية تنحسب للعلاوة القادمة، ما تضيع', function () {
-    $id = scEmployee();
-    $letter = scLetter($id, '2024-03-01');
-    $baseline = scBaseline($id);
-    expect(scDates($id)[0])->toBe('2024-12-01'); // الكتاب يقدّم شهر
-
-    (new \App\Services\EmployeeCalculation\CareerTimelineService())->correctStage($baseline->id, [
-        'appreciation_letters_details' => [['letter_id' => $letter, 'months' => 1]],
-        'appreciation_letters_count' => 1,
-        'appreciation_months_credited' => 1,
-    ]);
-
-    expect(Carbon::parse(Employee::find($id)->next_allowance_date)->toDateString())->toBe('2024-12-01')
-        ->and(scDates($id)[0])->toBe('2024-12-01');
-});
-
-test('24 التصويب ما يرجّع تاريخ علاوة لموظف استحقاقه القادم ترفيع', function () {
-    DB::table('job_grade_rules')->where('job_grade', 5)->update(['max_allowances' => 2]);
-    // العلاوة الجاية (2025-06-01) أقل من 12 شهر قبل الترفيع (2026-01-01) ← الاستحقاق القادم ترفيع
-    // (قبل كانت المرحلة 2024-01-01 والعلاوة 2025-01-01 = 12 شهر بالضبط، والنتيجة تعتمد على now)
-    $id = scEmployee(['career_stage_date' => '2024-06-01']);
-    $baseline = scBaseline($id);
-    expect(scDates($id))->toBe([null, '2026-01-01']);
-
-    (new \App\Services\EmployeeCalculation\CareerTimelineService())->cascadeRecalculate($baseline->id);
-
-    $e = Employee::find($id);
-    expect($e->next_allowance_date)->toBeNull()
-        ->and(Carbon::parse($e->next_promotion_date)->toDateString())->toBe('2026-01-01');
-});
 
 // ---------------------------------------------------------------- 4.3 كتاب شكر متأخر لحدث منفّذ
 
