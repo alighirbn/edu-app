@@ -30,4 +30,6 @@ worksheet['!ref'] = XLSX.utils.encode_range({
     e: { r: Math.min(maxRow, declared.e.r), c: Math.min(maxCol, declared.e.c) },
 });
 
-process.stdout.write(JSON.stringify(XLSX.utils.sheet_to_json(worksheet)));
+// defval: الخلية الفارغة توصل null بدل ما يختفي مفتاحها، حتى نميّز "العمود موجود وفارغ"
+// (مثلاً عمود "اناث": فارغ = ذكر) عن "الملف ما بيه العمود".
+process.stdout.write(JSON.stringify(XLSX.utils.sheet_to_json(worksheet, { defval: null })));

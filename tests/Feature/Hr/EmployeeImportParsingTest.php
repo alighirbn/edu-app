@@ -203,6 +203,22 @@ test('the appointment date column is read under its common names', function (str
     expect(importCall('mapExcelRowToEmployee', $row)['appointment_date'])->toBe('2004-09-15');
 })->with(['المباشرة لأول مرة', 'تاريخ التعيين', ' تاريخ  التعيين ', 'المباشرة لاول مرة', 'تاريخ المباشرة', 'تاريخ اول مباشرة']);
 
+test('the females column sets the gender: 1 = female, empty = male, missing column = unchanged', function () {
+    $gender = fn (array $row) => importCall('mapExcelRowToEmployee', importCall('normalizeRowKeys', $row + ['الاسم الثلاثي' => 'أحمد']))['gender_id'];
+
+    expect($gender(['اناث' => 1]))->toBe(\App\Models\Basic\Employee\Gender::FEMALE)
+        ->and($gender(['اناث' => '1']))->toBe(3)
+        ->and($gender(['إناث ' => 'نعم']))->toBe(3)
+        ->and($gender(['اناث' => null]))->toBe(2)   // خلية فارغة (defval: null)
+        ->and($gender(['اناث' => '']))->toBe(2)
+        ->and($gender(['اناث' => 0]))->toBe(2)
+        ->and($gender([]))->toBeNull();              // الملف ما بيه العمود
+
+    // عمود بديل فارغ ما يغطي على عمود معبّى بنفس الاسم الموحّد
+    expect(importCall('normalizeRowKeys', ['المركز' => null, 'مركز محو الامية' => 'العلوية'])['مركز محو الامية'])->toBe('العلوية')
+        ->and(importCall('normalizeRowKeys', ['مركز محو الامية' => 'العلوية', 'المركز' => 'غيرها'])['مركز محو الامية'])->toBe('العلوية');
+});
+
 test('the literacy center column becomes the workplace, matched to the full center name', function () {
     foreach (['مركز محو الامية ', 'المركز / المدرسة'] as $header) {
         $row = importCall('normalizeRowKeys', [$header => 'العلوية ', 'الاسم الثلاثي' => 'أحمد']);

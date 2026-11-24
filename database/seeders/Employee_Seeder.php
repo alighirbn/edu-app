@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Basic\Employee\Gender;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -316,9 +317,11 @@ class Employee_Seeder extends Seeder
 
                     'first_husband_name' => trim($row['اسم الزوج/ه'] ?? ''),
 
-                    'gender_id' => ($row['الجنس'] === 'ذكر'
-                        ? 1
-                        : ($row['الجنس'] === 'انثى' ? 2 : 1)), // عدّل حسب جدول الجنس
+                    'gender_id' => match (trim($row['الجنس'] ?? '')) {
+                        'ذكر' => Gender::MALE,
+                        'انثى', 'أنثى' => Gender::FEMALE,
+                        default => Gender::UNSPECIFIED,
+                    },
 
                     'employee_phone_number' => $this->sanitizePhoneNumber($row['رقم الهاتف'] ?? ''),
 

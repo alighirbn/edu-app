@@ -30,3 +30,25 @@ test('readExcelFile ignores an inflated sheet range', function () {
         ->and($rows[499]['الرقم'])->toBe(500)
         ->and($seconds)->toBeLessThan(10);
 });
+
+// عمود "اناث" فارغ = ذكر، فلازم الخلية الفارغة توصل null بدل ما يختفي مفتاحها
+test('readExcelFile keeps empty cells as null', function () {
+    $path = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'اناث ' . uniqid() . '.xlsx';
+    $script = tempnam(sys_get_temp_dir(), 'mk') . '.js';
+    file_put_contents($script, sprintf(
+        "const X=require(%s);const ws=X.utils.aoa_to_sheet([['الاسم الثلاثي','اناث'],['زينب',1],['علي',null]]);"
+        . "const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,'s');X.writeFile(wb,process.argv[2])",
+        json_encode(base_path('node_modules/xlsx'))
+    ));
+    exec('node ' . escapeshellarg($script) . ' ' . escapeshellarg($path), $out, $code);
+    @unlink($script);
+    expect($code)->toBe(0);
+
+    $rows = (new EmployeeImportService())->readExcelFile($path);
+    @unlink($path);
+
+    expect($rows)->toBe([
+        ['الاسم الثلاثي' => 'زينب', 'اناث' => 1],
+        ['الاسم الثلاثي' => 'علي', 'اناث' => null],
+    ]);
+});

@@ -4,6 +4,7 @@ namespace App\Services\Import;
 
 use App\Models\Basic\Employee\Academic_Achievement;
 use App\Models\Basic\Employee\Employee;
+use App\Models\Basic\Employee\Gender;
 use App\Models\Financial\Salary_Scale;
 use App\Models\HR\AppreciationLetter;
 use App\Models\HR\AppreciationLetterUsage;
@@ -509,6 +510,12 @@ class EmployeeImportService
         'المدرسة / المركز' => 'مركز محو الامية',
         'المركز' => 'مركز محو الامية',
         'المدرسة' => 'مركز محو الامية',
+        // الجنس: 1 بعمود "اناث" = أنثى، فارغ = ذكر
+        'إناث' => 'اناث',
+        'الاناث' => 'اناث',
+        'الإناث' => 'اناث',
+        'انثى' => 'اناث',
+        'أنثى' => 'اناث',
     ];
 
     /**
@@ -520,9 +527,11 @@ class EmployeeImportService
         foreach ($row as $key => $value) {
             $key = preg_replace('/\s+/u', ' ', trim((string) $key));
             $key = $this->headerAliases[$key] ?? $key;
-            // ما نكتب فوق عمود موجود بالاسم الأصلي
-            if (!array_key_exists($key, $normalized)) {
-                $normalized[$key] = is_string($value) ? trim($value) : $value;
+            $value = is_string($value) ? trim($value) : $value;
+            // ما نكتب فوق عمود موجود بالاسم الأصلي، إلا إذا كان فارغ
+            // (الخلايا الفارغة توصل null، فعمود بديل فارغ ما يغطي على عمود معبّى)
+            if (!array_key_exists($key, $normalized) || ($normalized[$key] === null || $normalized[$key] === '')) {
+                $normalized[$key] = $value;
             }
         }
 
@@ -560,7 +569,23 @@ class EmployeeImportService
             'appointment_date' => $this->parseExcelDate($row['المباشرة لأول مرة'] ?? null),
             'job_grade_date' => $this->parseExcelDate($row['تاريخ الحصول على الدرجة'] ?? null),
             'career_stage_date' => $this->parseExcelDate($row['أستحقاق قديم'] ?? null),
+            'gender_id' => $this->genderFromFemaleColumn($row),
         ];
+    }
+
+    /**
+     * عمود "اناث": أي قيمة (1، نعم، ✓) = أنثى، فارغ أو 0 = ذكر.
+     * إذا الملف ما بيه العمود: null (ما نغيّر جنس الموظف).
+     */
+    protected function genderFromFemaleColumn(array $row): ?int
+    {
+        if (!array_key_exists('اناث', $row)) {
+            return null;
+        }
+
+        $value = trim((string) $row['اناث']);
+
+        return ($value === '' || $value === '0') ? Gender::MALE : Gender::FEMALE;
     }
 
     /**
@@ -717,6 +742,10 @@ class EmployeeImportService
 
         if (!empty($data['appointment_date'])) {
             $prepared['appointment_date'] = $data['appointment_date'];
+        }
+
+        if (!empty($data['gender_id'])) {
+            $prepared['gender_id'] = $data['gender_id'];
         }
 
         if (!empty($data['job_grade_date'])) {
