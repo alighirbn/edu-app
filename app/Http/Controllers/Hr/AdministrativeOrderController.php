@@ -272,19 +272,162 @@ class AdministrativeOrderController extends Controller
     }
 
     /**
-     * ✅ طباعة قائمة الأمر (PDF)
+     * ✅ طباعة الأمر الإداري
+     * العلاوة: شكلية "امر علاوة 2026.docx"، الترفيع: شكلية "امر ترفيع.docx" (print.blade.php)
      */
     public function printList($id)
     {
-        $order = AdministrativeOrder::with([
+        $order = $this->loadOrderForPrint($id);
+
+        return $order->order_type === 'allowance'
+            ? $this->printView($order, 'allowance')
+            : $this->printView($order, 'promotion');
+    }
+
+    /**
+     * ✅ طباعة محضر الترقية والترفيع (شكلية "محضر ترفيع.docx")، للترفيع بس
+     */
+    public function printProtocol($id)
+    {
+        $order = $this->loadOrderForPrint($id);
+        abort_unless($order->order_type === 'promotion', 404);
+
+        return $this->printView($order, 'protocol');
+    }
+
+    private function loadOrderForPrint($id): AdministrativeOrder
+    {
+        return AdministrativeOrder::with([
             'creator',
             'details' => fn ($query) => $query->orderBy('id'),
             'details.employee.jobTitle',
             'details.employee.get_academic_achievement',
+            'details.employee.get_gender',
         ])->findOrFail($id);
+    }
 
-        // يمكن استخدام DomPDF أو أي مكتبة PDF
-        return view('hr.administrative_orders.print', compact('order'));
+    /** $variant: allowance | promotion | protocol */
+    private function printView(AdministrativeOrder $order, string $variant)
+    {
+        $letters = $this->lettersForPrint($order);
+        $previousDates = $variant === 'allowance' ? $this->previousDatesForPrint($order) : [];
+        $titles = $variant === 'allowance' ? [] : $this->promotionTitlesForPrint($order);
+
+        return view('hr.administrative_orders.print', compact('order', 'variant', 'letters', 'previousDates', 'titles'));
+    }
+
+    /**
+     * تاريخ الاستحقاق القديم لكل علاوة بالأمر (= دخول المرحلة اللي قبلها): [detail_id => date|null]
+     * - غير المنفّذ: career_stage_date الحالي للموظف (قبل التنفيذ).
+     * - المنفّذ: period_start لحدث هذي العلاوة من ExecutedEventsService (تاريخ الحدث اللي قبله).
+     */
+    private function previousDatesForPrint(AdministrativeOrder $order): array
+    {
+        $events = new \App\Services\EmployeeCalculation\ExecutedEventsService();
+        $result = [];
+
+        foreach ($order->details as $detail) {
+            $employee = $detail->employee;
+
+            if ($detail->status !== 'executed') {
+                $result[$detail->id] = $employee->career_stage_date;
+                continue;
+            }
+
+            $date = $detail->eligibility_date ? Carbon::parse($detail->eligibility_date)->startOfDay() : null;
+            $event = $date
+                ? $events->events($employee)->first(fn ($ev) => $ev['type'] === 'allowance' && $ev['date']->equalTo($date))
+                : null;
+
+            $result[$detail->id] = $event['period_start'] ?? null;
+        }
+
+        return $result;
+    }
+
+    /**
+     * العنوان الوظيفي قبل وبعد الترفيع: [detail_id => ['from' => ?string, 'to' => ?string]]
+     * - المنفّذ: من حدث الترفيع بالمسار الوظيفي المربوط بالأمر (from_job_title / to_job_title).
+     * - غير المنفّذ: الحالي، والقادم حسب job_title_rules (نفس القاعدة المباشرة اللي يطبّقها التنفيذ)، وإلا يبقى نفسه.
+     */
+    private function promotionTitlesForPrint(AdministrativeOrder $order): array
+    {
+        $timeline = \App\Models\Hr\EmployeeCareerTimeline::with(['fromJobTitle', 'toJobTitle'])
+            ->where('administrative_order_id', $order->id)
+            ->where('event_type', 'promotion')
+            ->get()
+            ->keyBy('employee_id');
+
+        $result = [];
+        foreach ($order->details as $detail) {
+            $employee = $detail->employee;
+            $event = $timeline[$detail->employee_id] ?? null;
+
+            if ($detail->status === 'executed' && $event) {
+                $result[$detail->id] = [
+                    'from' => $event->fromJobTitle->job_title ?? null,
+                    'to' => $event->toJobTitle->job_title ?? $event->fromJobTitle->job_title ?? null,
+                ];
+                continue;
+            }
+
+            $nextId = \App\Models\HR\JobTitleRule::getNextJobTitle($employee->job_title_id, $employee->job_grade_id);
+            $result[$detail->id] = [
+                'from' => $employee->jobTitle->job_title ?? null,
+                'to' => $nextId
+                    ? \App\Models\Basic\Employee\Job_Title::whereKey($nextId)->value('job_title')
+                    : ($employee->jobTitle->job_title ?? null),
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * كتب الشكر اللي تقدّم كل تفصيل بالأمر: [detail_id => [['number','date','months'], ...]]
+     * - المنفّذ: الكتب المسجّلة على الأمر فعلاً (appreciation_letter_usage).
+     * - غير المنفّذ: نفس الكتب اللي راح يسجّلها التنفيذ (selectLettersForOrder من تاريخ الاستحقاق القديم).
+     */
+    private function lettersForPrint(AdministrativeOrder $order): array
+    {
+        $purpose = $order->order_type === 'allowance' ? 'allowance' : 'promotion';
+        $appreciation = new \App\Services\EmployeeCalculation\AppreciationService();
+
+        $recorded = \App\Models\HR\AppreciationLetterUsage::with('appreciationLetter')
+            ->where('administrative_order_id', $order->id)
+            ->where('used_for', $purpose)
+            ->get()
+            ->groupBy('employee_id');
+
+        $result = [];
+        foreach ($order->details as $detail) {
+            $employee = $detail->employee;
+
+            if ($detail->status === 'executed') {
+                $result[$detail->id] = ($recorded[$detail->employee_id] ?? collect())
+                    ->map(fn ($usage) => [
+                        'number' => $usage->appreciationLetter->letter_number ?? '',
+                        'date' => $usage->appreciationLetter->letter_date ?? null,
+                        'months' => (int) $usage->months_credited,
+                    ])->values()->all();
+                continue;
+            }
+
+            // نفس تاريخ البداية اللي يستعمله التنفيذ (AdministrativeOrderService)
+            $from = $purpose === 'allowance'
+                ? ($employee->career_stage_date ?? $employee->job_grade_date ?? $employee->appointment_date)
+                : (\App\Models\HR\PromotionHistory::currentGradeEntryDate($employee) ?? $employee->appointment_date);
+
+            $result[$detail->id] = $from
+                ? array_map(fn ($letter) => [
+                    'number' => $letter['letter_number'],
+                    'date' => $letter['letter_date'],
+                    'months' => (int) $letter['credit_months'],
+                ], $appreciation->selectLettersForOrder($employee, Carbon::parse($from), $purpose))
+                : [];
+        }
+
+        return $result;
     }
 
     /**

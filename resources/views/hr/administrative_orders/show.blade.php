@@ -260,8 +260,16 @@
                             <a href="{{ route('hr.administrative-orders.print', $order->id) }}" target="_blank"
                                 class="flex items-center justify-center px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-md font-semibold transition">
                                 <i class="fas fa-print ml-2"></i>
-                                طباعة القائمة
+                                {{ $order->order_type === 'promotion' ? 'طباعة الأمر الإداري' : 'طباعة القائمة' }}
                             </a>
+
+                            @if ($order->order_type === 'promotion')
+                                <a href="{{ route('hr.administrative-orders.print-protocol', $order->id) }}" target="_blank"
+                                    class="flex items-center justify-center px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-md font-semibold transition">
+                                    <i class="fas fa-print ml-2"></i>
+                                    طباعة المحضر
+                                </a>
+                            @endif
 
                             {{-- ========== مراحل الترفيع (مبسط) ========== --}}
                             @if ($order->order_type === 'promotion')

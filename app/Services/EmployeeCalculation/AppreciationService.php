@@ -576,8 +576,6 @@ class AppreciationService
         ?int $usedAtGrade = null,
         ?int $usedAtStage = null
     ): array {
-        $recorded = [];
-
         // ✅ استخدام الدرجة والمرحلة الحالية إذا لم تُحدد
         $gradeAtUsage = $usedAtGrade ?? $employee->job_grade_id;
         $stageAtUsage = $usedAtStage ?? $employee->career_stage_id;
@@ -585,68 +583,48 @@ class AppreciationService
         // ✅ استخراج السنة من التاريخ لتسجيلها في جدول الاستخدامات
         $year = $fromDate->year;
 
-        // 1. كتب رئيس الوزراء أولاً
-        $pmLetters = array_values($this->getAvailablePmLettersForEmployee($employee, $fromDate, $purpose));
-        $pmCount = count($pmLetters);
+        $selected = $this->selectLettersForOrder($employee, $fromDate, $purpose);
 
-        if ($pmCount >= 2) {
-            // ✅ إذا وجد كتابان أو أكثر: تسجيل كتابين فقط (12 شهر) بدون كتب اعتيادية
-            for ($i = 0; $i < 2; $i++) {
-                AppreciationLetterUsage::recordUsage(
-                    $pmLetters[$i]['id'],
-                    $employee->id,
-                    $purpose,
-                    $year,
-                    $orderId,
-                    6,
-                    $gradeAtUsage,
-                    $stageAtUsage
-                );
-                $recorded[] = $pmLetters[$i];
-            }
-            // لا يتم إضافة كتب اعتيادية
-            return $recorded;
-        } elseif ($pmCount == 1) {
-            // ✅ إذا وجد كتاب واحد: تسجيله + حد أقصى 2 كتب اعتيادية
-            AppreciationLetterUsage::recordUsage(
-                $pmLetters[0]['id'],
-                $employee->id,
-                $purpose,
-                $year,
-                $orderId,
-                6,
-                $gradeAtUsage,
-                $stageAtUsage
-            );
-            $recorded[] = $pmLetters[0];
-            $maxRegularLetters = 2;
-        } else {
-            // ✅ إذا لم يوجد كتاب رئيس وزراء: حد أقصى 3 كتب اعتيادية
-            $maxRegularLetters = 3;
-        }
-
-        // 2. الكتب الاعتيادية
-        $regularLetters = $this->getAvailableRegularLettersForEmployee($employee, $fromDate, $purpose);
-        $count = 0;
-        foreach ($regularLetters as $letter) {
-            if ($count >= $maxRegularLetters) break;
-
+        foreach ($selected as $letter) {
             AppreciationLetterUsage::recordUsage(
                 $letter['id'],
                 $employee->id,
                 $purpose,
                 $year,
                 $orderId,
-                1,
+                $letter['credit_months'],
                 $gradeAtUsage,
                 $stageAtUsage
             );
-
-            $recorded[] = $letter;
-            $count++;
         }
 
-        return $recorded;
+        return $selected;
+    }
+
+    /**
+     * الكتب اللي ينصرفها الأمر الإداري للموظف، بدون تسجيل (قراءة فقط).
+     * نفس الاختيار اللي يسجّله recordLetterUsageForOrder عند التنفيذ، وتستعمله طباعة أمر العلاوة قبل التنفيذ.
+     *
+     * - 2+ كتاب رئيس وزراء: كتابين بس (12 شهر) بدون اعتيادية
+     * - كتاب رئيس وزراء واحد: هو + حد أقصى 2 اعتيادية
+     * - بدون كتاب رئيس وزراء: حد أقصى 3 اعتيادية
+     */
+    public function selectLettersForOrder(Employee $employee, Carbon $fromDate, string $purpose = 'allowance'): array
+    {
+        $pmLetters = array_values($this->getAvailablePmLettersForEmployee($employee, $fromDate, $purpose));
+
+        if (count($pmLetters) >= 2) {
+            return array_slice($pmLetters, 0, 2);
+        }
+
+        $maxRegularLetters = count($pmLetters) === 1 ? 2 : 3;
+        $regularLetters = array_slice(
+            array_values($this->getAvailableRegularLettersForEmployee($employee, $fromDate, $purpose)),
+            0,
+            $maxRegularLetters
+        );
+
+        return array_merge($pmLetters, $regularLetters);
     }
 
     /**

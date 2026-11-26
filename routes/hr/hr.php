@@ -285,6 +285,11 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                         ->middleware('permission:hr-administrative-orders-print')
                         ->name('print');
 
+                // ✅ طباعة محضر الترقية والترفيع (الترفيع بس)
+                Route::get('/{id}/print-protocol', [AdministrativeOrderController::class, 'printProtocol'])
+                        ->middleware('permission:hr-administrative-orders-print')
+                        ->name('print-protocol');
+
                 // ✅ إرسال للصادرة
                 Route::get('/{id}/send-pending', [AdministrativeOrderController::class, 'sendToPendingForm'])
                         ->middleware('permission:hr-administrative-orders-send-pending')
