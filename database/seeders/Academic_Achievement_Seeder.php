@@ -85,6 +85,14 @@ class Academic_Achievement_Seeder extends Seeder
               'min_job_grade_id' => 5,  // الدرجة الخامسة
               'min_career_stage_id' => 3  // المرحلة الثالثة
             ],
+            [
+              // ID 11: نفس تفاصيل الابتدائية (بالآخر حتى ما تتغيّر IDs 1–10)
+              'academic_achievement' => 'محو الامية',
+              'amount_type_id' => 2,
+              'amount' => 0.15,
+              'min_job_grade_id' => 10, // الدرجة العاشرة
+              'min_career_stage_id' => 1  // المرحلة الأولى
+            ],
 
         ];
 

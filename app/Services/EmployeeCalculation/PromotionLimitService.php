@@ -27,7 +27,8 @@ class PromotionLimitService
     const BACHELORS_ID = 7;
     const DIPLOMA_ID = 6;
     const HIGH_SCHOOL_ID = 5;  // إعدادية
-    const LOWER_CERTIFICATES = [1, 2, 3, 4]; // غير محدد، بدون، ابتدائية، متوسطة
+    const LITERACY_ID = 11;    // محو الامية (نفس الابتدائية)
+    const LOWER_CERTIFICATES = [1, 2, 3, 4, self::LITERACY_ID]; // غير محدد، بدون، ابتدائية، متوسطة، محو الامية
 
     /**
      * الحصول على الحد الأقصى للدرجة الوظيفية

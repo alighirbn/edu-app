@@ -118,7 +118,7 @@ total_salary_amount = nominal + Σ allowances − Σ deductions − Σ implement
 |---|---|---|
 | `Fixed_allowances_amount` | `contract_type.amount` | ملاك 150,000 |
 | `transportation_allowances_amount` | `جهة الراتب → main_sections.amount` | النجف مركز/الكوفة 20,000 · ريف الكوفة/المناذرة 30,000 |
-| `Certificate_allowance_amount` | `academic_achievements` | بدون/ابتدائية/متوسطة 15% · اعدادية 25% · دبلوم 35% · بكلوريوس 45% · دبلوم عالي 55% · ماجستير 75% · دكتوراه 100% |
+| `Certificate_allowance_amount` | `academic_achievements` | بدون/محو الامية/ابتدائية/متوسطة 15% · اعدادية 25% · دبلوم 35% · بكلوريوس 45% · دبلوم عالي 55% · ماجستير 75% · دكتوراه 100% |
 | `Position_allowance_amount` | `assignment_type` | مدير عام 1,500,000 ثابت · معاون مدير عام 30% · مدير قسم 20% · معاون قسم/مسؤول شعبة 15% · مدير مدرسة 25% · معاون مدرسة 15% |
 | `danager_allowance_amount` | `danager_provision` | قانونية/محاسبية/برمجية 30% · هندسية ميدانية 55% · ادارية 35% |
 | `electric_shock_allowance_amount` | `electric_shock` | 50,000 |

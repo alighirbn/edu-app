@@ -35,7 +35,7 @@
 | العنوان الوظيفي | `job_title_id` → `Job_Title` | مثل "معلم اقدم" |
 | الفئة الوظيفية | `JobCategory` | مجموعة عناوين بسلّم واحد |
 | سلّم العناوين | `JobTitleRule` · `next_job_title_id` | العنوان التالي عند الترفيع |
-| الشهادة | `academic_achievement_id` → `Academic_Achievement` | 1–10 (§5.1) |
+| الشهادة | `academic_achievement_id` → `Academic_Achievement` | 1–11 (§5.1)، 11 = محو الامية (نفس الابتدائية، migration `2026_11_26_000001`) |
 | شهادة مطابقة | `is_certificate_matching` (يدوي) | تأثر على حد الترفيع. **العنوان التدريسي يُعامل مطابق دائماً** |
 | عنوان تدريسي | `job_categories.is_teaching` · `PromotionLimitService::isTeachingTitle` | معلم... ما يخضع لقاعدة المطابقة وسنوات الخدمة |
 | سنوات الخدمة | `PromotionLimitService::serviceYears` | من `appointment_date`؛ `experience_years` اليدوي بس إذا ماكو تاريخ تعيين |
@@ -174,7 +174,7 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 | دبلوم (6) مطابق | 2، **بس** الترفيع للدرجة 3 ما يصير قبل التعيين + 20 سنة، وللدرجة 2 قبل التعيين + 25 |
 | دبلوم (6) غير مطابق | 4 |
 | إعدادية (5) | 3 |
-| متوسطة وأقل (1–4) | 4 |
+| متوسطة وأقل (1–4)، محو الامية (11) | 4 |
 
 **المطابقة وسنوات الخدمة (2026-11-21، قرار المستخدم):**
 - **العناوين التدريسية** (فئة `is_teaching`: "معلم"، "معلم جامعي"، "تدريسي"، تنعلّم من فورم الفئة) **ما تخضع** لقاعدة المطابقة ولا سنوات الخدمة: `isCertificateMatching` = true دائماً و`requiredServiceYears` = null. القاعدة للعناوين الإدارية بس.
@@ -341,7 +341,7 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 3. **`ImportEmployeesJob` بـ `tries=3`** والاستيراد مو idempotent، فإعادة المحاولة ممكن تكرر بيانات.
 4. **Lock عالق:** طلب إعادة حساب مباشر انقطع بالنص يخلي `RecalculationLock` على `processing` ويمنع الباقي ("يوجد عملية قيد التنفيذ"). الحل `php artisan recalculation:clean-old` أو تحديثه يدوياً لـ `failed`. حد التنفيذ المباشر 600 ثانية.
 5. **`hr:fake-dates`** يكتب تواريخ وهمية **بدون تأكيد ولا فحص بيئة**. لا تشغّله على بيانات حقيقية.
-6. **أرقام سحرية:** الشهادات 1–10 كـ consts بـ `PromotionLimitService` و`[9, 10]` hardcoded بـ `PromotionCalculationService`. أنواع الإجازات تنزرع **داخل الـ migration** `2024_12_01_create_employee_leaves_table`، و"إجازة المعين المتفرغ" (`none`، `appreciation_credit = false`، 24 شهر) بـ `2026_11_24_000001_add_full_time_caregiver_leave_type`.
+6. **أرقام سحرية:** الشهادات 1–11 كـ consts (محو الامية 11 بالآخر حتى ما تتغيّر الـ IDs) بـ `PromotionLimitService` و`[9, 10]` hardcoded بـ `PromotionCalculationService`. أنواع الإجازات تنزرع **داخل الـ migration** `2024_12_01_create_employee_leaves_table`، و"إجازة المعين المتفرغ" (`none`، `appreciation_credit = false`، 24 شهر) بـ `2026_11_24_000001_add_full_time_caregiver_leave_type`.
 7. **Config متناقض:** `hr.allowances.max_career_stage` = **30** (الكود يفترض 11)، و`promotion_limits.max_stage_in_allowance_path` = 11.
 8. **بيانات منفّذة قبل إصلاحات 2026-11-17** ممكن تواريخها غلط. الحل إعادة حساب (`employees:recalculate` أو `monitor.manual-recalculation`). استخدام كتب الشكر الناقص بالترفيعات القديمة **ما يتصلّح** بإعادة الحساب.
 
