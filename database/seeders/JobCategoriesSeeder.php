@@ -354,10 +354,13 @@ class JobCategoriesSeeder extends Seeder
     {
         $category = JobCategory::create(['category_name' => 'معاون خدمة', 'category_name_en' => 'Service Assistant', 'sort_order' => 20, 'is_active' => true]);
         $titles = [
-            ['name' => 'موظف خدمات', 'grade' => 8],
-            ['name' => 'معاون خدمة اقدم', 'grade' => 7],
-            ['name' => 'معاون خدمة اقدم', 'grade' => 6],
-            ['name' => 'رئيس معاون خدمة اقدم', 'grade' => 5],
+            // حسب المستخدم 2026-11-26 (حرفياً)، والدرجة 5 آخر السلّم
+            ['name' => 'موظف خدمة', 'grade' => 10],
+            ['name' => 'موظف خدمات اقدم', 'grade' => 9],
+            ['name' => 'موظف خدمة اقدم', 'grade' => 8],
+            ['name' => 'موظف خدمات', 'grade' => 7],
+            ['name' => 'موظف خدمات', 'grade' => 6],
+            ['name' => 'موظف خدمات', 'grade' => 5],
         ];
         $this->createTitlesAndRules($category, $titles);
     }

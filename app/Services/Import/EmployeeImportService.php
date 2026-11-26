@@ -1251,6 +1251,15 @@ class EmployeeImportService
      * البحث الذكي عن عنوان وظيفي موجود (مع cache)
      * يبحث بناءً على الدرجة الوظيفية والاختصارات
      */
+    /**
+     * عنوان قديم (بعد normalizeTitleForMatch) ← عنوان بنفس السلّم الجديد.
+     * سلّم موظف الخدمة تغيّر 2026-11-26 (migration 2026_11_26_000002): "معاون خدمة اقدم" و"رئيس معاون خدمة اقدم" ما موجودة.
+     */
+    private const RETIRED_TITLES = [
+        'معاون خدمة اقدم' => 'موظف خدمات',
+        'رئيس معاون خدمة اقدم' => 'موظف خدمات',
+    ];
+
     protected function findOrCreateJobTitle(string $titleName, ?int $jobGradeId = null): ?int
     {
         if (empty($titleName)) {
@@ -1281,6 +1290,8 @@ class EmployeeImportService
 
         // 2. مطابقة كاملة بعد فك الاختصارات وتوحيد المسافات والألف (أ/إ/آ = ا)، ونفضّل نفس الدرجة
         $wanted = $this->normalizeTitleForMatch($this->expandTitleAbbreviations($titleName));
+        // عناوين قديمة انشالت من النظام (الملفات بعدها تستعملها): تنربط بالسلّم الجديد، والدرجة تحدد العنوان بالخطوة 3
+        $wanted = self::RETIRED_TITLES[$wanted] ?? $wanted;
         $candidates = \App\Models\Basic\Employee\Job_Title::query()
             ->get(['id', 'job_title', 'job_grade_id', 'next_job_title_id'])
             ->filter(fn ($t) => $this->normalizeTitleForMatch($t->job_title) === $wanted);
