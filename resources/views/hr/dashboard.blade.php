@@ -270,6 +270,24 @@
                     </div>
                 </a>
 
+                {{-- الإعدادات --}}
+                @can('hr-settings-edit')
+                    <a href="{{ route('hr.settings.edit') }}"
+                        class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition">
+                        <div class="p-6">
+                            <h3 class="text-lg font-semibold mb-4 border-b pb-2">
+                                ⚙️ الإعدادات
+                            </h3>
+                            <div class="space-y-2 text-sm text-gray-700">
+                                <p>• قواعد العلاوات والترفيع وحدود الشهادة.</p>
+                                <p>• طريقة تاريخ الدرجة والمرحلة عند تنفيذ الأوامر.</p>
+                                <p>• نصوص الطباعة: الترويسة، الديباجات، اللجنة، الموقّع، النسخ.</p>
+                                <p>• إعدادات تقنية (Queue وأحجام الدفعات).</p>
+                            </div>
+                        </div>
+                    </a>
+                @endcan
+
             </div>
 
         </div>

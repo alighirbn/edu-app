@@ -98,3 +98,10 @@
         مراقبة Jobs
     </a>
 @endcan
+
+{{-- إعدادات الـ HR --}}
+@can('hr-settings-edit')
+    <a href="{{ route('hr.settings.edit') }}" class="mx-2">
+        الإعدادات
+    </a>
+@endcan

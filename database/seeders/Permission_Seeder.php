@@ -293,6 +293,8 @@ class Permission_Seeder extends Seeder
             'hr-correction-orders-index', // migration: 2026_11_21_000002_add_correction_order_permissions
             'hr-correction-orders-show',
             'hr-correction-orders-create',
+            'hr-settings-edit', // migration: 2026_11_26_000004_add_hr_settings_permissions
+            'hr-settings-update',
 
 
             // ************************ التعليم العام والملاك (ges، مستقل عن الـ HR) ************************

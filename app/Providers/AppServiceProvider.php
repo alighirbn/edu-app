@@ -25,6 +25,9 @@ class AppServiceProvider extends ServiceProvider
         $directories = glob($mainPath . '/*' , GLOB_ONLYDIR);
         $paths = array_merge([$mainPath], $directories);
         $this->loadMigrationsFrom($paths);
-       
+
+        // إعدادات الـ HR المعدّلة من الواجهة تكتب فوق config/hr.php (docs/hr.md §12)
+        \App\Services\Hr\HrSettings::apply();
+
     }
 }

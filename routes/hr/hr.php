@@ -925,6 +925,19 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                 ->middleware('permission:hr-dashboard')
                 ->name('salary-scale.index');
 
+        // ========== إعدادات الـ HR (قيم config/hr.php من الواجهة) ==========
+        Route::prefix('settings')->name('settings.')->group(function () {
+                Route::get('/', [\App\Http\Controllers\Hr\HrSettingController::class, 'edit'])
+                        ->middleware('permission:hr-settings-edit')
+                        ->name('edit');
+                Route::put('/', [\App\Http\Controllers\Hr\HrSettingController::class, 'update'])
+                        ->middleware('permission:hr-settings-update')
+                        ->name('update');
+                Route::post('/reset', [\App\Http\Controllers\Hr\HrSettingController::class, 'reset'])
+                        ->middleware('permission:hr-settings-update')
+                        ->name('reset');
+        });
+
         // ========== المسار الوظيفي - Career Timeline (عرض فقط؛ التصويب من أوامر التصويب) ==========
         Route::prefix('career-timeline')->name('career-timeline.')->group(function () {
 

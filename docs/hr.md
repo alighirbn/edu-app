@@ -2,14 +2,14 @@
 
 > مرجع لـ Claude بالجلسات القادمة: المسميات، والترابط، ونقاط الدخول، والقواعد. مو توثيق لكل دالة.
 > قصة كل إصلاح مكانها `git log`. هنا تنكتب **القاعدة الناتجة** بس.
-> آخر تحديث: 2026-11-21.
+> آخر تحديث: 2026-11-26.
 
 ## 1. الغرض والمواقع
 
 الموديول يدير **المسار الوظيفي لموظفي الدولة** حسب قانون الخدمة العراقي: الدرجة والمرحلة والراتب الاسمي، ويحسب لكل موظف **تاريخ العلاوة القادمة** و**تاريخ الترفيع القادم**.
 
 **مواقع الكود** (ما في مجلد مستقل):
-`routes/hr/hr.php` (prefix `hr.`) · `app/Http/Controllers/Hr/` · `app/Services/EmployeeCalculation/` · `app/Services/Import/EmployeeImportService.php` · `app/Models/Hr/` · `app/Models/Basic/Employee/Employee.php` · `app/Jobs/` · `config/hr.php` · `database/migrations/hr/` (وجزء بالجذر) · `resources/views/hr/`.
+`routes/hr/hr.php` (prefix `hr.`) · `app/Http/Controllers/Hr/` · `app/Services/EmployeeCalculation/` · `app/Services/Import/EmployeeImportService.php` · `app/Models/Hr/` · `app/Models/Basic/Employee/Employee.php` · `app/Jobs/` · `config/hr.php` (+ `app/Services/Hr/HrSettings.php`، §12) · `database/migrations/hr/` (وجزء بالجذر) · `resources/views/hr/`.
 - CRUD الموظف نفسه خارج الموديول: `routes/basic/employee.php` → `Basic\EmployeeController`.
 - **النقل والتكليف والتنسيب وتكليف الإدارة مو من الـ HR**: موديول مستقل "التعليم العام والملاك" ([ges.md](ges.md)). يكتب على `employees.facility_id` و`facility_id_assignment` و`facility_id_placement` بس، وما يأثر على حسابات الـ HR.
 - **ماكو** Policies ولا Events ولا Listeners ولا FormRequests. الـ validation داخل الـ controllers، والصلاحيات `permission:` middleware (spatie) بالـ routes.
@@ -119,6 +119,7 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 | مراقبة الحساب | `monitor.*` | `RecalculationMonitorController` | (مباشرة على `jobs`/`failed_jobs`) | RecalculationLock | — |
 | بحث/تفاصيل موظف | `employee-details.*`, `employees.*` | `EmployeeSearchAndDetailsController`, `EmployeeSearchController` | كل خدمات الحساب (قراءة) | — | — |
 | إعدادات | `job-categories.*`, `job-title-rules.*`, `training-courses.*`, `salary-scale.index`, `dashboard` | بنفس الاسم | — | JobCategory, JobTitleRule, TrainingCourse, JobGradeRule | — |
+| قيم `config/hr.php` من الواجهة | `settings.edit/update/reset` | `Hr\HrSettingController` | `Hr\HrSettings` | HrSetting (`hr_settings`) | — |
 
 **Artisan:** `employees:recalculate`، `employees:import`، `acceleration:process`، `recalculation:clean-old`، `hr:fake-dates`، `fix:employee-acceleration`، `employees:update-academic-achievements`. **ولا واحد منها مجدول** بـ `Kernel.php`، ولا `ProcessDailyPromotionsAndAllowancesJob`، فالتحديث التلقائي اليومي **ما يصير**.
 
@@ -358,7 +359,7 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 4. **Lock عالق:** طلب إعادة حساب مباشر انقطع بالنص يخلي `RecalculationLock` على `processing` ويمنع الباقي ("يوجد عملية قيد التنفيذ"). الحل `php artisan recalculation:clean-old` أو تحديثه يدوياً لـ `failed`. حد التنفيذ المباشر 600 ثانية.
 5. **`hr:fake-dates`** يكتب تواريخ وهمية **بدون تأكيد ولا فحص بيئة**. لا تشغّله على بيانات حقيقية.
 6. **أرقام سحرية:** الشهادات 1–11 كـ consts (محو الامية 11 بالآخر حتى ما تتغيّر الـ IDs) بـ `PromotionLimitService` و`[9, 10]` hardcoded بـ `PromotionCalculationService`. أنواع الإجازات تنزرع **داخل الـ migration** `2024_12_01_create_employee_leaves_table`، و"إجازة المعين المتفرغ" (`none`، `appreciation_credit = false`، 24 شهر) بـ `2026_11_24_000001_add_full_time_caregiver_leave_type`.
-7. **Config متناقض:** `hr.allowances.max_career_stage` = **30** (الكود يفترض 11)، و`promotion_limits.max_stage_in_allowance_path` = 11.
+7. **Config متناقض:** `hr.allowances.max_career_stage` = **30** (الكود يفترض 11)، و`promotion_limits.max_stage_in_allowance_path` = 11. والقيمة الفعلية ممكن تكون معدّلة من صفحة الإعدادات (§12)، فشوف جدول `hr_settings` قبل ما تعتمد على الملف.
 8. **بيانات منفّذة قبل إصلاحات 2026-11-17** ممكن تواريخها غلط. الحل إعادة حساب (`employees:recalculate` أو `monitor.manual-recalculation`). استخدام كتب الشكر الناقص بالترفيعات القديمة **ما يتصلّح** بإعادة الحساب.
 
 ## 10. أسئلة قانونية مفتوحة ❓
@@ -376,3 +377,15 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 - **ولا موظف عنده `appointment_date`** (155/155، 2026-11-21)، فشرط الخدمة للدبلوم الإداري (136، 148) يوقفهم لحد ما يندخل. بعد migration `2026_11_21_000004` وإعادة الحساب تغيّر 9 بس: معلمين دبلوم بالدرجة 4 صار عدهم ترفيع (4، 26، 30، 62، 68، 84، 94، 95، 117).
 - أوامر التصويب: `2026_11_21_000001/2` انشغّلت على `edu` (2026-11-21، الصلاحيات لـ admin وaccountant). `2026_11_21_000003` (شيل صلاحيتي تصويب المسار) انشغّلت. `2026_11_21_000004` (`is_teaching` + الدبلوم 8/5 + الإعدادية 8/1) انشغّلت وانعاد الحساب.
 - الأمر 1 تنفّذ 2026-11-18 بتاريخ استحقاق 2026-11-28.
+
+## 12. الإعدادات من الواجهة (`hr.settings.*`، 2026-11-26)
+كل قيم `config/hr.php` تتعدّل من صفحة "الإعدادات" (القائمة الجانبية + كرت بلوحة الـ HR)، **بدون تغيير أي `config('hr.…')` بالكود**:
+- `App\Services\Hr\HrSettings::apply()` بـ `AppServiceProvider::boot`: يحفظ الملف الأصلي بـ `config('hr_defaults')`، ثم يكتب فوق `config('hr')` سطور جدول `hr_settings` (`key` بعد `hr.`، `value` JSON). القراءة بـ cache `hr_settings.overrides` (forever، ينمسح عند الحفظ). أي خطأ بالقاعدة (قبل migrate) = ولا override.
+  - بعد `config:cache` الملف المخزّن بيه القيم المعدّلة، فـ `apply` يرجّع `hr` من `hr_defaults` كل مرة قبل التطبيق.
+- **القيمة المساوية للافتراضي ما تنحفظ** (السطر ينحذف)، فتعديل الملف يوصل لكل مفتاح ما تغيّر. المقارنة بـ `HrSettings::same` بدون ترتيب المفاتيح، لأن MySQL JSON يعيد ترتيبها.
+- **مفتاح جديد بالملف ما يطلع بالصفحة** لحد ما ينضاف لـ `HrSettings::fields()` (المجموعة، النوع: bool/int/select/text/textarea/lines/committee/signatures، label، help، min/max، nullable، default). المفاتيح الغير معرّفة بـ `fields()` ما تنطبق حتى لو بالجدول.
+- المجموعات (`groups()`): قواعد العلاوات، قواعد الترفيع (`recalculate = true`: بعد الحفظ تنبيه بزر "إعادة حساب الكل"، **ما تنعاد تلقائياً**)، تنفيذ الأوامر، طباعة الأوامر (مشترك/علاوة/ترفيع/محضر)، طباعة أمر التصويب، تقني (`use_queue` وأحجام الدفعات، مع تحذير queue:work).
+- `lines` = سطر لكل عنصر؛ `copies_to` لنوع الأمر أو للتصويب فارغ = `null` (يرجع للمشترك/ما ينطبع). `signatures`: الوضع creator/blank/text ← `name` = `'creator'`/`null`/النص. صفوف اللجنة والتواقيع الفارغة تنشال.
+- "استرجاع الافتراضي" لكل مجموعة (`settings.reset` بـ `group`).
+- صلاحيات `hr-settings-edit` (الصفحة) و`hr-settings-update` (الحفظ والاسترجاع)، migration `2026_11_26_000004` تعطيها لأدوار `hr-promotions-recalculate-all` (على `edu`: admin وaccountant، انشغّلت 2026-11-26). الجدول `2026_11_26_000003`.
+- مثبّت بـ `HrSettingsTest`. بالاختبارات اللي تغيّر الإعدادات نادي `HrSettings::refresh()` بـ afterEach.

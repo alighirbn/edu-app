@@ -1,5 +1,11 @@
 <?php
 
+/*
+| ⚠️ هذه القيم الافتراضية بس. أي قيمة تتعدّل من صفحة "إعدادات الموارد البشرية" (hr.settings.edit)
+| تنحفظ بجدول hr_settings وتكتب فوق الملف (App\Services\Hr\HrSettings). مفتاح جديد هنا
+| يحتاج إضافة لـ HrSettings::fields() حتى يطلع بالصفحة. docs/hr.md §12.
+*/
+
 return [
 
     /*
