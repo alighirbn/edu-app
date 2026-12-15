@@ -256,52 +256,71 @@
 
                         <div class="grid grid-cols-1 gap-3 text-sm">
 
-                            {{-- طباعة القائمة --}}
-                            <a href="{{ route('hr.administrative-orders.print', $order->id) }}" target="_blank"
-                                class="flex items-center justify-center px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-md font-semibold transition">
-                                <i class="fas fa-print ml-2"></i>
-                                {{ $order->order_type === 'promotion' ? 'طباعة الأمر الإداري' : 'طباعة القائمة' }}
-                            </a>
+                            @php
+                                $btn = 'flex items-center justify-center px-4 py-3 text-white rounded-md font-semibold transition';
+                                $secondary = 'flex items-center justify-center px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 border border-gray-300 rounded-md font-semibold transition';
+                            @endphp
 
                             @if ($order->order_type === 'promotion')
-                                <a href="{{ route('hr.administrative-orders.print-protocol', $order->id) }}" target="_blank"
-                                    class="flex items-center justify-center px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-md font-semibold transition">
-                                    <i class="fas fa-print ml-2"></i>
-                                    طباعة المحضر
-                                </a>
-                            @endif
-
-                            {{-- ========== مراحل الترفيع (مبسط) ========== --}}
-                            @if ($order->order_type === 'promotion')
-                                {{-- 1. إنشاء المحضر --}}
+                                {{-- ========== الترفيع: المحضر ← القرار ← الأمر الإداري ==========
+                                     كل مرحلة: طباعة وثيقتها + زر يطلب عدد وتاريخها وينقل للمرحلة الجاية.
+                                     طباعات المراحل السابقة تبقى بأزرار ثانوية. --}}
                                 @if ($order->isDraft())
+                                    {{-- 1. المحضر: إدخال عدد وتاريخ المحضر = إنشاء القرار --}}
+                                    <a href="{{ route('hr.administrative-orders.print-protocol', $order->id) }}" target="_blank"
+                                        class="{{ $btn }} bg-blue-600 hover:bg-blue-700">
+                                        طباعة المحضر
+                                    </a>
                                     <a href="{{ route('hr.administrative-orders.create-protocol-form', $order->id) }}"
-                                        class="flex items-center justify-center px-4 py-3 bg-blue-500 hover:bg-blue-600 text-white rounded-md font-semibold transition">
-                                        <i class="fas fa-file-alt ml-2"></i>
-                                        إنشاء المحضر
+                                        class="{{ $btn }} bg-green-600 hover:bg-green-700">
+                                        إنشاء قرار
                                     </a>
-                                @endif
-
-                                {{-- 2. إصدار القرار --}}
-                                @if ($order->hasProtocol() && !$order->hasDecision())
+                                @elseif ($order->hasProtocol() && !$order->hasDecision())
+                                    {{-- 2. القرار: إدخال عدد وتاريخ القرار = إنشاء الأمر الإداري --}}
+                                    <a href="{{ route('hr.administrative-orders.print-decision', $order->id) }}" target="_blank"
+                                        class="{{ $btn }} bg-blue-600 hover:bg-blue-700">
+                                        طباعة القرار
+                                    </a>
                                     <a href="{{ route('hr.administrative-orders.issue-decision-form', $order->id) }}"
-                                        class="flex items-center justify-center px-4 py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-md font-semibold transition">
-                                        <i class="fas fa-gavel ml-2"></i>
-                                        إصدار القرار
+                                        class="{{ $btn }} bg-green-600 hover:bg-green-700">
+                                        إنشاء الأمر الإداري
                                     </a>
+                                @else
+                                    {{-- 3. الأمر الإداري: طباعته، وإصداره (عدد وتاريخ الأمر) إذا بعده ما صادر --}}
+                                    <a href="{{ route('hr.administrative-orders.print', $order->id) }}" target="_blank"
+                                        class="{{ $btn }} bg-blue-600 hover:bg-blue-700">
+                                        طباعة الأمر الإداري
+                                    </a>
+                                    @if ($order->hasDecision() && !$order->isIssued() && !$order->isExecuted())
+                                        <a href="{{ route('hr.administrative-orders.issue-administrative-order-form', $order->id) }}"
+                                            class="{{ $btn }} bg-green-600 hover:bg-green-700">
+                                            إصدار الأمر الإداري
+                                        </a>
+                                    @endif
                                 @endif
 
-                                {{-- 3. إصدار الأمر الإداري --}}
-                                @if ($order->hasDecision() && !$order->isIssued() && !$order->isExecuted())
-                                    <a href="{{ route('hr.administrative-orders.issue-administrative-order-form', $order->id) }}"
-                                        class="flex items-center justify-center px-4 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md font-semibold transition">
-                                        <i class="fas fa-stamp ml-2"></i>
-                                        إصدار الأمر الإداري
-                                    </a>
+                                {{-- طباعات المراحل السابقة --}}
+                                @if ($order->hasProtocol())
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <a href="{{ route('hr.administrative-orders.print-protocol', $order->id) }}" target="_blank"
+                                            class="{{ $secondary }}">
+                                            طباعة المحضر
+                                        </a>
+                                        @if ($order->hasDecision())
+                                            <a href="{{ route('hr.administrative-orders.print-decision', $order->id) }}" target="_blank"
+                                                class="{{ $secondary }}">
+                                                طباعة القرار
+                                            </a>
+                                        @endif
+                                    </div>
                                 @endif
 
                             @else
                                 {{-- ========== مراحل العلاوات (مبسط) ========== --}}
+                                <a href="{{ route('hr.administrative-orders.print', $order->id) }}" target="_blank"
+                                    class="{{ $btn }} bg-blue-600 hover:bg-blue-700">
+                                    طباعة القائمة
+                                </a>
                                 {{-- إصدار الأمر مباشرة --}}
                                 @if ($order->isDraft())
                                     <a href="{{ route('hr.administrative-orders.issue-form', $order->id) }}"

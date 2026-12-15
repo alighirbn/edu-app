@@ -12,8 +12,9 @@
 
                     <div class="mb-6">
                         <h3 class="text-2xl font-bold text-gray-800 mb-2">
-                            إصدار القرار
+                            إنشاء الأمر الإداري
                         </h3>
+                        <p class="text-sm text-gray-600 mb-2">أدخل عدد وتاريخ القرار بعد توقيعه، وبعدها تكدر تطبع الأمر الإداري أو تصدره.</p>
                         <nav class="text-sm text-gray-600">
                             <a href="{{ route('hr.administrative-orders.index') }}" class="text-blue-600 hover:underline">
                                 الأوامر الإدارية
@@ -22,7 +23,7 @@
                             <a href="{{ route('hr.administrative-orders.show', $order->id) }}" class="text-blue-600 hover:underline">
                                 {{ $order->title }}
                             </a>
-                            / إصدار القرار
+                            / إنشاء الأمر الإداري
                         </nav>
                     </div>
 
@@ -94,7 +95,7 @@
                                 </p>
                                 <p>
                                     <i class="fas fa-check-circle text-green-500 ml-2"></i>
-                                    بعد إصدار القرار، يمكنك الانتقال لمرحلة الأمر الإداري
+                                    بعد الحفظ تطلع أزرار طباعة الأمر الإداري وإصداره
                                 </p>
                                 <p>
                                     <i class="fas fa-exclamation-triangle text-yellow-500 ml-2"></i>
@@ -113,7 +114,7 @@
                             <button type="submit"
                                 class="inline-flex items-center px-4 py-2 bg-purple-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-purple-700 active:bg-purple-800 focus:outline-none focus:ring ring-purple-300 transition">
                                 <i class="fas fa-save ml-2"></i>
-                                حفظ القرار
+                                حفظ وإنشاء الأمر الإداري
                             </button>
                         </div>
                     </form>

@@ -3,6 +3,8 @@
     - allowance: "امر علاوة 2026.docx" (أمر إداري م/ العلاوات السنوية)
     - promotion: "امر ترفيع.docx" (الأمر الإداري للترفيع: م/ محضر ترقية وترفيع + تواقيع اللجنة)
     - protocol:  "محضر ترفيع.docx" (المحضر: العدد والتاريخ = رقم وتاريخ المحضر، بدون إطار)
+    - decision:  قرار الترقية والترفيع (العدد والتاريخ = رقم وتاريخ القرار، الديباجة تذكر المحضر بـ :protocol).
+                 ⚠️ شكلية مبدئية على نمط الأمر الإداري للترفيع، بانتظار ورد القرار المعتمد.
     صفحة 1 (A4 عمودية): الترويسة والأمر. صفحة 2+ (A4 عرضية): الجدول المرفق.
     النصوص كلها من config('hr.print.order').
 --}}
@@ -11,9 +13,13 @@
     $type = $cfg['types'][$variant];
     $isAllowance = $variant === 'allowance';
     $isProtocol = $variant === 'protocol';
+    $isDecision = $variant === 'decision';
     $copies = $type['copies_to'] ?? $cfg['copies_to'];
-    $number = $isProtocol ? $order->protocol_number : $order->administrative_order_number;
-    $rawDate = $isProtocol ? $order->protocol_date : $order->administrative_order_date;
+    [$number, $rawDate] = match ($variant) {
+        'protocol' => [$order->protocol_number, $order->protocol_date],
+        'decision' => [$order->decision_number, $order->decision_date],
+        default => [$order->administrative_order_number, $order->administrative_order_date],
+    };
     $docDate = $rawDate ? \Carbon\Carbon::parse($rawDate) : null;
     $year = ($docDate ?? now())->year;
     $fmt = fn ($date) => $date ? \Carbon\Carbon::parse($date)->format('Y/m/d') : '';
@@ -35,7 +41,11 @@
             ? 'تبدء بالتسلسل (1) (<b>' . e($first->full_name) . '</b>) وتنتهي بالتسلسل (' . $count . ') (<b>' . e($last->full_name) . '</b>)'
             : 'بالتسلسل (1) (<b>' . e($first->full_name) . '</b>)';
     }
-    $preamble = strtr(e($type['preamble']), [':year' => $year, ':members' => e($members), ':range' => $range]);
+    // :protocol = "رقم في تاريخ" المحضر (القرار يستند عليه)، فارغ للكتابة باليد قبل إدخاله
+    $protocolRef = $order->protocol_number
+        ? e($order->protocol_number) . ' في ' . e(\Carbon\Carbon::parse($order->protocol_date)->format('Y/m/d'))
+        : '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; في ' . $blankDate;
+    $preamble = strtr(e($type['preamble']), [':year' => $year, ':members' => e($members), ':range' => $range, ':protocol' => $protocolRef]);
 
     // الترفيع والمحضر: "المرافقات: قائمة بالأسماء تبدأ بالتسلسل (1) (..) وتنتهي بالتسلسل (N) (..)."
     $attachmentsHtml = '<div class="attachments inline"><span class="label">المرافقات:</span> قائمة بالأسماء '
@@ -495,7 +505,8 @@
                     {!! $attachmentsHtml !!}
                 @endif
 
-                {{-- تواقيع اللجنة: أول عضو بالديباجة (مدير القسم) يطلع يسار الصف --}}
+                {{-- تواقيع اللجنة: أول عضو بالديباجة (مدير القسم) يطلع يسار الصف. القرار: بدون (committee_signatures = false) --}}
+                @if ($type['committee_signatures'] ?? true)
                 <div class="committee">
                     @foreach (array_reverse($cfg['committee'] ?? []) as $member)
                         <div>
@@ -504,6 +515,7 @@
                         </div>
                     @endforeach
                 </div>
+                @endif
             @endif
 
             <div class="signatory">
@@ -604,6 +616,7 @@
                             <th colspan="2">الدرجة والعنوان الوظيفي بجانب الاحداث</th>
                             <th rowspan="2">الراتب الاسمي</th>
                             <th rowspan="2">كتب الشكر</th>
+                            <th rowspan="2">الدورات</th>
                         </tr>
                         <tr>
                             <th>العنوان الوظيفي</th>
@@ -635,6 +648,8 @@
                                         -
                                     @endforelse
                                 </td>
+                                {{-- رمز الدورة، فارغ للعنوان التدريسي --}}
+                                <td>{{ $courses[$detail->id] ?? '' }}</td>
                             </tr>
                         @endforeach
                     </tbody>

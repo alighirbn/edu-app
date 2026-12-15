@@ -35,6 +35,7 @@ class HrSettings
             'print_allowance' => ['title' => 'طباعة أمر العلاوة', 'recalculate' => false],
             'print_promotion' => ['title' => 'طباعة أمر الترفيع', 'recalculate' => false],
             'print_protocol' => ['title' => 'طباعة محضر الترقية والترفيع', 'recalculate' => false],
+            'print_decision' => ['title' => 'طباعة قرار الترقية والترفيع', 'recalculate' => false],
             'print_correction' => ['title' => 'طباعة أمر التصويب', 'recalculate' => false],
             'advanced' => ['title' => 'إعدادات تقنية (متقدم)', 'recalculate' => false,
                 'note' => '⚠️ تخص الخادم. تفعيل Queue بدون تشغيل php artisan queue:work يوقف التنفيذ والاستيراد وإعادة الحساب.'],
@@ -118,6 +119,14 @@ class HrSettings
             'print.order.types.protocol.preamble' => ['group' => 'print_protocol', 'type' => 'textarea', 'label' => 'الديباجة', 'help' => $preambleHelp],
             'print.order.types.protocol.copies_to' => ['group' => 'print_protocol', 'type' => 'lines', 'nullable' => true, 'label' => 'نسخة منه إلى', 'help' => $copiesHelp],
             'print.order.types.protocol.frame' => ['group' => 'print_protocol', 'type' => 'bool', 'default' => true, 'label' => 'إطار حول الصفحة الأولى'],
+
+            // ───── القرار ─────
+            'print.order.types.decision.subject' => ['group' => 'print_decision', 'type' => 'text', 'label' => 'الموضوع'],
+            'print.order.types.decision.preamble' => ['group' => 'print_decision', 'type' => 'textarea', 'label' => 'الديباجة',
+                'help' => $preambleHelp . ' :protocol = عدد وتاريخ المحضر.'],
+            'print.order.types.decision.copies_to' => ['group' => 'print_decision', 'type' => 'lines', 'nullable' => true, 'label' => 'نسخة منه إلى', 'help' => $copiesHelp],
+            'print.order.types.decision.frame' => ['group' => 'print_decision', 'type' => 'bool', 'default' => true, 'label' => 'إطار حول الصفحة الأولى'],
+            'print.order.types.decision.committee_signatures' => ['group' => 'print_decision', 'type' => 'bool', 'default' => true, 'label' => 'تواقيع اللجنة'],
 
             // ───── أمر التصويب ─────
             'print.header_lines' => ['group' => 'print_correction', 'type' => 'lines', 'label' => 'أسطر الترويسة', 'help' => 'سطر لكل سطر (تُستعمل بالطباعة وملف Excel).'],

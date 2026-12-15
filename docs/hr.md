@@ -129,6 +129,11 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 - AppreciationLetter: `draft → issued`.
 - AdministrativeOrder (علاوة): `draft → pending → issued → executed`.
 - AdministrativeOrder (ترفيع) وAcademicPlacementOrder: `draft → pending_protocol → protocol → pending_decision → decision → pending_order → issued → executed`.
+  - **أزرار صفحة عرض أمر الترفيع** (`show.blade.php`، قرار المستخدم 2026-12-15): كل مرحلة = طباعة وثيقتها + زر يطلب عدد وتاريخها:
+    - مسودة: "طباعة المحضر" + **"إنشاء قرار"** (`create-protocol-form`: عدد وتاريخ **المحضر** ← `protocol`).
+    - `protocol`: "طباعة القرار" + **"إنشاء الأمر الإداري"** (`issue-decision-form`: عدد وتاريخ **القرار** ← `decision`).
+    - `decision` وما بعده: "طباعة الأمر الإداري" + "إصدار الأمر الإداري" (`issue-administrative-order-form` ← `issued`).
+    - "طباعة الأمر الإداري" **ما تطلع قبل القرار**. طباعات المراحل السابقة أزرار ثانوية. الحالات والـ routes ما تغيّرت، بس التسميات. `PromotionOrderFlowTest`.
 - Acceleration: `pending → eligible → executed | cancelled`.
 - RecalculationLock: `queued | processing → completed | failed`.
 
@@ -281,10 +286,12 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 | `allowance` | `administrative-orders/{id}/print` (`printList`) | "امر علاوة 2026" | "أمر إداري / م/ العلاوات السنوية"، المرفقات بـ السيد/السيدة، توقيع المدير العام |
 | `promotion` | نفس المسار للترفيع | "امر ترفيع" | "م/ محضر ترقية وترفيع"، الديباجة "بناءً على الامر الوزاري…" وفيها أول وآخر اسم، تواقيع اللجنة الأربعة ← المدير العام ← المرافقات، نسخة منه 3 أسطر |
 | `protocol` | `administrative-orders/{id}/print-protocol` (`printProtocol`، ترفيع بس وإلا 404؛ زر "طباعة المحضر" بصفحة العرض) | "محضر ترفيع" | العدد والتاريخ = `protocol_number/date`، الديباجة "استناداً للصلاحيات… قانون محو الأمية"، المرافقات ← اللجنة ← المدير العام، بدون إطار، نسخة منه 4 أسطر |
+| `decision` | `administrative-orders/{id}/print-decision` (`printDecision`، ترفيع بس) | ⚠️ **ما عندنا ورد** (مبدئي على نمط أمر الترفيع) | العدد والتاريخ = `decision_number/date`، الديباجة تذكر المحضر بـ `:protocol` ("رقم في تاريخ"، فارغ للكتابة باليد قبله)، بدون تواقيع اللجنة (`committee_signatures = false`)، مجموعة إعدادات "طباعة قرار الترقية والترفيع" |
 - **صفحة 1** (A4 عمودي، `@page cover` بهامش 7mm وارتفاع 281mm: بدون هامش الطابعة الحقيقية تدفع الصفحة لورقة ثالثة فارغة، إطار رفيع-سميك-رفيع إلا إذا `frame => false`، علامة مائية): الترويسة (يمين: "وزارة التربية" + `public/images/literacy-logo.jpg`؛ وسط: بسمه تعالى + جمهورية العراق + `iraq-emblem.jpg`؛ يسار: الجهة + الشعبة + العدد + التاريخ، **بدون نقاط** بعد العدد والتاريخ). الخط الرمادي تحت العمودين = خلفيتين `linear-gradient` (رمادي 7px + أسود 1px) **مو `box-shadow`**: الـ shadow كان يطلع بطباعة Chrome خط رفيع عمودي بحافة العمود جنب الشعار. والصور عليها `clip-path: inset(4px)` لأن `literacy-logo.jpg` بحافته خط رفيع. قبل الإصدار: العدد فارغ والتاريخ "/ / سنة" للكتابة باليد، **بدون شارة "غير نافذ"** (يُطبع ويوقَّع ثم يُصدَّر، وبعدها يُدخل العدد والتاريخ).
 - **صفحة 2+** (`@page annex` A4 عرضي):
   - العلاوة: عنوان "جدول مرفق بالأمر الإداري…"، الدرجة/المرحلة والراتب قبل وبعد، **تاريخ الاستحقاق القديم** (`previousDatesForPrint`: `career_stage_date` لغير المنفّذ، `period_start` من `ExecutedEventsService` للمنفّذ) و**الحالي** (`eligibility_date`)، كتب الشكر (عدد + "العدد في التاريخ")، الملاحظات.
-  - الترفيع والمحضر (مثل الورد، بدون عنوان): ت، الاسم الثلاثي، التحصيل، تاريخ استحقاق الترفيع (`eligibility_date`، عمود واحد)، "بجانب الحذف" (العنوان الوظيفي + الدرجة قبل) و"بجانب الاحداث" (بعد)، الراتب الاسمي (`new_salary`)، كتب الشكر "(العدد في ي/ش/سنة)".
+  - الترفيع والمحضر (مثل الورد، بدون عنوان): ت، الاسم الثلاثي، التحصيل، تاريخ استحقاق الترفيع (`eligibility_date`، عمود واحد)، "بجانب الحذف" (العنوان الوظيفي + الدرجة قبل) و"بجانب الاحداث" (بعد)، الراتب الاسمي (`new_salary`)، كتب الشكر "(العدد في ي/ش/سنة)"، **الدورات**.
+  - **الدورات** (`coursesForPrint`): رموز الدورات المكتملة (`course_code`، مفصولة بـ "، "). غير المنفّذ = من `determineGradeStartDate`؛ المنفّذ = من آخر ترفيع لـ `from_job_grade` قبل الاستحقاق لحد `eligibility_date`. **العنوان التدريسي فارغ دائماً**؛ الماجستير والدكتوراه تطلع دورتهم إذا عندهم.
   - العناوين (`promotionTitlesForPrint`): المنفّذ = `from_job_title/to_job_title` من حدث الترفيع بـ `EmployeeCareerTimeline` المربوط بالأمر؛ غير المنفّذ = الحالي + `JobTitleRule::getNextJobTitle` (وإلا يبقى نفسه).
   - الكتب (`lettersForPrint`): المنفّذ = المسجّل بـ `appreciation_letter_usage` على الأمر (`used_for` حسب النوع)؛ غير المنفّذ = `AppreciationService::selectLettersForOrder` من نفس تاريخ البداية اللي يستعمله التنفيذ (العلاوة `career_stage_date`، الترفيع `PromotionHistory::currentGradeEntryDate`)، فالطباعة = اللي راح يتسجّل.
   - **بدون** سطر عدد المشمولين وبدون تواقيع المنظِّم.

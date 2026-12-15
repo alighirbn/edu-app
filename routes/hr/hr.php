@@ -290,6 +290,10 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                         ->middleware('permission:hr-administrative-orders-print')
                         ->name('print-protocol');
 
+                Route::get('/{id}/print-decision', [AdministrativeOrderController::class, 'printDecision'])
+                        ->middleware('permission:hr-administrative-orders-print')
+                        ->name('print-decision');
+
                 // ✅ إرسال للصادرة
                 Route::get('/{id}/send-pending', [AdministrativeOrderController::class, 'sendToPendingForm'])
                         ->middleware('permission:hr-administrative-orders-send-pending')

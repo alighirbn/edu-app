@@ -12,8 +12,9 @@
 
                     <div class="mb-6">
                         <h3 class="text-2xl font-bold text-gray-800 mb-2">
-                            إنشاء محضر الترفيعات
+                            إنشاء قرار الترفيعات
                         </h3>
+                        <p class="text-sm text-gray-600 mb-2">أدخل عدد وتاريخ المحضر بعد توقيعه، وبعدها تكدر تطبع القرار أو تنشئ الأمر الإداري.</p>
                         <nav class="text-sm text-gray-600">
                             <a href="{{ route('hr.administrative-orders.index') }}" class="text-blue-600 hover:underline">
                                 الأوامر الإدارية
@@ -22,7 +23,7 @@
                             <a href="{{ route('hr.administrative-orders.show', $order->id) }}" class="text-blue-600 hover:underline">
                                 {{ $order->title }}
                             </a>
-                            / إنشاء المحضر
+                            / إنشاء القرار
                         </nav>
                     </div>
 
@@ -90,7 +91,7 @@
                                 </p>
                                 <p>
                                     <i class="fas fa-check-circle text-green-500 ml-2"></i>
-                                    بعد إنشاء المحضر، يمكنك الانتقال لمرحلة القرار
+                                    بعد الحفظ تطلع أزرار طباعة القرار وإنشاء الأمر الإداري
                                 </p>
                                 <p>
                                     <i class="fas fa-exclamation-triangle text-yellow-500 ml-2"></i>
@@ -109,7 +110,7 @@
                             <button type="submit"
                                 class="inline-flex items-center px-4 py-2 bg-green-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-green-700 active:bg-green-800 focus:outline-none focus:ring ring-green-300 transition">
                                 <i class="fas fa-save ml-2"></i>
-                                حفظ المحضر
+                                حفظ وإنشاء القرار
                             </button>
                         </div>
                     </form>

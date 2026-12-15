@@ -295,6 +295,17 @@ class AdministrativeOrderController extends Controller
         return $this->printView($order, 'protocol');
     }
 
+    /**
+     * ✅ طباعة قرار الترقية والترفيع (بعد المحضر)، للترفيع بس. شكلية مبدئية بانتظار ورد القرار.
+     */
+    public function printDecision($id)
+    {
+        $order = $this->loadOrderForPrint($id);
+        abort_unless($order->order_type === 'promotion', 404);
+
+        return $this->printView($order, 'decision');
+    }
+
     private function loadOrderForPrint($id): AdministrativeOrder
     {
         return AdministrativeOrder::with([
@@ -306,14 +317,58 @@ class AdministrativeOrderController extends Controller
         ])->findOrFail($id);
     }
 
-    /** $variant: allowance | promotion | protocol */
+    /** $variant: allowance | promotion | protocol | decision */
     private function printView(AdministrativeOrder $order, string $variant)
     {
         $letters = $this->lettersForPrint($order);
         $previousDates = $variant === 'allowance' ? $this->previousDatesForPrint($order) : [];
         $titles = $variant === 'allowance' ? [] : $this->promotionTitlesForPrint($order);
+        $courses = $variant === 'allowance' ? [] : $this->coursesForPrint($order);
 
-        return view('hr.administrative_orders.print', compact('order', 'variant', 'letters', 'previousDates', 'titles'));
+        return view('hr.administrative_orders.print', compact('order', 'variant', 'letters', 'previousDates', 'titles', 'courses'));
+    }
+
+    /**
+     * رموز الدورات اللي أكملها الموظف بالدرجة اللي يترفّع منها: [detail_id => 'PC1، PC2' | '']
+     * - العنوان التدريسي: فارغ دائماً (معفى من الدورة).
+     * - غير المنفّذ: الدورات من بداية درجته الحالية (determineGradeStartDate، نفس شرط الأهلية).
+     * - المنفّذ: الدورات من بداية الدرجة القديمة (آخر ترفيع لـ from_job_grade قبل الاستحقاق) لحد تاريخ الاستحقاق.
+     */
+    private function coursesForPrint(AdministrativeOrder $order): array
+    {
+        $limits = new \App\Services\EmployeeCalculation\PromotionLimitService();
+        $promotion = new \App\Services\EmployeeCalculation\PromotionCalculationService();
+
+        $result = [];
+        foreach ($order->details as $detail) {
+            $employee = $detail->employee;
+
+            if (! $employee || $limits->isTeachingTitle($employee)) {
+                $result[$detail->id] = '';
+                continue;
+            }
+
+            $query = $employee->completedTrainingCourses();
+
+            if ($detail->status === 'executed') {
+                $until = $detail->eligibility_date ? Carbon::parse($detail->eligibility_date) : null;
+                $from = \App\Models\HR\PromotionHistory::where('employee_id', $employee->id)
+                    ->where('to_job_grade', $detail->from_job_grade)
+                    ->when($until, fn ($q) => $q->whereDate('promotion_date', '<', $until))
+                    ->orderByDesc('promotion_date')
+                    ->value('promotion_date');
+
+                $query->when($from, fn ($q) => $q->where('employee_training_course.completion_date', '>=', Carbon::parse($from)->toDateString()))
+                    ->when($until, fn ($q) => $q->where('employee_training_course.completion_date', '<=', $until->toDateString()));
+            } else {
+                $query->where('employee_training_course.completion_date', '>=', $promotion->determineGradeStartDate($employee)->toDateString());
+            }
+
+            $result[$detail->id] = $query->orderBy('employee_training_course.completion_date')
+                ->pluck('course_code')->filter()->unique()->implode('، ');
+        }
+
+        return $result;
     }
 
     /**
