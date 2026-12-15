@@ -58,7 +58,7 @@
 | أمر التصويب | `CorrectionOrder` + `CorrectionOrderLine` · `CorrectionOrderService` | تصويب تاريخ استحقاق **منفّذ** وزحف اللي بعده، ينطبع وينصدّر Excel (§4.8) |
 | الاستحقاقات المنفّذة | `ExecutedEventsService::events` | سجلات العلاوة والترفيع + بداية المرحلة وقت الاستيراد (pseudo) |
 | تصحيح البيانات | `EmployeeDataCorrection` | سجل كل تعديل يدوي |
-| الدورة التدريبية | `TrainingCourse` (pivot `employee_training_course`, `completion_date`) | شرط للترفيع والتسريع |
+| الدورة التدريبية | `TrainingCourse` (pivot `employee_training_course`, `completion_date`) | شرط للترفيع والتسريع. صفحات `training-courses.*`: إضافة وتعديل وحذف الدورة، والموظفون المشاركون (إضافة وحذف) **بتاريخ إتمام لكل موظف** (`completion_dates[id]`، والحقل `completion_date` افتراضي للموظف الجديد، `TrainingCourseController::syncEmployees`). سكربت المشاركين مشترك `_participants_script.blade.php`. حذف الدورة يحذف تسجيلاتها (cascade)، وما تنحذف إذا مستعملة بتسريع. `TrainingCoursePagesTest` |
 | قفل إعادة الحساب | `RecalculationLock` | يمنع عمليتين جماعيتين سوا |
 
 ## 3. الترابط
@@ -160,7 +160,9 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 
 ### 4.2 الترفيع (`PromotionCalculationService`)
 `gradeStart + JobGradeRule.required_months − شكر(max 12) + عقوبة`، ثم تُضاف الإجازات والغيابات (فلترة بالدرجة فقط).
-- الأهلية: `canBePromotedStructurally` (تحت) + ماكو إجازة أو غياب نشط + **دورة تدريبية مكتملة بالدرجة الحالية** (الماجستير والدكتوراه، IDs 9 و10، معفيين).
+- الأهلية: `canBePromotedStructurally` (تحت) + ماكو إجازة أو غياب نشط + **دورة تدريبية مكتملة بالدرجة الحالية** (`completion_date` ≥ بداية الدرجة).
+- **الإعفاء من الدورة** مصدره الوحيد `PromotionCalculationService::trainingExemptionReason`: الماجستير والدكتوراه (IDs 9 و10) و**العناوين التدريسية** (فئة `is_teaching`: معلم، مدرس، معلم جامعي، **كل الشهادات بضمنها الدبلوم**، قرار المستخدم 2026-12-15). يستعمله `hasCompletedTrainingInCurrentGrade` وقائمة الترفيع (`AdministrativeOrderService`، الحالة `exempt` مع السبب) وصفحة الموظف. **لا تكرر الشرط بمكان ثاني.** حالة 49 بـ `HrScenarioTest`.
+- الدورة تأثر على **الأهلية بس**، مو على `next_promotion_date` المخزون، فتغيير الدورات ما يحتاج إعادة حساب.
 - التنفيذ: `grade − 1`، `stage = 1`، الراتب من `Salary_Scale`، العنوان من `JobTitleRule`.
 
 **"يقدر يترفّع؟" قرار واحد:** `PromotionLimitService::canBePromotedStructurally` = درجة > 1 + ما واصل حد الشهادة + `JobGradeRule.can_promote`. يستعمله `AllowanceCalculationService::canEmployeeBePromoted`، و`PromotionCalculationService`، و`AdministrativeOrderService::getEligibleEmployeesForPromotion`. **لا تضيف شرط بمكان واحد بس.**
@@ -349,6 +351,7 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
    - البيانات المرجعية تنزرع داخل كل test بـ `DB::table`، وأعمدة FK بـ `employees` لازم تنحط `null` (`hrEmployee()`).
    - باختبارات الصفحات عطّل `LocaleSessionRedirect` و`LaravelLocalizationRedirectFilter` (`EmployeeSearchPageTest`).
    - لا ترسم صفحة كاملة بالـ layout داخل `AdministrativeOrderCreationTest`: خلّت `node` بـ `EmployeeImportWithoutQueueTest` يطلع بكود 1073741845. استدعِ الـ controller وافحص `getData()`.
+10. **Font Awesome مو محمّل بالـ layout**: `<i class="fas ...">` ما تطلع (36 صفحة تستعملها، أكثرها `administrative_orders` و`academic_placement`). أزرار الإجراءات تنكتب نص (عرض، تعديل، حذف، طباعة)، مو أيقونة بس. صُلحت بقائمة الأوامر الإدارية وقائمة الدورات (2026-12-15).
    - `tests/Feature/ExampleTest.php` فاشل أصلاً (يتوقع 200 من `/` ويرجع 302).
 
 ## 9. مخاطر قائمة ⚠️

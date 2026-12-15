@@ -318,18 +318,18 @@
 
                                             {{-- الإجراءات --}}
                                             <td class="px-4 py-2 whitespace-nowrap">
-                                                <div class="flex items-center space-x-1 space-x-reverse">
+                                                <div class="flex items-center gap-2">
                                                     <a href="{{ route('hr.administrative-orders.show', $order->id) }}"
-                                                        class="inline-flex items-center px-2 py-1 border border-transparent rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring ring-blue-300"
+                                                        class="inline-flex items-center px-3 py-1.5 border border-transparent rounded-md text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring ring-blue-300"
                                                         title="عرض التفاصيل">
-                                                        <i class="fas fa-eye"></i>
+                                                        عرض
                                                     </a>
 
                                                     <a href="{{ route('hr.administrative-orders.print', $order->id) }}"
                                                         target="_blank"
-                                                        class="inline-flex items-center px-2 py-1 border border-transparent rounded-md text-xs font-semibold text-gray-800 bg-gray-200 hover:bg-gray-300 focus:outline-none focus:ring ring-gray-300"
+                                                        class="inline-flex items-center px-3 py-1.5 border border-transparent rounded-md text-sm font-semibold text-gray-800 bg-gray-200 hover:bg-gray-300 focus:outline-none focus:ring ring-gray-300"
                                                         title="طباعة">
-                                                        <i class="fas fa-print"></i>
+                                                        طباعة
                                                     </a>
 
                                                     @if ($order->isDraft())
@@ -340,9 +340,9 @@
                                                             @csrf
                                                             @method('DELETE')
                                                             <button type="submit"
-                                                                class="inline-flex items-center px-2 py-1 border border-transparent rounded-md text-xs font-semibold text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring ring-red-300"
+                                                                class="inline-flex items-center px-3 py-1.5 border border-transparent rounded-md text-sm font-semibold text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring ring-red-300"
                                                                 title="حذف">
-                                                                <i class="fas fa-trash"></i>
+                                                                حذف
                                                             </button>
                                                         </form>
                                                     @endif

@@ -75,13 +75,11 @@ class TrainingCourse extends Model
     }
 
     /**
-     * عدد الموظفين المسجلين في الدورة
+     * عدد الموظفين المسجلين في الدورة (employee_training_course)
      */
     public function getEnrolledCountAttribute(): int
     {
-        return $this->accelerations()
-                    ->where('training_course_completed', true)
-                    ->count();
+        return $this->employees_count ?? $this->employees()->count();
     }
 
     /**

@@ -151,25 +151,25 @@
                                 <td class="px-4 py-3">
                                     <div class="flex items-center gap-2">
                                         <a href="{{ route('hr.training-courses.show', $course->id) }}"
-                                           class="text-blue-600 hover:text-blue-800 text-sm"
-                                           title="عرض">
-                                            <i class="fas fa-eye"></i>
+                                           class="inline-flex items-center px-3 py-1.5 rounded-md text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700"
+                                           title="عرض الدورة وموظفيها">
+                                            عرض
                                         </a>
                                         <a href="{{ route('hr.training-courses.edit', $course->id) }}"
-                                           class="text-yellow-600 hover:text-yellow-800 text-sm"
-                                           title="تعديل">
-                                            <i class="fas fa-edit"></i>
+                                           class="inline-flex items-center px-3 py-1.5 rounded-md text-sm font-semibold text-white bg-yellow-500 hover:bg-yellow-600"
+                                           title="تعديل الدورة والموظفين">
+                                            تعديل
                                         </a>
                                         <form action="{{ route('hr.training-courses.destroy', $course->id) }}"
                                               method="POST"
                                               class="inline"
-                                              onsubmit="return confirm('هل أنت متأكد من حذف هذه الدورة؟')">
+                                              onsubmit="return confirm('هل أنت متأكد من حذف هذه الدورة؟{{ $course->enrolled_count ? ' سينحذف معها تسجيل ' . $course->enrolled_count . ' موظف، ومن ما عنده دورة ثانية بدرجته الحالية يصير غير مستحق للترفيع.' : '' }}')">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit"
-                                                    class="text-red-600 hover:text-red-800 text-sm"
+                                                    class="inline-flex items-center px-3 py-1.5 rounded-md text-sm font-semibold text-white bg-red-600 hover:bg-red-700"
                                                     title="حذف">
-                                                <i class="fas fa-trash"></i>
+                                                حذف
                                             </button>
                                         </form>
                                     </div>

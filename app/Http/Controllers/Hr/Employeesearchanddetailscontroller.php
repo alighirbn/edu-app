@@ -107,9 +107,10 @@ class EmployeeSearchAndDetailsController extends Controller
             $hasTraining = $this->promotionService->hasCompletedTrainingInCurrentGrade($employee);
 
             // تحديد حالة الدورة والنص التوضيحي
-            if (in_array($employee->academic_achievement_id, [9, 10])) {
-                $trainingStatus = 'exempt'; // معفى
-                $trainingStatusText = 'معفى (حامل شهادة عليا)';
+            $exemptionReason = $this->promotionService->trainingExemptionReason($employee);
+            if ($exemptionReason !== null) {
+                $trainingStatus = 'exempt'; // معفى (شهادة عليا أو عنوان تدريسي)
+                $trainingStatusText = $exemptionReason;
             } elseif ($hasTraining) {
                 $trainingStatus = 'completed'; // مكتمل
                 $trainingStatusText = 'أكمل الدورات المطلوبة';

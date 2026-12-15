@@ -791,6 +791,26 @@ test('48 معلم دبلوم: الحد الأعلى الدرجة 2 ويستمر 
         ->and(scDates($at(2, 23, 7)))->toBe(['2026-01-01', '2028-01-01']); // الإداري البكالوريوس يترفّع للأولى
 });
 
+test('49 العنوان التدريسي معفى من شرط الدورة للترفيع، والإداري لا', function () {
+    // بكالوريوس بالدرجة 4 بدون دورة، بداية الدرجة 2020 ← مستحق الترفيع اليوم
+    $teacher = scDiploma(['academic_achievement_id' => 7, 'job_grade_date' => '2020-01-01'], true);
+    $admin = scDiploma(['academic_achievement_id' => 7, 'job_grade_date' => '2020-01-01']);
+    DB::table('employee_training_course')->whereIn('employee_id', [$teacher, $admin])->delete();
+    scDates($teacher);
+    scDates($admin);
+
+    $promotion = new PromotionCalculationService();
+    expect($promotion->trainingExemptionReason(Employee::find($teacher)))->toBe('معفى (عنوان تدريسي)')
+        ->and($promotion->trainingExemptionReason(Employee::find($admin)))->toBeNull()
+        ->and($promotion->isEligibleForPromotion(Employee::find($teacher)))->toBeTrue()
+        ->and($promotion->isEligibleForPromotion(Employee::find($admin)))->toBeFalse();
+
+    $list = (new AdministrativeOrderService())->getEligibleEmployeesForPromotion();
+    $status = collect($list['employees'])->pluck('training_status', 'id');
+    expect($status[$teacher] ?? null)->toBe('exempt')
+        ->and($status[$admin] ?? null)->toBe('missing');
+});
+
 // ---------------------------------------------------------------- 5. أوامر إدارية كاملة
 
 test('17 أمر علاوات: القائمة تاخذ المستحقين فقط، والتنفيذ يحدّث المرحلة والراتب والتواريخ', function () {

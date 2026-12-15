@@ -99,15 +99,6 @@ class AdministrativeOrderService
     }
 
     /**
-     * ✅ تحديد تاريخ بداية الدرجة (للدرجة الحالية)
-     */
-    private function determineGradeStartDate(Employee $employee): Carbon
-    {
-        return PromotionHistory::currentGradeEntryDate($employee)
-            ?? Carbon::parse($employee->appointment_date);
-    }
-
-    /**
      * ✅ تحديد تاريخ بداية الدرجة (لدرجة محددة)
      */
     private function determineGradeStartDateForOldGrade(int $employeeId, int $jobGradeId): Carbon
@@ -591,21 +582,21 @@ class AdministrativeOrderService
                 ? ''
                 : 'لا يوجد عنوان وظيفي تالي لعنوانه بهذه الدرجة (صحّح العنوان أو أضف قاعدة بالسلّم)';
 
-            // ✅ التحقق من شرط الدورات التدريبية أو الإعفاء منها
-            $hasTraining = $this->hasCompletedTrainingInCurrentGrade($employee);
+            // ✅ التحقق من شرط الدورات التدريبية أو الإعفاء منها (المصدر: PromotionCalculationService)
+            $hasTraining = $this->promotionService->hasCompletedTrainingInCurrentGrade($employee);
+            $exemptionReason = $this->promotionService->trainingExemptionReason($employee);
 
             // ✅ إضافة حقل جديد للموظف
             $employee->has_training_requirement = $hasTraining;
 
             // ✅ تحديد سبب الإعفاء أو النقص
-            if ($hasTraining) {
-                if (in_array($employee->academic_achievement_id, [9, 10])) {
-                    $employee->training_status = 'exempt'; // معفى
-                    $employee->training_status_text = 'معفى (حامل شهادة عليا)';
-                } else {
-                    $employee->training_status = 'completed'; // مكتمل
-                    $employee->training_status_text = 'أكمل الدورات المطلوبة';
-                }
+            if ($exemptionReason !== null) {
+                $employee->training_status = 'exempt'; // معفى
+                $employee->training_status_text = $exemptionReason;
+                $withTraining++;
+            } elseif ($hasTraining) {
+                $employee->training_status = 'completed'; // مكتمل
+                $employee->training_status_text = 'أكمل الدورات المطلوبة';
                 $withTraining++;
             } else {
                 $employee->training_status = 'missing'; // ناقص
@@ -627,30 +618,6 @@ class AdministrativeOrderService
             'with_training_count' => $withTraining,
             'without_training_count' => $withoutTraining,
         ];
-    }
-
-    /**
-     * التحقق من إكمال دورة تدريبية خلال الدرجة الحالية
-     *
-     * @param Employee $employee
-     * @return bool
-     */
-    protected function hasCompletedTrainingInCurrentGrade(Employee $employee): bool
-    {
-        // استثناء: حملة الماجستير (ID=9) والدكتوراه (ID=10)
-        if (in_array($employee->academic_achievement_id, [9, 10])) {
-            return true; // معفيون من شرط الدورة
-        }
-
-        // تحديد تاريخ بداية الدرجة الحالية
-        $gradeStartDate = $this->determineGradeStartDate($employee);
-
-        // البحث عن دورة تدريبية مكتملة خلال الدرجة الحالية
-        $hasTraining = $employee->completedTrainingCourses()
-            ->where('employee_training_course.completion_date', '>=', $gradeStartDate)
-            ->exists();
-
-        return $hasTraining;
     }
 
     /**

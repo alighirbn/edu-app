@@ -26,7 +26,7 @@ class TrainingCourseController extends Controller
             $query->where('status', 'completed');
         }
 
-        $courses = $query->orderBy('created_at', 'desc')->paginate(20);
+        $courses = $query->withCount('employees')->orderBy('created_at', 'desc')->paginate(20);
 
         // إحصائيات
         $stats = [
@@ -64,6 +64,8 @@ class TrainingCourseController extends Controller
             'employee_ids' => 'nullable|array',
             'employee_ids.*' => 'exists:employees,id',
             'completion_date' => 'nullable|date',
+            'completion_dates' => 'nullable|array',
+            'completion_dates.*' => 'nullable|date',
         ], [
             'course_name.required' => 'اسم الدورة مطلوب',
             'course_code.required' => 'رمز الدورة مطلوب',
@@ -78,16 +80,7 @@ class TrainingCourseController extends Controller
         $course = TrainingCourse::create($validated);
 
         // ربط الموظفين بالدورة
-        if (!empty($validated['employee_ids'])) {
-            $syncData = [];
-            $completionDate = $validated['completion_date'] ?? null;
-
-            foreach ($validated['employee_ids'] as $employeeId) {
-                $syncData[$employeeId] = ['completion_date' => $completionDate];
-            }
-
-            $course->employees()->sync($syncData);
-        }
+        $this->syncEmployees($course, $validated);
 
         return redirect()->route('hr.training-courses.index')
             ->with('success', 'تم إضافة الدورة التدريبية بنجاح');
@@ -98,9 +91,11 @@ class TrainingCourseController extends Controller
      */
     public function show($id)
     {
-        $course = TrainingCourse::with('accelerations.employee')->findOrFail($id);
+        $course = TrainingCourse::with(['employees.jobTitle', 'accelerations.employee'])->findOrFail($id);
 
-        return view('hr.training-courses.show', compact('course'));
+        $employees = $course->employees->sortBy('full_name')->values();
+
+        return view('hr.training-courses.show', compact('course', 'employees'));
     }
 
     /**
@@ -108,9 +103,20 @@ class TrainingCourseController extends Controller
      */
     public function edit($id)
     {
-        $course = TrainingCourse::with('employees')->findOrFail($id);
+        $course = TrainingCourse::with('employees.jobTitle')->findOrFail($id);
 
-        return view('hr.training-courses.edit', compact('course'));
+        // الموظفون الحاليون بتاريخ إتمام كل واحد (يعرضهم سكربت المشاركين)
+        $initialEmployees = $course->employees->map(fn ($employee) => [
+            'id' => $employee->id,
+            'name' => $employee->full_name,
+            'jobNumber' => $employee->job_number ?? 'غير محدد',
+            'jobTitle' => $employee->jobTitle?->job_title ?? 'غير محدد',
+            'completionDate' => $employee->pivot->completion_date
+                ? \Carbon\Carbon::parse($employee->pivot->completion_date)->format('Y-m-d')
+                : '',
+        ])->values();
+
+        return view('hr.training-courses.edit', compact('course', 'initialEmployees'));
     }
 
     /**
@@ -132,6 +138,8 @@ class TrainingCourseController extends Controller
             'employee_ids' => 'nullable|array',
             'employee_ids.*' => 'exists:employees,id',
             'completion_date' => 'nullable|date',
+            'completion_dates' => 'nullable|array',
+            'completion_dates.*' => 'nullable|date',
         ], [
             'course_name.required' => 'اسم الدورة مطلوب',
             'course_code.required' => 'رمز الدورة مطلوب',
@@ -145,19 +153,8 @@ class TrainingCourseController extends Controller
 
         $course->update($validated);
 
-        // تحديث الموظفين المرتبطين
-        if (isset($validated['employee_ids'])) {
-            $syncData = [];
-            $completionDate = $validated['completion_date'] ?? null;
-
-            foreach ($validated['employee_ids'] as $employeeId) {
-                $syncData[$employeeId] = ['completion_date' => $completionDate];
-            }
-
-            $course->employees()->sync($syncData);
-        } else {
-            $course->employees()->sync([]);
-        }
+        // تحديث الموظفين المرتبطين (إضافة، حذف، تاريخ إتمام كل موظف)
+        $this->syncEmployees($course, $validated);
 
         return redirect()->route('hr.training-courses.index')
             ->with('success', 'تم تحديث الدورة التدريبية بنجاح');
@@ -170,16 +167,37 @@ class TrainingCourseController extends Controller
     {
         $course = TrainingCourse::findOrFail($id);
 
-        // التحقق من عدم وجود موظفين مسجلين في الدورة
+        // الدورة المستعملة بتسريع (احتساب شهادة) ما تنحذف
         if ($course->accelerations()->count() > 0) {
             return redirect()->back()
-                ->with('error', 'لا يمكن حذف الدورة لأن هناك موظفين مسجلين فيها');
+                ->with('error', 'لا يمكن حذف الدورة لأنها مستعملة بتسريع موظفين (احتساب الشهادة)');
         }
 
+        // سجلات الموظفين بالدورة (employee_training_course) تنحذف وياها (cascade)
         $course->delete();
 
         return redirect()->route('hr.training-courses.index')
             ->with('success', 'تم حذف الدورة التدريبية بنجاح');
+    }
+
+    /**
+     * ربط الموظفين بالدورة: كل موظف بتاريخ إتمامه (completion_dates[id])، وإذا ما إله تاريخ
+     * ياخذ التاريخ الافتراضي completion_date. الموظف اللي ما بالقائمة ينشال من الدورة.
+     * التاريخ يأثر بس على أهلية الترفيع (شرط الدورة)، مو على التواريخ المخزونة، فما يحتاج إعادة حساب.
+     */
+    protected function syncEmployees(TrainingCourse $course, array $validated): void
+    {
+        $defaultDate = $validated['completion_date'] ?? null;
+        $dates = $validated['completion_dates'] ?? [];
+
+        $syncData = [];
+        foreach ($validated['employee_ids'] ?? [] as $employeeId) {
+            $syncData[$employeeId] = [
+                'completion_date' => array_key_exists($employeeId, $dates) ? ($dates[$employeeId] ?: null) : $defaultDate,
+            ];
+        }
+
+        $course->employees()->sync($syncData);
     }
 
     /**

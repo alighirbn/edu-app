@@ -492,7 +492,7 @@
                     let rowClass = '';
                     if (emp.has_training_requirement) {
                         if (emp.training_status === 'exempt') {
-                            trainingBadge = '<span class="px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-700"><i class="fas fa-star ml-1"></i>معفى</span>';
+                            trainingBadge = '<span class="px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-700"><i class="fas fa-star ml-1"></i>' + (emp.training_status_text || 'معفى') + '</span>';
                             rowClass = 'bg-purple-50';
                         } else {
                             trainingBadge = '<span class="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700"><i class="fas fa-check-circle ml-1"></i>مكتمل</span>';

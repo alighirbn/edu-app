@@ -113,6 +113,23 @@ class PromotionCalculationService
     }
 
     /**
+     * سبب الإعفاء من شرط الدورة للترفيع، أو null إذا مو معفى.
+     * المصدر الوحيد للإعفاء: حملة الماجستير (9) والدكتوراه (10)، والعناوين التدريسية (فئة is_teaching).
+     */
+    public function trainingExemptionReason(Employee $employee): ?string
+    {
+        if (in_array($employee->academic_achievement_id, [9, 10])) {
+            return 'معفى (حامل شهادة عليا)';
+        }
+
+        if ($this->promotionLimitService->isTeachingTitle($employee)) {
+            return 'معفى (عنوان تدريسي)';
+        }
+
+        return null;
+    }
+
+    /**
      * التحقق من إكمال دورة تدريبية خلال الدرجة الحالية
      *
      * @param Employee $employee
@@ -120,9 +137,8 @@ class PromotionCalculationService
      */
     public function hasCompletedTrainingInCurrentGrade(Employee $employee): bool
     {
-        // استثناء: حملة الماجستير (ID=9) والدكتوراه (ID=10)
-        if (in_array($employee->academic_achievement_id, [9, 10])) {
-            return true; // معفيون من شرط الدورة
+        if ($this->trainingExemptionReason($employee) !== null) {
+            return true; // معفى من شرط الدورة
         }
 
         // تحديد تاريخ بداية الدرجة الحالية
