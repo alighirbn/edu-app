@@ -254,7 +254,7 @@
 
             .signatory {
                 align-self: flex-end;
-                width: 7cm;
+                min-width: 7cm;
                 margin: 60px 0 0 1.2cm;
                 text-align: center;
                 font-size: 16pt;
@@ -264,6 +264,11 @@
 
             .signatory .name {
                 font-size: 18pt;
+            }
+
+            /* المسمى بسطر واحد (مثل "نائب رئيس مجلس محو الامية") والمربع يتوسع له */
+            .signatory .sign-title {
+                white-space: nowrap;
             }
 
             .copies {
@@ -520,7 +525,7 @@
 
             <div class="signatory">
                 <div class="name">{{ $cfg['signatory']['name'] }}</div>
-                <div>{{ $cfg['signatory']['title'] }}</div>
+                <div class="sign-title">{{ $cfg['signatory']['title'] }}</div>
                 <div>{!! $dateHtml !!}</div>
             </div>
 
