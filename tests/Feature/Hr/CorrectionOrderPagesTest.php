@@ -121,7 +121,14 @@ test('show, print and excel render the order', function () {
         ->assertSee('2024/01/01')
         ->assertSee('2024/03/01')
         ->assertSee('ويصبح استحقاقه القادم')
-        ->assertSee('غير نافذ');
+        // نموذج أمر العلاوة: أمر إداري بترويسة الأمر الإداري وتوقيع المدير العام وجدول مرفق
+        ->assertSee('أمر إداري')
+        ->assertSee('م/ تصويب تاريخ استحقاق')
+        ->assertSee('قانون محو الأمية رقم (23) لسنة 2011')
+        ->assertSee('للسيد (<b>موظف التصويب</b>)', false)
+        ->assertSee(config('hr.print.order.signatory.name'))
+        ->assertSee('جدول مرفق بالأمر الإداري')
+        ->assertDontSee('غير نافذ');
 
     $response = $this->actingAs($this->user)->get(route('hr.correction-orders.excel', $order->id));
     $response->assertOk()->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -285,4 +292,117 @@ test('no grade date option when the grade date was not derived from the stage', 
     $this->actingAs($this->user)->post(route('hr.correction-orders.store'),
         array_merge($this->input, ['reason_type' => 'wrong_credit', 'shift_grade_date' => 1]));
     expect(corGradeDate($this->employeeId))->toBe('2021-06-01');
+});
+
+test('the order names the original order, the replaced letter and what happens to the following orders', function () {
+    // علاوة منفّذة بعد بداية المرحلة: تزحف، وأمرها الأصلي من ملاحظة السجل
+    DB::table('allowance_history')->insert([
+        'employee_id' => $this->employeeId, 'from_career_stage' => 3, 'to_career_stage' => 4, 'job_grade_id' => 5,
+        'old_salary' => 0, 'new_salary' => 0, 'allowance_date' => '2025-01-01', 'effective_date' => '2025-01-01',
+        'notes' => 'تنفيذ أمر إداري رقم 77',
+    ]);
+
+    $this->actingAs($this->user)
+        ->get(route('hr.correction-orders.create', $this->input + ['preview' => 1]))
+        ->assertOk()
+        ->assertSee('الأمر الأصلي (العدد / التاريخ)')
+        ->assertSee('name="original_orders[1][number]" value="77"', false);
+
+    $this->actingAs($this->user)->post(route('hr.correction-orders.store'), array_merge($this->input, [
+        'reason_type' => 'pm_appreciation_letter', 'reason_text' => 'كتاب 2609102',
+        'original_orders' => [0 => ['number' => '450', 'date' => '2023-12-20']],
+        'replaced_letter_number' => '3300', 'replaced_letter_date' => '2023-05-01',
+    ]));
+    $order = CorrectionOrder::with('lines')->first();
+
+    expect($order->lines)->toHaveCount(2)
+        ->and($order->lines[0]->original_order_number)->toBe('450')
+        ->and($order->lines[1]->original_order_number)->toBe('77')
+        ->and($order->replaced_letter_number)->toBe('3300');
+
+    $this->actingAs($this->user)->get(route('hr.correction-orders.print', $order->id))
+        ->assertOk()
+        ->assertSee('الممنوح بموجب الأمر الإداري ذي العدد (450) في (2023/12/20)')
+        ->assertSee('بسبب حصوله على كتاب شكر من دولة رئيس مجلس الوزراء لم يُحتسب له (كتاب 2609102)')
+        ->assertSee('واحتسابه بدلاً من كتاب الشكر ذي العدد (3300) في (2023/05/01) المحتسب سابقاً')
+        ->assertSee('وتصويب تواريخ استحقاق العلاوات والترفيعات اللاحقة المنفَّذة تبعاً لذلك (الأوامر الإدارية (77))');
+
+    // تكملة الأمر الأصلي بعد الحفظ
+    $this->actingAs($this->user)->put(route('hr.correction-orders.update', $order->id), [
+        'lines' => [$order->lines[1]->id => ['original_order_number' => '78', 'original_order_date' => '2025-01-05']],
+    ])->assertRedirect(route('hr.correction-orders.show', $order->id));
+    expect($order->lines[1]->fresh()->original_order_number)->toBe('78');
+});
+
+test('an order with no following executed events says no later order is corrected', function () {
+    $this->actingAs($this->user)->post(route('hr.correction-orders.store'), $this->input);
+
+    $this->actingAs($this->user)->get(route('hr.correction-orders.print', CorrectionOrder::first()->id))
+        ->assertOk()
+        ->assertSee('ولا يترتب عليه تصويب أوامر لاحقة')
+        ->assertDontSee('الممنوح بموجب');
+});
+
+function corGiveDelete($user): void
+{
+    Permission::findOrCreate('hr-correction-orders-delete');
+    $user->givePermissionTo('hr-correction-orders-delete');
+}
+
+test('deleting an order undoes it: dates go back and its letters are free again', function () {
+    corGiveDelete($this->user);
+    $letterId = DB::table('appreciation_letters')->insertGetId([
+        'title' => 'شكر', 'letter_number' => 'L-7', 'letter_date' => '2023-06-01',
+        'year' => 2023, 'type' => 'individual', 'status' => 'issued', 'letter_category' => 'regular',
+    ]);
+    DB::table('appreciation_letter_employees')->insert(['appreciation_letter_id' => $letterId, 'employee_id' => $this->employeeId]);
+
+    $this->actingAs($this->user)->post(route('hr.correction-orders.store'), $this->input + ['letter_ids' => [$letterId]]);
+    $order = CorrectionOrder::first();
+    expect(corStageDate($this->employeeId))->toBe('2024-03-01')
+        ->and(DB::table('appreciation_letter_usage')->where('correction_order_id', $order->id)->count())->toBe(1)
+        ->and($order->reason_text)->toBe('إجازة الأمر 55 في 2023/5/1');
+    $nextAllowance = $order->next_allowance_date_before->toDateString();
+
+    $this->actingAs($this->user)->get(route('hr.correction-orders.show', $order->id))
+        ->assertOk()->assertSee('حذف الأمر');
+
+    $this->actingAs($this->user)->delete(route('hr.correction-orders.destroy', $order->id))
+        ->assertRedirect(route('hr.correction-orders.index', ['employee_id' => $this->employeeId]))
+        ->assertSessionHas('success');
+
+    expect(CorrectionOrder::count())->toBe(0)
+        ->and(corStageDate($this->employeeId))->toBe('2024-01-01')
+        ->and(Carbon::parse(Employee::find($this->employeeId)->next_allowance_date)->toDateString())->toBe($nextAllowance)
+        ->and(DB::table('appreciation_letter_usage')->where('employee_id', $this->employeeId)->count())->toBe(0)
+        ->and(DB::table('employee_data_corrections')->where('field_name', 'correction_order_deleted')->count())->toBe(1);
+});
+
+test('only the latest order of the employee can be deleted', function () {
+    corGiveDelete($this->user);
+    $this->actingAs($this->user)->post(route('hr.correction-orders.store'), $this->input);
+    $this->actingAs($this->user)->post(route('hr.correction-orders.store'), array_merge($this->input, ['new_date' => '2024-04-01']));
+    [$first, $second] = CorrectionOrder::orderBy('id')->get()->all();
+
+    $this->actingAs($this->user)->get(route('hr.correction-orders.show', $first->id))
+        ->assertOk()->assertSee('يوجد أمر تصويب أحدث')->assertDontSee('حذف الأمر</button>', false);
+    $this->actingAs($this->user)->delete(route('hr.correction-orders.destroy', $first->id))
+        ->assertSessionHas('error');
+    expect(CorrectionOrder::count())->toBe(2);
+
+    // الأحدث أولاً، وبعدين الأقدم
+    $this->actingAs($this->user)->delete(route('hr.correction-orders.destroy', $second->id))->assertSessionHas('success');
+    expect(corStageDate($this->employeeId))->toBe('2024-03-01');
+    $this->actingAs($this->user)->delete(route('hr.correction-orders.destroy', $first->id))->assertSessionHas('success');
+    expect(corStageDate($this->employeeId))->toBe('2024-01-01');
+});
+
+test('deleting needs its own permission', function () {
+    $this->actingAs($this->user)->post(route('hr.correction-orders.store'), $this->input);
+    $order = CorrectionOrder::first();
+
+    $this->actingAs($this->user)->get(route('hr.correction-orders.show', $order->id))
+        ->assertOk()->assertDontSee('حذف أمر التصويب');
+    $this->actingAs($this->user)->delete(route('hr.correction-orders.destroy', $order->id))->assertForbidden();
+    expect(CorrectionOrder::count())->toBe(1);
 });

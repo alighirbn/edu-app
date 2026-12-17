@@ -15,6 +15,9 @@
             @if (session('success'))
                 <div class="p-4 rounded bg-green-50 text-green-800">{{ session('success') }}</div>
             @endif
+            @if (session('error'))
+                <div class="p-4 rounded bg-red-50 text-red-800">{{ session('error') }}</div>
+            @endif
             @if ($errors->any())
                 <div class="p-4 rounded bg-red-50 text-red-800">{{ $errors->first() }}</div>
             @endif
@@ -48,6 +51,9 @@
                         @endif
                     </div>
                     <div><span class="text-gray-500">أنشأه:</span> {{ $order->creator?->name ?? '-' }} ({{ $order->created_at?->format('Y-m-d H:i') }})</div>
+                    @if ($order->replaced_letter_label)
+                        <div class="md:col-span-2"><span class="text-gray-500">الكتاب المستبدَل:</span> <span class="font-semibold">{{ $order->replaced_letter_label }}</span></div>
+                    @endif
                     @if ($order->appreciationLetter)
                         <div>
                             <span class="text-gray-500">كتاب الشكر:</span>
@@ -68,6 +74,7 @@
                             <th class="px-3 py-2 text-right text-gray-500">الدرجة / المرحلة بعد</th>
                             <th class="px-3 py-2 text-right text-gray-500">قبل التصويب</th>
                             <th class="px-3 py-2 text-right text-gray-500">بعد التصويب</th>
+                            <th class="px-3 py-2 text-right text-gray-500">الأمر الأصلي</th>
                             <th class="px-3 py-2 text-right text-gray-500">مدة التصويب</th>
                             <th class="px-3 py-2 text-right text-gray-500">الملاحظات</th>
                         </tr>
@@ -81,6 +88,7 @@
                                 <td class="px-3 py-2">{{ $line->to_label }}</td>
                                 <td class="px-3 py-2 text-gray-500">{{ $fmt($line->old_date) }}</td>
                                 <td class="px-3 py-2 font-semibold text-green-700">{{ $fmt($line->new_date) }}</td>
+                                <td class="px-3 py-2">{{ $line->original_order_label ?? '-' }}</td>
                                 <td class="px-3 py-2">{{ $line->shift_label }}</td>
                                 <td class="px-3 py-2">{{ $line->note }}</td>
                             </tr>
@@ -117,7 +125,7 @@
                 @if ($order->notes)
                     <p class="mt-3 text-sm"><span class="text-gray-500">ملاحظات:</span> {{ $order->notes }}</p>
                 @endif
-                <p class="mt-3 text-xs text-gray-500">فروقات الراتب بأثر رجعي ما يحسبها النظام. خطأ بالتواريخ يتصلّح بأمر تصويب جديد.</p>
+                <p class="mt-3 text-xs text-gray-500">فروقات الراتب بأثر رجعي ما يحسبها النظام. خطأ بالتواريخ يتصلّح بأمر تصويب جديد، أو بحذف الأمر إذا هو آخر أمر للموظف.</p>
             </div>
 
             @can('hr-correction-orders-create')
@@ -142,9 +150,51 @@
                             <x-input-label for="notes" :value="__('ملاحظات')" />
                             <x-text-input id="notes" name="notes" type="text" class="block mt-1 w-full" :value="old('notes', $order->notes)" />
                         </div>
+                        <div>
+                            <x-input-label for="replaced_letter_number" :value="__('عدد كتاب الشكر المستبدَل')" />
+                            <x-text-input id="replaced_letter_number" name="replaced_letter_number" type="text" class="block mt-1 w-full" :value="old('replaced_letter_number', $order->replaced_letter_number)" />
+                        </div>
+                        <div>
+                            <x-input-label for="replaced_letter_date" :value="__('تاريخ كتاب الشكر المستبدَل')" />
+                            <x-text-input id="replaced_letter_date" name="replaced_letter_date" type="date" class="block mt-1 w-full" :value="old('replaced_letter_date', $order->replaced_letter_date?->format('Y-m-d'))" />
+                        </div>
+                    </div>
+
+                    <h4 class="text-sm font-semibold mt-5 mb-2">الأوامر الأصلية للاستحقاقات</h4>
+                    <div class="space-y-2 text-sm">
+                        @foreach ($order->lines as $line)
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="w-56">{{ $line->event_label }} ({{ $line->from_label }} ← {{ $line->to_label }})</span>
+                                <input type="text" name="lines[{{ $line->id }}][original_order_number]" placeholder="العدد"
+                                       value="{{ old('lines.' . $line->id . '.original_order_number', $line->original_order_number) }}"
+                                       class="w-32 border-gray-300 rounded-md shadow-sm text-sm">
+                                <input type="date" name="lines[{{ $line->id }}][original_order_date]"
+                                       value="{{ old('lines.' . $line->id . '.original_order_date', $line->original_order_date?->format('Y-m-d')) }}"
+                                       class="border-gray-300 rounded-md shadow-sm text-sm">
+                            </div>
+                        @endforeach
                     </div>
                     <x-primary-button class="mt-4">{{ __('حفظ') }}</x-primary-button>
                 </form>
+            @endcan
+            @can('hr-correction-orders-delete')
+                <div class="bg-white shadow-sm sm:rounded-lg p-6 border border-red-200">
+                    <h3 class="font-semibold mb-2 text-red-700">حذف أمر التصويب</h3>
+                    <p class="text-sm text-gray-600 mb-3">
+                        الحذف تراجع كامل: الاستحقاقات ترجع لتواريخها قبل التصويب، وكتب الشكر المسجّلة بالأمر ترجع غير مستعملة، وينعاد حساب الاستحقاق القادم.
+                        ينسجّل الحذف بسجل تصحيح البيانات.
+                    </p>
+                    @if ($deletionBlocker)
+                        <p class="text-sm text-amber-700">ما ينحذف: {{ $deletionBlocker }}</p>
+                    @else
+                        <form method="POST" action="{{ route('hr.correction-orders.destroy', $order->id) }}"
+                              onsubmit="return confirm('تأكيد حذف أمر التصويب وإرجاع تواريخ الموظف لما قبله؟')">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="px-4 py-2 bg-red-600 text-white rounded-md text-sm font-semibold hover:bg-red-700">حذف الأمر</button>
+                        </form>
+                    @endif
+                </div>
             @endcan
         </div>
     </div>

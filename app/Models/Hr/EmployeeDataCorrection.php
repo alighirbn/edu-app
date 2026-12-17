@@ -38,6 +38,7 @@ class EmployeeDataCorrection extends Model
         'nominal_salary' => 'الراتب الاسمي',
         'late_appreciation_letter' => 'كتاب شكر متأخر',
         'correction_order' => 'أمر تصويب',
+        'correction_order_deleted' => 'حذف أمر تصويب',
     ];
 
     /**

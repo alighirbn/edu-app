@@ -987,6 +987,11 @@ Route::middleware(['auth'])->prefix('hr')->name('hr.')->group(function () {
                         ->whereNumber('id')
                         ->middleware('permission:hr-correction-orders-create')
                         ->name('update');
+                // حذف = تراجع عن الأمر (التواريخ ترجع والكتب تنفك)، لآخر أمر للموظف بس
+                Route::delete('/{id}', [CorrectionOrderController::class, 'destroy'])
+                        ->whereNumber('id')
+                        ->middleware('permission:hr-correction-orders-delete')
+                        ->name('destroy');
                 Route::get('/{id}/print', [CorrectionOrderController::class, 'print'])
                         ->whereNumber('id')
                         ->middleware('permission:hr-correction-orders-show')

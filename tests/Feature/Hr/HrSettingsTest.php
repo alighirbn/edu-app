@@ -39,11 +39,6 @@ function hrSettingsPayload(array $changes = []): array
             'bool' => $value ? '1' : '0',
             'int' => $value === null ? '' : (string) $value,
             'lines' => implode("\r\n", (array) $value),
-            'signatures' => array_map(fn ($s) => [
-                'title' => $s['title'],
-                'mode' => $s['name'] === 'creator' ? 'creator' : ($s['name'] === null ? 'blank' : 'text'),
-                'name' => in_array($s['name'], [null, 'creator'], true) ? '' : $s['name'],
-            ], $value),
             default => $value,
         };
         data_set($settings, $key, $changes[$key] ?? $value);
@@ -94,26 +89,15 @@ test('setting a value back to the default deletes its row', function () {
         ->and(config('hr.allowances.max_career_stage'))->toBe(HrSettings::default('allowances.max_career_stage'));
 });
 
-test('committee and signatures rows are normalised and blank rows dropped', function () {
+test('committee rows are normalised and blank rows dropped', function () {
     HrSettings::save(hrSettingsPayload([
         'print.order.committee' => [
             ['name' => ' أ ', 'role' => 'ر', 'sign_name' => 'ت', 'sign_title' => 'ص'],
             'n1' => ['name' => '', 'role' => '', 'sign_name' => '', 'sign_title' => ''],
         ],
-        'print.signatures' => [
-            ['title' => 'المنظِّم', 'mode' => 'creator', 'name' => 'يتجاهل'],
-            ['title' => 'المدير', 'mode' => 'text', 'name' => 'فلان'],
-            ['title' => 'شعبة', 'mode' => 'blank', 'name' => ''],
-            ['title' => '', 'mode' => 'text', 'name' => 'بدون صفة'],
-        ],
     ])['settings'], $this->user->id);
 
-    expect(config('hr.print.order.committee'))->toEqual([['name' => 'أ', 'role' => 'ر', 'sign_name' => 'ت', 'sign_title' => 'ص']])
-        ->and(config('hr.print.signatures'))->toEqual([
-            ['title' => 'المنظِّم', 'name' => 'creator'],
-            ['title' => 'المدير', 'name' => 'فلان'],
-            ['title' => 'شعبة', 'name' => null],
-        ]);
+    expect(config('hr.print.order.committee'))->toEqual([['name' => 'أ', 'role' => 'ر', 'sign_name' => 'ت', 'sign_title' => 'ص']]);
 });
 
 test('invalid values are rejected', function () {

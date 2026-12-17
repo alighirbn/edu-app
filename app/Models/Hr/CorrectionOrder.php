@@ -33,6 +33,8 @@ class CorrectionOrder extends Model
         'reason_type',
         'reason_text',
         'appreciation_letter_id',
+        'replaced_letter_number',
+        'replaced_letter_date',
         'career_stage_date_before',
         'career_stage_date_after',
         'job_grade_date_before',
@@ -47,6 +49,7 @@ class CorrectionOrder extends Model
 
     protected $casts = [
         'order_date' => 'date',
+        'replaced_letter_date' => 'date',
         'career_stage_date_before' => 'date',
         'career_stage_date_after' => 'date',
         'job_grade_date_before' => 'date',
@@ -80,6 +83,23 @@ class CorrectionOrder extends Model
     public function anchorLine(): ?CorrectionOrderLine
     {
         return $this->lines->firstWhere('is_anchor', true) ?? $this->lines->first();
+    }
+
+    /** "كتاب الشكر ذي العدد (X) في (Y)" للكتاب المستبدَل، أو null */
+    public function getReplacedLetterLabelAttribute(): ?string
+    {
+        if (!$this->replaced_letter_number) {
+            return null;
+        }
+
+        return "كتاب الشكر ذي العدد ({$this->replaced_letter_number})"
+            . ($this->replaced_letter_date ? ' في (' . $this->replaced_letter_date->format('Y/m/d') . ')' : '');
+    }
+
+    /** الأسطر الزاحفة (غير المصوَّب نفسه) = الأوامر اللاحقة اللي تتصوّب تبعاً للتصويب */
+    public function followingLines()
+    {
+        return $this->lines->reject(fn ($line) => $line->is_anchor)->values();
     }
 
     public function isIssued(): bool

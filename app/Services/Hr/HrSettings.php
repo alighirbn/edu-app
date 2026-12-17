@@ -44,7 +44,7 @@ class HrSettings
 
     /**
      * الحقول: المفتاح بعد "hr." => التعريف.
-     * types: bool, int, select, text, textarea, lines (سطر لكل عنصر), committee, signatures.
+     * types: bool, int, select, text, textarea, lines (سطر لكل عنصر), committee.
      * nullable = الفارغ مسموح (null). default = إذا المفتاح ما موجود بالملف.
      */
     public static function fields(): array
@@ -129,9 +129,12 @@ class HrSettings
             'print.order.types.decision.committee_signatures' => ['group' => 'print_decision', 'type' => 'bool', 'default' => true, 'label' => 'تواقيع اللجنة'],
 
             // ───── أمر التصويب ─────
-            'print.header_lines' => ['group' => 'print_correction', 'type' => 'lines', 'label' => 'أسطر الترويسة', 'help' => 'سطر لكل سطر (تُستعمل بالطباعة وملف Excel).'],
-            'print.signatures' => ['group' => 'print_correction', 'type' => 'signatures', 'label' => 'التواقيع'],
-            'print.copies_to' => ['group' => 'print_correction', 'type' => 'lines', 'nullable' => true, 'label' => 'نسخة منه إلى', 'help' => 'سطر لكل جهة.'],
+            // الطباعة على نموذج أمر العلاوة: الترويسة والموقّع من "طباعة الأوامر الإدارية"
+            'print.order.types.correction.subject' => ['group' => 'print_correction', 'type' => 'text', 'label' => 'الموضوع'],
+            'print.order.types.correction.preamble' => ['group' => 'print_correction', 'type' => 'textarea', 'label' => 'الديباجة',
+                'help' => ':body = نص التصويب من الأمر (الاستحقاق والأمر الأصلي والسبب والكتاب المستبدَل والأوامر اللاحقة). :year = سنة الأمر.'],
+            'print.order.types.correction.copies_to' => ['group' => 'print_correction', 'type' => 'lines', 'nullable' => true, 'label' => 'نسخة منه إلى', 'help' => $copiesHelp],
+            'print.header_lines' => ['group' => 'print_correction', 'type' => 'lines', 'label' => 'أسطر ترويسة ملف Excel', 'help' => 'سطر لكل سطر.'],
 
             // ───── تقني ─────
             'use_queue' => ['group' => 'advanced', 'type' => 'bool', 'label' => 'تشغيل العمليات الثقيلة بالخلفية (Queue)',
@@ -220,12 +223,6 @@ class HrSettings
                         $rules["{$name}.*.{$col}"] = ['nullable', 'string', 'max:500'];
                     }
                     break;
-                case 'signatures':
-                    $rules[$name] = ['nullable', 'array'];
-                    $rules["{$name}.*.title"] = ['nullable', 'string', 'max:500'];
-                    $rules["{$name}.*.mode"] = ['nullable', 'in:creator,blank,text'];
-                    $rules["{$name}.*.name"] = ['nullable', 'string', 'max:500'];
-                    break;
             }
         }
 
@@ -273,22 +270,6 @@ class HrSettings
                     'sign_name' => trim((string) ($row['sign_name'] ?? '')),
                     'sign_title' => trim((string) ($row['sign_title'] ?? '')),
                 ], (array) $input), fn ($row) => implode('', $row) !== ''));
-            case 'signatures':
-                $rows = [];
-                foreach ((array) $input as $row) {
-                    $title = trim((string) ($row['title'] ?? ''));
-                    if ($title === '') {
-                        continue;
-                    }
-                    $name = match ($row['mode'] ?? 'blank') {
-                        'creator' => 'creator',
-                        'text' => trim((string) ($row['name'] ?? '')) ?: null,
-                        default => null,
-                    };
-                    $rows[] = ['title' => $title, 'name' => $name];
-                }
-
-                return $rows;
         }
 
         return $input;

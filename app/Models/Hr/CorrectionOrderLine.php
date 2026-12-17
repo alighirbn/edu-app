@@ -21,6 +21,8 @@ class CorrectionOrderLine extends Model
         'is_pre_import',
         'allowance_history_id',
         'promotion_history_id',
+        'original_order_number',
+        'original_order_date',
         'from_job_grade',
         'from_career_stage',
         'to_job_grade',
@@ -34,6 +36,7 @@ class CorrectionOrderLine extends Model
         'is_pre_import' => 'boolean',
         'old_date' => 'date',
         'new_date' => 'date',
+        'original_order_date' => 'date',
     ];
 
     public function order(): BelongsTo
@@ -60,6 +63,29 @@ class CorrectionOrderLine extends Model
     public function getShiftLabelAttribute(): string
     {
         return self::shiftLabel($this->old_date, $this->new_date);
+    }
+
+    /** "(123) في (2026/01/05)" أو "(123)" أو null */
+    public function getOriginalOrderLabelAttribute(): ?string
+    {
+        if (!$this->original_order_number && !$this->original_order_date) {
+            return null;
+        }
+
+        return trim(($this->original_order_number ? "({$this->original_order_number})" : '')
+            . ($this->original_order_date ? ' في (' . $this->original_order_date->format('Y/m/d') . ')' : ''));
+    }
+
+    /** "الأمر الإداري ذي العدد (123) في (2026/01/05)" للديباجة، أو null */
+    public function getOriginalOrderPhraseAttribute(): ?string
+    {
+        $date = $this->original_order_date?->format('Y/m/d');
+
+        return match (true) {
+            (bool) $this->original_order_number => "الأمر الإداري ذي العدد ({$this->original_order_number})" . ($date ? " في ({$date})" : ''),
+            (bool) $date => "الأمر الإداري المؤرَّخ في ({$date})",
+            default => null,
+        };
     }
 
     public function getNoteAttribute(): string

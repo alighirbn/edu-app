@@ -166,6 +166,33 @@ class ExecutedEventsService
         ];
     }
 
+    /**
+     * الأمر الإداري اللي منح الاستحقاق، للذكر بأمر التصويب.
+     * الترفيع: order_number/order_date بالسجل. العلاوة: الرقم بملاحظة السجل ("تنفيذ أمر إداري رقم X")
+     * والتاريخ من الأمر نفسه. قبل الاستيراد: ماكو سجل، فيدوي.
+     *
+     * @return array{number: ?string, date: ?string}
+     */
+    public function originalOrder(array $event): array
+    {
+        $model = $event['model'] ?? null;
+
+        if ($model instanceof PromotionHistory) {
+            return [
+                'number' => $model->order_number ?: null,
+                'date' => $model->order_date ? Carbon::parse($model->order_date)->toDateString() : null,
+            ];
+        }
+
+        if ($model instanceof AllowanceHistory && preg_match('/أمر إداري رقم\s*(\S+)/u', (string) $model->notes, $m)) {
+            $date = \App\Models\HR\AdministrativeOrder::where('administrative_order_number', $m[1])->value('administrative_order_date');
+
+            return ['number' => $m[1], 'date' => $date ? Carbon::parse($date)->toDateString() : null];
+        }
+
+        return ['number' => null, 'date' => null];
+    }
+
     public function requiredMonths(int $grade): int
     {
         return JobGradeRule::forGrade($grade)?->required_months ?? 48;

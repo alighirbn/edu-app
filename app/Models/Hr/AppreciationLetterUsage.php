@@ -19,6 +19,7 @@ class AppreciationLetterUsage extends Model
         'employee_id',
         'administrative_order_id',
         'employee_penalty_id',
+        'correction_order_id',
         'used_for',
         'used_date',
         'year',

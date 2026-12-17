@@ -4,10 +4,12 @@ namespace App\Services\EmployeeCalculation;
 
 use App\Models\Basic\Employee\Employee;
 use App\Models\Hr\CorrectionOrder;
+use App\Models\HR\AllowanceHistory;
 use App\Models\HR\AppreciationLetter;
 use App\Models\HR\AppreciationLetterUsage;
 use App\Models\HR\EmployeeDataCorrection;
 use App\Models\HR\EmployeeLeave;
+use App\Models\HR\PromotionHistory;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -99,7 +101,8 @@ class CorrectionOrderService
             if (!$target->equalTo($ev['date'])) {
                 $newDates[$i] = $target;
             }
-            $rows[] = ['index' => $i, 'is_anchor' => $i === $index, 'old' => $ev['date']->copy(), 'new' => $target->copy()]
+            $rows[] = ['index' => $i, 'is_anchor' => $i === $index, 'old' => $ev['date']->copy(), 'new' => $target->copy(),
+                'original_order' => $this->events->originalOrder($ev)]
                 + $this->events->describe($ev);
         }
 
@@ -170,7 +173,19 @@ class CorrectionOrderService
 
         $events = $plan['events'];
         $anchor = $events[$plan['index']];
-        $meta = collect($data)->only(['reason_type', 'reason_text', 'order_number', 'order_date', 'notes'])->all();
+        $meta = collect($data)->only(['reason_type', 'reason_text', 'order_number', 'order_date', 'notes',
+            'replaced_letter_number', 'replaced_letter_date'])->all();
+
+        // الكتاب المختار هو المستند: يُذكر بالأمر إذا المستخدم ما كتب مستند
+        $letters = AppreciationLetter::whereIn('id', $data['letter_ids'] ?? [])->orderBy('letter_date')->get();
+        if ($letters->isNotEmpty()) {
+            $meta['appreciation_letter_id'] = $letters->first()->id;
+            if (trim((string) ($meta['reason_text'] ?? '')) === '') {
+                $meta['reason_text'] = $letters
+                    ->map(fn ($l) => "كتاب الشكر المرقم ({$l->letter_number}) في " . Carbon::parse($l->letter_date)->format('Y/m/d'))
+                    ->implode('، و');
+            }
+        }
 
         $shiftGrade = isset($data['shift_grade_date']) && $data['shift_grade_date'] !== ''
             ? filter_var($data['shift_grade_date'], FILTER_VALIDATE_BOOLEAN)
@@ -181,7 +196,8 @@ class CorrectionOrderService
         try {
             $order = $this->execute($employee, $events, $plan['new_dates'], $plan['index'], $meta, $userId,
                 fn () => $this->recordLetters($employee, $anchor, $data['letter_ids'] ?? []),
-                $plan['shift_grade_date'] ? $plan['grade_date']['new'] : null);
+                $plan['shift_grade_date'] ? $plan['grade_date']['new'] : null,
+                $data['original_orders'] ?? []);
 
             $persist ? DB::commit() : DB::rollBack();
         } catch (\Throwable $e) {
@@ -204,6 +220,8 @@ class CorrectionOrderService
      *
      * @param  array<int, Carbon>  $newDates  index => التاريخ الجديد (المتغيّرة بس)
      * @param  Carbon|null  $newGradeDate  تاريخ الدرجة المحسوب من المرحلة بعد التصويب (derivedGradeDate)
+     * @param  array<int, array{number?: ?string, date?: ?string}>  $originalOrders  index => الأمر الأصلي المدخل يدوياً،
+     *         والمفقود ينملأ من السجل (ExecutedEventsService::originalOrder)
      */
     public function execute(
         Employee $employee,
@@ -213,7 +231,8 @@ class CorrectionOrderService
         array $meta,
         int $userId,
         ?callable $beforeRecalculate = null,
-        ?Carbon $newGradeDate = null
+        ?Carbon $newGradeDate = null,
+        array $originalOrders = []
     ): CorrectionOrder {
         $this->recalculate($employee);
         $before = $this->snapshot($employee);
@@ -222,6 +241,8 @@ class CorrectionOrderService
         if ($newGradeDate) {
             $changes += $this->events->shiftImportedGradeDate($employee, $newGradeDate);
         }
+        // الكتب اللي تنسجّل بالـ callback تنربط بالأمر، حتى تنفك إذا انحذف
+        $lastUsageId = (int) AppreciationLetterUsage::max('id');
         if ($beforeRecalculate) {
             $beforeRecalculate();
         }
@@ -234,10 +255,18 @@ class CorrectionOrderService
             'created_by' => $userId,
         ], $this->prefix($before, '_before'), $this->prefix($after, '_after')));
 
+        AppreciationLetterUsage::where('employee_id', $employee->id)
+            ->where('id', '>', $lastUsageId)
+            ->where('selected_by_user', true)
+            ->update(['correction_order_id' => $order->id]);
+
         ksort($newDates);
         $sequence = 0;
         foreach ($newDates as $index => $newDate) {
             $d = $this->events->describe($events[$index]);
+            $original = array_key_exists($index, $originalOrders)
+                ? ['number' => $originalOrders[$index]['number'] ?? null, 'date' => $originalOrders[$index]['date'] ?? null]
+                : $this->events->originalOrder($events[$index]);
             $order->lines()->create([
                 'sequence' => ++$sequence,
                 'event_type' => $d['type'],
@@ -245,6 +274,8 @@ class CorrectionOrderService
                 'is_pre_import' => $d['pseudo'],
                 'allowance_history_id' => $d['allowance_history_id'],
                 'promotion_history_id' => $d['promotion_history_id'],
+                'original_order_number' => $original['number'] ?: null,
+                'original_order_date' => $original['date'] ?: null,
                 'from_job_grade' => $d['from_grade'],
                 'from_career_stage' => $d['from_stage'],
                 'to_job_grade' => $d['to_grade'],
@@ -296,6 +327,99 @@ class CorrectionOrderService
                 'selected_by_user' => true,
             ]);
         }
+    }
+
+    /**
+     * سبب منع حذف الأمر، أو null إذا ينحذف.
+     * الحذف تراجع كامل، فينسمح بس لآخر أمر للموظف وإذا ما تغيّر شي بعده.
+     */
+    public function deletionBlocker(CorrectionOrder $order): ?string
+    {
+        $order->loadMissing(['lines', 'employee']);
+        if (!$order->employee) {
+            return 'الموظف غير موجود';
+        }
+        if (CorrectionOrder::where('employee_id', $order->employee_id)->where('id', '>', $order->id)->exists()) {
+            return 'يوجد أمر تصويب أحدث لهذا الموظف: احذفه أولاً';
+        }
+        $executedAfter = AllowanceHistory::where('employee_id', $order->employee_id)->where('created_at', '>', $order->created_at)->exists()
+            || PromotionHistory::where('employee_id', $order->employee_id)->where('created_at', '>', $order->created_at)->exists();
+        if ($executedAfter) {
+            return 'تنفّذت علاوة أو ترفيع للموظف بعد الأمر: التصحيح يكون بأمر تصويب جديد';
+        }
+        if ($this->originalDates($order, $this->events->events($order->employee)) === null) {
+            return 'تواريخ استحقاقات الموظف تغيّرت بعد الأمر: التصحيح يكون بأمر تصويب جديد';
+        }
+
+        return null;
+    }
+
+    /**
+     * حذف الأمر = تراجع عنه: الاستحقاقات ترجع لتواريخها قبل التصويب (ومعها المسار وتاريخ المرحلة/الدرجة)،
+     * وتاريخ الدرجة المستورد إذا تصوّب، والكتب المسجّلة بالأمر تنفك، ثم إعادة حساب وسجل تصحيح.
+     */
+    public function delete(CorrectionOrder $order, int $userId): array
+    {
+        if ($blocker = $this->deletionBlocker($order)) {
+            return ['success' => false, 'message' => $blocker];
+        }
+
+        $employee = $order->employee;
+        DB::beginTransaction();
+        try {
+            $events = $this->events->events($employee);
+            $changes = $this->events->shift($employee, $events, $this->originalDates($order, $events));
+
+            $employee->refresh();
+            $gradeBefore = $order->job_grade_date_before;
+            if ($gradeBefore && $order->job_grade_date_after && !$gradeBefore->equalTo($order->job_grade_date_after)) {
+                $changes += $this->events->shiftImportedGradeDate($employee, $gradeBefore->copy()->startOfDay());
+            }
+
+            AppreciationLetterUsage::where('correction_order_id', $order->id)->delete();
+            $this->recalculate($employee);
+
+            $anchor = $order->anchorLine();
+            $note = "حذف أمر تصويب #{$order->id}" . ($order->order_number ? " عدد {$order->order_number}" : '')
+                . ($anchor ? ": {$anchor->event_label} يرجع من {$anchor->new_date->toDateString()} إلى {$anchor->old_date->toDateString()}" : '');
+            EmployeeDataCorrection::logChange($employee->id, $userId, 'correction_order_deleted', $order->id, null, $note);
+            foreach ($changes as $field => [$old, $new]) {
+                EmployeeDataCorrection::logChange($employee->id, $userId, $field, $old, $new, $note);
+            }
+
+            $order->delete();
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
+
+        return ['success' => true, 'message' => 'تم حذف أمر التصويب وإرجاع تواريخ الموظف لما قبله', 'employee_id' => $employee->id];
+    }
+
+    /**
+     * index الحدث الحالي => تاريخه قبل التصويب، لكل سطر بالأمر.
+     * null = حدث مفقود أو تاريخه الحالي مو تاريخ الأمر (تغيّر بعده).
+     *
+     * @return array<int, Carbon>|null
+     */
+    protected function originalDates(CorrectionOrder $order, Collection $events): ?array
+    {
+        $dates = [];
+        foreach ($order->lines as $line) {
+            $index = $events->search(fn ($ev) => match (true) {
+                (bool) $line->allowance_history_id => $ev['model'] instanceof AllowanceHistory && (int) $ev['model']->id === (int) $line->allowance_history_id,
+                (bool) $line->promotion_history_id => $ev['model'] instanceof PromotionHistory && (int) $ev['model']->id === (int) $line->promotion_history_id,
+                default => (bool) $ev['pseudo'],
+            });
+            if ($index === false || $events[$index]['date']->toDateString() !== $line->new_date->toDateString()) {
+                return null;
+            }
+            $dates[$index] = $line->old_date->copy()->startOfDay();
+        }
+
+        return $dates;
     }
 
     protected function recalculate(Employee $employee): void

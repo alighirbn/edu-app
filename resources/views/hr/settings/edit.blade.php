@@ -94,7 +94,7 @@
                                     $current = $settings::current($key);
                                     $default = $settings::default($key);
                                     $overridden = $settings::isOverridden($key);
-                                    $wide = in_array($field['type'], ['textarea', 'lines', 'committee', 'signatures']);
+                                    $wide = in_array($field['type'], ['textarea', 'lines', 'committee']);
                                     $old = old('settings.' . $key);
                                 @endphp
                                 <div class="{{ $wide ? 'md:col-span-2' : '' }}">
@@ -180,59 +180,6 @@
                                             </div>
                                             @break
 
-                                        @case('signatures')
-                                            @php
-                                                $rows = is_array($old) ? $old : array_map(fn ($s) => [
-                                                    'title' => $s['title'] ?? '',
-                                                    'mode' => ($s['name'] ?? null) === 'creator' ? 'creator' : (($s['name'] ?? null) === null ? 'blank' : 'text'),
-                                                    'name' => in_array($s['name'] ?? null, [null, 'creator'], true) ? '' : $s['name'],
-                                                ], (array) $current);
-                                                $modes = ['creator' => 'اسم منشئ الأمر', 'blank' => 'سطر فارغ للتوقيع', 'text' => 'اسم ثابت'];
-                                            @endphp
-                                            <div class="overflow-x-auto mt-1">
-                                                <table class="min-w-full text-sm" data-rows="{{ $name }}">
-                                                    <thead class="bg-gray-50">
-                                                        <tr>
-                                                            <th class="px-2 py-1 text-right text-gray-500">الصفة</th>
-                                                            <th class="px-2 py-1 text-right text-gray-500">الاسم</th>
-                                                            <th class="px-2 py-1 text-right text-gray-500">الاسم الثابت</th>
-                                                            <th></th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        @foreach (array_values($rows) as $i => $row)
-                                                            <tr>
-                                                                <td class="px-1 py-1"><input type="text" name="{{ $name }}[{{ $i }}][title]" value="{{ $row['title'] ?? '' }}" class="{{ $inputClass }} mt-0"></td>
-                                                                <td class="px-1 py-1">
-                                                                    <select name="{{ $name }}[{{ $i }}][mode]" class="{{ $inputClass }} mt-0">
-                                                                        @foreach ($modes as $value => $label)
-                                                                            <option value="{{ $value }}" @selected(($row['mode'] ?? 'blank') === $value)>{{ $label }}</option>
-                                                                        @endforeach
-                                                                    </select>
-                                                                </td>
-                                                                <td class="px-1 py-1"><input type="text" name="{{ $name }}[{{ $i }}][name]" value="{{ $row['name'] ?? '' }}" placeholder="بس إذا «اسم ثابت»" class="{{ $inputClass }} mt-0"></td>
-                                                                <td class="px-1"><button type="button" class="text-red-600 hover:text-red-800" data-remove-row title="حذف">✕</button></td>
-                                                            </tr>
-                                                        @endforeach
-                                                    </tbody>
-                                                </table>
-                                                <template>
-                                                    <tr>
-                                                        <td class="px-1 py-1"><input type="text" name="{{ $name }}[__i__][title]" class="{{ $inputClass }} mt-0"></td>
-                                                        <td class="px-1 py-1">
-                                                            <select name="{{ $name }}[__i__][mode]" class="{{ $inputClass }} mt-0">
-                                                                @foreach ($modes as $value => $label)
-                                                                    <option value="{{ $value }}" @selected($value === 'blank')>{{ $label }}</option>
-                                                                @endforeach
-                                                            </select>
-                                                        </td>
-                                                        <td class="px-1 py-1"><input type="text" name="{{ $name }}[__i__][name]" placeholder="بس إذا «اسم ثابت»" class="{{ $inputClass }} mt-0"></td>
-                                                        <td class="px-1"><button type="button" class="text-red-600 hover:text-red-800" data-remove-row title="حذف">✕</button></td>
-                                                    </tr>
-                                                </template>
-                                                <button type="button" data-add-row class="mt-2 text-sm text-indigo-600 hover:text-indigo-800">+ إضافة توقيع</button>
-                                            </div>
-                                            @break
                                     @endswitch
 
                                     @if (!empty($field['help']))

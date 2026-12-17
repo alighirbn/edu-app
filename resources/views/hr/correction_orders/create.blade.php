@@ -124,7 +124,18 @@
                                 <x-input-label for="notes" :value="__('ملاحظات')" />
                                 <x-text-input id="notes" name="notes" type="text" class="block mt-1 w-full" :value="$q('notes')" />
                             </div>
+                            <div>
+                                <x-input-label for="replaced_letter_number" :value="__('عدد كتاب الشكر المستبدَل (اختياري)')" />
+                                <x-text-input id="replaced_letter_number" name="replaced_letter_number" type="text" class="block mt-1 w-full" :value="$q('replaced_letter_number')" />
+                            </div>
+                            <div>
+                                <x-input-label for="replaced_letter_date" :value="__('تاريخ كتاب الشكر المستبدَل')" />
+                                <x-text-input id="replaced_letter_date" name="replaced_letter_date" type="date" class="block mt-1 w-full" :value="$q('replaced_letter_date')" />
+                            </div>
                         </div>
+                        <p class="text-xs text-gray-500 mt-2">
+                            الكتاب المستبدَل: كتاب اعتيادي انحسب سابقاً بالاستحقاق وانشال بدال الكتاب الجديد (مثلاً 3 كتب اعتيادية صارت كتاب رئيس وزراء + 2، فالفرق 5 أشهر). ينذكر بالأمر المطبوع.
+                        </p>
                         <p class="text-xs text-gray-500 mt-3">
                             التصويب يغيّر تواريخ الاستحقاقات المنفّذة. إذا السبب إجازة أو عقوبة، سجّلها هم بصفحتها حتى تنحسب للترفيع القادم.
                             كتاب شكر مسجّل بالنظام ويعود لاستحقاق منفّذ: الأفضل تطبيقه من صفحة كتب الموظف ("تطبيق على حدث سابق") لأن النظام يحسب مدته وسقفه، وينخلق إله أمر تصويب تلقائياً.
@@ -152,7 +163,14 @@
                     @endif
 
                     @if ($ok)
-                        @php $order = $preview['order']; @endphp
+                        @php
+                            $order = $preview['order'];
+                            // الأمر الأصلي لكل سطر: المدخل بالمعاينة السابقة، وإلا من السجل
+                            $enteredOrders = (array) $q('original_orders', []);
+                            $originals = collect($preview['rows'])->mapWithKeys(fn ($row) => [$row['index'] => array_key_exists($row['index'], $enteredOrders)
+                                ? ['number' => $enteredOrders[$row['index']]['number'] ?? '', 'date' => $enteredOrders[$row['index']]['date'] ?? '']
+                                : ['number' => $row['original_order']['number'] ?? '', 'date' => $row['original_order']['date'] ?? '']])->all();
+                        @endphp
                         <div class="bg-white shadow-sm sm:rounded-lg p-6">
                             <div class="mb-4 p-4 rounded bg-blue-50 text-blue-900">{{ $preview['message'] }}</div>
 
@@ -164,6 +182,7 @@
                                         <th class="px-3 py-2 text-right text-gray-500">التاريخ الحالي</th>
                                         <th class="px-3 py-2 text-right text-gray-500">التاريخ بعد التصويب</th>
                                         <th class="px-3 py-2 text-right text-gray-500">مدة التصويب</th>
+                                        <th class="px-3 py-2 text-right text-gray-500">الأمر الأصلي (العدد / التاريخ)</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-gray-100">
@@ -180,11 +199,24 @@
                                                 @endif
                                             </td>
                                             <td class="px-3 py-2">{{ \App\Models\Hr\CorrectionOrderLine::shiftLabel($row['old'], $row['new']) }}</td>
+                                            <td class="px-3 py-2">
+                                                @unless ($row['old']->equalTo($row['new']))
+                                                    <div class="flex gap-1">
+                                                        <input type="text" name="original_orders[{{ $row['index'] }}][number]" value="{{ $originals[$row['index']]['number'] }}"
+                                                               placeholder="العدد" class="w-24 border-gray-300 rounded-md shadow-sm text-sm">
+                                                        <input type="date" name="original_orders[{{ $row['index'] }}][date]" value="{{ $originals[$row['index']]['date'] }}"
+                                                               class="border-gray-300 rounded-md shadow-sm text-sm">
+                                                    </div>
+                                                @endunless
+                                            </td>
                                         </tr>
                                     @endforeach
                                 </tbody>
                             </table>
-                            <p class="text-xs text-gray-500 mb-6">الزحف المقترح = نفس مدة التصويب. عدّل التاريخ إذا الاستحقاق ما يتأثر بنفس المدة (مثلاً الترفيع واصل سقف الشكر)، وبعدها "إعادة المعاينة".</p>
+                            <p class="text-xs text-gray-500 mb-6">
+                                الزحف المقترح = نفس مدة التصويب. عدّل التاريخ إذا الاستحقاق ما يتأثر بنفس المدة (مثلاً الترفيع واصل سقف الشكر)، وبعدها "إعادة المعاينة".
+                                الأمر الأصلي = الأمر الإداري اللي منح الاستحقاق، ينذكر بالأمر المطبوع. ينملأ من السجل إذا موجود، واكتبه يدوياً للاستحقاق قبل الاستيراد.
+                            </p>
 
                             @if ($preview['grade_date'])
                                 <div class="mb-6 p-4 rounded border border-amber-200 bg-amber-50 text-sm">
@@ -249,7 +281,7 @@
                 @if ($ok)
                     <form method="POST" action="{{ route('hr.correction-orders.store') }}" id="store-form" class="bg-white shadow-sm sm:rounded-lg p-6">
                         @csrf
-                        @foreach (collect($input)->except(['overrides', 'letter_ids', 'shift_grade_date']) as $key => $value)
+                        @foreach (collect($input)->except(['overrides', 'letter_ids', 'shift_grade_date', 'original_orders']) as $key => $value)
                             <input type="hidden" name="{{ $key }}" value="{{ $value }}">
                         @endforeach
                         <input type="hidden" name="shift_grade_date" value="{{ $preview['shift_grade_date'] ? 1 : 0 }}">
@@ -257,6 +289,10 @@
                             @unless ($row['is_anchor'])
                                 <input type="hidden" name="overrides[{{ $row['index'] }}]" value="{{ $row['new']->format('Y-m-d') }}">
                             @endunless
+                        @endforeach
+                        @foreach ($originals as $index => $original)
+                            <input type="hidden" name="original_orders[{{ $index }}][number]" value="{{ $original['number'] }}">
+                            <input type="hidden" name="original_orders[{{ $index }}][date]" value="{{ $original['date'] }}">
                         @endforeach
                         @foreach ($input['letter_ids'] ?? [] as $letterId)
                             <input type="hidden" name="letter_ids[]" value="{{ $letterId }}">

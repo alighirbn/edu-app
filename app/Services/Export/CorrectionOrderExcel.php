@@ -10,7 +10,7 @@ use Carbon\Carbon;
  */
 class CorrectionOrderExcel
 {
-    private const COLUMNS = 8;
+    private const COLUMNS = 9;
 
     public function save(CorrectionOrder $order, string $path): void
     {
@@ -20,7 +20,7 @@ class CorrectionOrderExcel
         $last = self::COLUMNS;
 
         $x = new XlsxWriter('أمر تصويب');
-        $x->setColumnWidths([5, 16, 15, 15, 17, 17, 20, 26]);
+        $x->setColumnWidths([5, 16, 15, 15, 17, 17, 22, 20, 26]);
 
         // الترويسة: الجهة يمين، العدد والتاريخ يسار
         $headerLines = config('hr.print.header_lines', []);
@@ -30,7 +30,7 @@ class CorrectionOrderExcel
         ];
         foreach ($headerLines as $i => $line) {
             $row = $x->addRow([$line, null, null, null, null, null, $ref[$i] ?? null], XlsxWriter::STYLE_BOLD);
-            $x->mergeRow($row, 1, 4)->mergeRow($row, 7, 8);
+            $x->mergeRow($row, 1, 4)->mergeRow($row, 7, 9);
         }
 
         $x->addRow();
@@ -44,7 +44,14 @@ class CorrectionOrderExcel
             'العنوان الوظيفي' => $employee?->jobTitle?->job_title,
             'التحصيل الدراسي' => $employee?->get_academic_achievement?->academic_achievement,
             'سبب التصويب' => $reason,
+            'الكتاب المستبدَل' => $order->replaced_letter_label,
+            'الأوامر اللاحقة' => $order->followingLines()->isNotEmpty()
+                ? 'تُصوَّب تواريخها تبعاً للتصويب (مبيَّنة بالجدول)'
+                : 'لا يترتب على التصويب تصويب أوامر لاحقة',
         ] as $label => $value) {
+            if ($label === 'الكتاب المستبدَل' && !$value) {
+                continue;
+            }
             $row = $x->addRow([$label . ':', null, $value ?? '-'], XlsxWriter::STYLE_DEFAULT);
             $x->mergeRow($row, 1, 2)->mergeRow($row, 3, $last);
         }
@@ -52,7 +59,7 @@ class CorrectionOrderExcel
 
         $x->addRow([
             'ت', 'الاستحقاق', 'الدرجة / المرحلة قبل', 'الدرجة / المرحلة بعد',
-            'تاريخ الاستحقاق قبل التصويب', 'تاريخ الاستحقاق بعد التصويب', 'مدة التصويب', 'الملاحظات',
+            'تاريخ الاستحقاق قبل التصويب', 'تاريخ الاستحقاق بعد التصويب', 'الأمر الأصلي', 'مدة التصويب', 'الملاحظات',
         ], XlsxWriter::STYLE_HEADER, 34);
         foreach ($order->lines as $i => $line) {
             $x->addRow([
@@ -62,6 +69,7 @@ class CorrectionOrderExcel
                 $line->to_label,
                 $fmt($line->old_date),
                 $fmt($line->new_date),
+                $line->original_order_label ?? '-',
                 $line->shift_label,
                 $line->note,
             ], XlsxWriter::STYLE_CELL);

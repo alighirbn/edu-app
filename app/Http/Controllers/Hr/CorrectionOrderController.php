@@ -90,26 +90,57 @@ class CorrectionOrderController extends Controller
         $order = CorrectionOrder::with(['employee.jobTitle', 'employee.get_academic_achievement', 'lines', 'creator', 'appreciationLetter'])
             ->findOrFail($id);
 
-        return view('hr.correction_orders.show', compact('order'));
+        $deletionBlocker = auth()->user()->can('hr-correction-orders-delete')
+            ? (new CorrectionOrderService())->deletionBlocker($order)
+            : null;
+
+        return view('hr.correction_orders.show', compact('order', 'deletionBlocker'));
     }
 
-    /** بيانات الأمر فقط (العدد والتاريخ والمستند والملاحظات). التواريخ تتصوّب بأمر جديد. */
+    /** بيانات الأمر فقط (العدد والتاريخ والمستند والملاحظات والأوامر الأصلية والكتاب المستبدَل). التواريخ تتصوّب بأمر جديد. */
     public function update(Request $request, $id)
     {
-        $order = CorrectionOrder::findOrFail($id);
-        $order->update($request->validate([
+        $order = CorrectionOrder::with('lines')->findOrFail($id);
+        $data = $request->validate([
             'order_number' => 'nullable|string|max:100',
             'order_date' => 'nullable|date',
             'reason_text' => 'nullable|string|max:1000',
             'notes' => 'nullable|string|max:2000',
-        ]));
+            'replaced_letter_number' => 'nullable|string|max:100',
+            'replaced_letter_date' => 'nullable|date',
+            'lines' => 'nullable|array',
+            'lines.*.original_order_number' => 'nullable|string|max:100',
+            'lines.*.original_order_date' => 'nullable|date',
+        ], [], $this->attributes());
+
+        $order->update(collect($data)->except('lines')->all());
+        foreach ($data['lines'] ?? [] as $lineId => $line) {
+            $order->lines->firstWhere('id', (int) $lineId)?->update([
+                'original_order_number' => $line['original_order_number'] ?? null,
+                'original_order_date' => $line['original_order_date'] ?? null,
+            ]);
+        }
 
         return redirect()->route('hr.correction-orders.show', $order->id)->with('success', 'تم تحديث بيانات الأمر');
     }
 
+    /** حذف = تراجع كامل عن الأمر (CorrectionOrderService::delete)، لآخر أمر للموظف بس */
+    public function destroy($id)
+    {
+        $order = CorrectionOrder::findOrFail($id);
+        $result = (new CorrectionOrderService())->delete($order, (int) auth()->id());
+
+        if (!$result['success']) {
+            return redirect()->route('hr.correction-orders.show', $order->id)->with('error', $result['message']);
+        }
+
+        return redirect()->route('hr.correction-orders.index', ['employee_id' => $result['employee_id']])
+            ->with('success', $result['message']);
+    }
+
     public function print($id)
     {
-        $order = CorrectionOrder::with(['employee.jobTitle', 'employee.get_academic_achievement', 'lines', 'creator'])
+        $order = CorrectionOrder::with(['employee.jobTitle', 'employee.get_academic_achievement', 'employee.get_gender', 'lines'])
             ->findOrFail($id);
 
         return view('hr.correction_orders.print', compact('order'));
@@ -142,6 +173,12 @@ class CorrectionOrderController extends Controller
             'notes' => 'nullable|string|max:2000',
             'letter_ids' => 'nullable|array',
             'letter_ids.*' => 'integer',
+            // index => الأمر الإداري الأصلي للاستحقاق (فارغ بالمعاينة الأولى = من السجل)
+            'original_orders' => 'nullable|array',
+            'original_orders.*.number' => 'nullable|string|max:100',
+            'original_orders.*.date' => 'nullable|date',
+            'replaced_letter_number' => 'nullable|string|max:100',
+            'replaced_letter_date' => 'nullable|date',
             // فارغ = الافتراضي حسب السبب (CorrectionOrderService::shiftsGradeDateByDefault)
             'shift_grade_date' => 'nullable|boolean',
         ];
@@ -164,6 +201,12 @@ class CorrectionOrderController extends Controller
             'order_number' => 'عدد الأمر',
             'order_date' => 'تاريخ الأمر',
             'notes' => 'الملاحظات',
+            'original_orders.*.number' => 'عدد الأمر الأصلي',
+            'original_orders.*.date' => 'تاريخ الأمر الأصلي',
+            'lines.*.original_order_number' => 'عدد الأمر الأصلي',
+            'lines.*.original_order_date' => 'تاريخ الأمر الأصلي',
+            'replaced_letter_number' => 'عدد الكتاب المستبدَل',
+            'replaced_letter_date' => 'تاريخ الكتاب المستبدَل',
         ];
     }
 }
