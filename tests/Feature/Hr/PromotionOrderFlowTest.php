@@ -98,6 +98,19 @@ test('طباعة الترفيع والمحضر: عمود الدورات برمز
     }
 });
 
+test('المرافقات فوق التواقيع وسطر المدير العام بالأمر والمحضر والقرار', function () {
+    foreach (['print', 'print-protocol', 'print-decision'] as $route) {
+        $response = $this->actingAs($this->user)->get(route("hr.administrative-orders.$route", $this->order->id))
+            ->assertOk()
+            ->assertSeeInOrder(['المرافقات:', '<div class="signatory">', config('hr.print.order.signatory.name')], false);
+
+        expect(substr_count($response->getContent(), 'المرافقات:'))->toBe(1);
+        if ($route !== 'print-decision') {
+            $response->assertSeeInOrder(['المرافقات:', '<div class="committee">', '<div class="signatory">'], false);
+        }
+    }
+});
+
 test('المنفّذ: الدورة من بداية الدرجة القديمة لحد الاستحقاق', function () {
     // بعد الترفيع: درجته 4 من 2024-01-01، والترفيع للدرجة 5 كان 2020-01-01
     DB::table('employees')->where('id', $this->admin)->update(['job_grade_id' => 4, 'job_grade_date' => '2024-01-01']);

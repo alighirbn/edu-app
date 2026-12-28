@@ -99,10 +99,8 @@
                     @endif
                 </div>
             @else
-                {{-- المحضر: المرافقات قبل التواقيع، الأمر: بعد توقيع المدير العام (مثل الورد) --}}
-                @if ($isProtocol)
-                    {!! $attachmentsHtml !!}
-                @endif
+                {{-- المرافقات دائماً فوق التواقيع وسطر المدير العام (قرار المستخدم 2026-12-28، خلاف ورد الترفيع) --}}
+                {!! $attachmentsHtml !!}
 
                 {{-- تواقيع اللجنة: أول عضو بالديباجة (مدير القسم) يطلع يسار الصف. القرار: بدون (committee_signatures = false) --}}
                 @if ($type['committee_signatures'] ?? true)
@@ -122,10 +120,6 @@
                 <div class="sign-title">{{ $cfg['signatory']['title'] }}</div>
                 <div>{!! $dateHtml !!}</div>
             </div>
-
-            @if (!$isAllowance && !$isProtocol)
-                {!! $attachmentsHtml !!}
-            @endif
 
             @if (!empty($copies))
                 <div class="copies">
