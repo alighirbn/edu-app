@@ -136,7 +136,7 @@
                                             @break
 
                                         @case('textarea')
-                                            <textarea id="{{ $id_ }}" name="{{ $name }}" rows="5" required class="{{ $inputClass }} leading-7">{{ $old ?? $current }}</textarea>
+                                            <textarea id="{{ $id_ }}" name="{{ $name }}" rows="{{ $field['rows'] ?? 5 }}" required class="{{ $inputClass }} leading-7">{{ $old ?? $current }}</textarea>
                                             @break
 
                                         @case('lines')

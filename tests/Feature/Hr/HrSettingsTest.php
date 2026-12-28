@@ -100,6 +100,21 @@ test('committee rows are normalised and blank rows dropped', function () {
     expect(config('hr.print.order.committee'))->toEqual([['name' => 'أ', 'role' => 'ر', 'sign_name' => 'ت', 'sign_title' => 'ص']]);
 });
 
+test('the signatory title keeps its lines', function () {
+    $this->actingAs($this->user)
+        ->put(route('hr.settings.update'), hrSettingsPayload([
+            'print.order.signatory.title' => "المدير العام\r\nنائب رئيس مجلس محو الامية في المحافظة",
+        ]))
+        ->assertSessionHasNoErrors();
+
+    expect(config('hr.print.order.signatory.title'))->toBe("المدير العام\nنائب رئيس مجلس محو الامية في المحافظة");
+
+    $this->actingAs($this->user)
+        ->get(route('hr.settings.edit'))
+        ->assertOk()
+        ->assertSee("المدير العام\nنائب رئيس مجلس محو الامية في المحافظة");
+});
+
 test('invalid values are rejected', function () {
     $this->actingAs($this->user)
         ->put(route('hr.settings.update'), hrSettingsPayload([
