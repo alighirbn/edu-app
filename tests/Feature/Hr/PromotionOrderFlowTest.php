@@ -102,10 +102,10 @@ test('المرافقات فوق التواقيع وسطر المدير العا�
     foreach (['print', 'print-protocol', 'print-decision'] as $route) {
         $response = $this->actingAs($this->user)->get(route("hr.administrative-orders.$route", $this->order->id))
             ->assertOk()
-            ->assertSeeInOrder(['المرافقات:', '<div class="signatory">', config('hr.print.order.signatory.name')], false);
+            ->assertSeeInOrder(['المرافقات:', '<div class="signatory', config('hr.print.order.signatory.name')], false);
 
         expect(substr_count($response->getContent(), 'المرافقات:'))->toBe(1);
-        if ($route !== 'print-decision') {
+        if ($route === 'print-protocol') {
             $response->assertSeeInOrder(['المرافقات:', '<div class="committee">', '<div class="signatory">'], false);
         }
     }
@@ -139,6 +139,22 @@ test('طباعة القرار: عدد وتاريخ القرار، والديبا
         ->assertSee('P-77 في 2024/05/10', false)
         ->assertSee('PC-11')
         ->assertDontSee($committeeSigner);
+});
+
+test('طباعة الأمر الإداري للترفيع: م/ ترفيع، يذكر عدد وتاريخ القرار، بدون اللجنة', function () {
+    $this->order->update([
+        'status' => 'issued', 'protocol_number' => 'P-77', 'protocol_date' => '2024-05-10',
+        'decision_number' => 'D-88', 'decision_date' => '2024-05-20',
+        'administrative_order_number' => 'A-99', 'administrative_order_date' => '2024-05-25',
+    ]);
+
+    $this->actingAs($this->user)->get(route('hr.administrative-orders.print', $this->order->id))
+        ->assertOk()
+        ->assertSeeInOrder(['A-99', 'أمر إداري', 'م/ ترفيع', 'وإلحاقاً بقرار الترفيع المرقم (D-88 في 2024/05/20)', 'تقرر ترفيع السادة', 'signatory sign-space'], false)
+        ->assertDontSee('اجتمعت اللجنة')
+        ->assertDontSee('<div class="committee">', false)
+        ->assertDontSee(':decision')
+        ->assertDontSee(config('hr.print.order.committee.1.sign_title'));
 });
 
 test('أزرار المراحل: المحضر ← إنشاء قرار ← إنشاء الأمر الإداري ← إصداره', function () {

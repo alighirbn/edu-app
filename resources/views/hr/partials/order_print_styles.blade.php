@@ -198,6 +198,11 @@
                 line-height: 1.35;
             }
 
+            /* مجال للتوقيع والختم فوق اسم المدير العام (أمر الترفيع) */
+            .signatory.sign-space {
+                margin-top: 3cm;
+            }
+
             .signatory .name {
                 font-size: 18pt;
             }

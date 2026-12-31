@@ -1,7 +1,7 @@
 {{--
     طباعة الأمر الإداري بشكليات الورد المعتمدة، حسب $variant:
     - allowance: "امر علاوة 2026.docx" (أمر إداري م/ العلاوات السنوية)
-    - promotion: "امر ترفيع.docx" (الأمر الإداري للترفيع: م/ محضر ترقية وترفيع + تواقيع اللجنة)
+    - promotion: الأمر الإداري للترفيع (أمر إداري م/ ترفيع، الديباجة تذكر القرار بـ :decision، توقيع المدير العام بس)
     - protocol:  "محضر ترفيع.docx" (المحضر: العدد والتاريخ = رقم وتاريخ المحضر، بدون إطار)
     - decision:  قرار الترقية والترفيع (العدد والتاريخ = رقم وتاريخ القرار، الديباجة تذكر المحضر بـ :protocol).
                  ⚠️ شكلية مبدئية على نمط الأمر الإداري للترفيع، بانتظار ورد القرار المعتمد.
@@ -45,7 +45,11 @@
     $protocolRef = $order->protocol_number
         ? e($order->protocol_number) . ' في ' . e(\Carbon\Carbon::parse($order->protocol_date)->format('Y/m/d'))
         : '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; في ' . $blankDate;
-    $preamble = strtr(e($type['preamble']), [':year' => $year, ':members' => e($members), ':range' => $range, ':protocol' => $protocolRef]);
+    // :decision = "رقم في تاريخ" القرار (الأمر الإداري للترفيع يستند عليه)
+    $decisionRef = $order->decision_number
+        ? e($order->decision_number) . ' في ' . e($fmt($order->decision_date))
+        : '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; في ' . $blankDate;
+    $preamble = strtr(e($type['preamble']), [':year' => $year, ':members' => e($members), ':range' => $range, ':protocol' => $protocolRef, ':decision' => $decisionRef]);
 
     // الترفيع والمحضر: "المرافقات: قائمة بالأسماء تبدأ بالتسلسل (1) (..) وتنتهي بالتسلسل (N) (..)."
     $attachmentsHtml = '<div class="attachments inline"><span class="label">المرافقات:</span> قائمة بالأسماء '
@@ -77,7 +81,7 @@
             @include('hr.partials.order_letterhead', ['number' => $number, 'dateHtml' => $dateHtml])
 
             <div class="title">
-                @if ($isAllowance)
+                @if ($isAllowance || $variant === 'promotion')
                     <div>{{ $cfg['title'] }}</div>
                 @endif
                 <div>م/ {{ $type['subject'] }}</div>
@@ -102,7 +106,7 @@
                 {{-- المرافقات دائماً فوق التواقيع وسطر المدير العام (قرار المستخدم 2026-12-28، خلاف ورد الترفيع) --}}
                 {!! $attachmentsHtml !!}
 
-                {{-- تواقيع اللجنة: أول عضو بالديباجة (مدير القسم) يطلع يسار الصف. القرار: بدون (committee_signatures = false) --}}
+                {{-- تواقيع اللجنة: أول عضو بالديباجة (مدير القسم) يطلع يسار الصف. القرار والأمر الإداري: بدون (committee_signatures = false) --}}
                 @if ($type['committee_signatures'] ?? true)
                 <div class="committee">
                     @foreach (array_reverse($cfg['committee'] ?? []) as $member)
@@ -115,7 +119,7 @@
                 @endif
             @endif
 
-            <div class="signatory">
+            <div class="signatory{{ $variant === 'promotion' ? ' sign-space' : '' }}">
                 <div class="name">{{ $cfg['signatory']['name'] }}</div>
                 <div class="sign-title">{{ $cfg['signatory']['title'] }}</div>
                 <div>{!! $dateHtml !!}</div>

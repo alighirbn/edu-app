@@ -273,7 +273,7 @@ class AdministrativeOrderController extends Controller
 
     /**
      * ✅ طباعة الأمر الإداري
-     * العلاوة: شكلية "امر علاوة 2026.docx"، الترفيع: شكلية "امر ترفيع.docx" (print.blade.php)
+     * العلاوة: شكلية "امر علاوة 2026.docx"، الترفيع: أمر إداري م/ ترفيع يستند على القرار (print.blade.php)
      */
     public function printList($id)
     {

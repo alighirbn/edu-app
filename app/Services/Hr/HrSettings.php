@@ -111,7 +111,8 @@ class HrSettings
 
             // ───── أمر الترفيع ─────
             'print.order.types.promotion.subject' => ['group' => 'print_promotion', 'type' => 'text', 'label' => 'الموضوع'],
-            'print.order.types.promotion.preamble' => ['group' => 'print_promotion', 'type' => 'textarea', 'label' => 'الديباجة', 'help' => $preambleHelp],
+            'print.order.types.promotion.preamble' => ['group' => 'print_promotion', 'type' => 'textarea', 'label' => 'الديباجة',
+                'help' => $preambleHelp . ' :decision = عدد وتاريخ القرار.'],
             'print.order.types.promotion.copies_to' => ['group' => 'print_promotion', 'type' => 'lines', 'nullable' => true, 'label' => 'نسخة منه إلى', 'help' => $copiesHelp],
             'print.order.types.promotion.frame' => ['group' => 'print_promotion', 'type' => 'bool', 'default' => true, 'label' => 'إطار حول الصفحة الأولى'],
 
