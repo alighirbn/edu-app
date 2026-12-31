@@ -126,7 +126,8 @@ test('show, print and excel render the order', function () {
         ->assertSee('م/ تصويب تاريخ استحقاق')
         ->assertSee('قانون محو الأمية رقم (23) لسنة 2011')
         ->assertSee('للسيد (<b>موظف التصويب</b>)', false)
-        ->assertSee(config('hr.print.order.signatory.name'))
+        ->assertSee('موظفي الدولة والقطاع العام رقم (22) لسنة 2008')
+        ->assertSeeInOrder(['<div class="sign-gap">', '<div class="signatory">', config('hr.print.order.signatory.name')], false)
         ->assertSee('جدول مرفق بالأمر الإداري')
         ->assertDontSee('غير نافذ');
 

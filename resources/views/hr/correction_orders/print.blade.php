@@ -72,6 +72,15 @@
                 text-indent: 2em;
                 margin: 0 0.25cm;
             }
+
+            .sign-gap {
+                flex: 0 1 3cm;
+                min-height: 60px;
+            }
+
+            .signatory {
+                margin-top: 0;
+            }
         </style>
     </head>
 
@@ -110,6 +119,8 @@
                 جدول تصويب تاريخ الاستحقاق {{ $title }} (<b>{{ $employee?->full_name }}</b>)
             </div>
 
+            {{-- مجال توقيع 3 سم، يتقلّص إذا نص الأمر طويل حتى ما تنقص الصفحة --}}
+            <div class="sign-gap"></div>
             <div class="signatory">
                 <div class="name">{{ $cfg['signatory']['name'] }}</div>
                 <div class="sign-title">{{ $cfg['signatory']['title'] }}</div>
@@ -188,6 +199,17 @@
         </div>
 
         @include('hr.partials.order_print_digits')
+        {{-- النص الطويل: نقرّب الأسطر (2 ← 1.3) لحد ما يبقى مجال التوقيع 3 سم وما ينقص آخر الصفحة --}}
+        <script>
+            (function () {
+                const gap = document.querySelector('.sign-gap');
+                const wanted = parseFloat(getComputedStyle(gap).flexBasis) - 1;
+                const texts = document.querySelectorAll('.preamble, .after-preamble');
+                for (let height = 1.9; gap.offsetHeight < wanted && height >= 1.3; height -= 0.1) {
+                    texts.forEach((p) => p.style.lineHeight = height);
+                }
+            })();
+        </script>
     </body>
 
 </html>
