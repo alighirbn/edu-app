@@ -102,7 +102,7 @@ test('المرافقات فوق التواقيع وسطر المدير العا�
     foreach (['print', 'print-protocol', 'print-decision'] as $route) {
         $response = $this->actingAs($this->user)->get(route("hr.administrative-orders.$route", $this->order->id))
             ->assertOk()
-            ->assertSeeInOrder(['المرافقات:', '<div class="signatory', config('hr.print.order.signatory.name')], false);
+            ->assertSeeInOrder(['المرافقات:', '<div class="signatory sign-space">', config('hr.print.order.signatory.name')], false);
 
         expect(substr_count($response->getContent(), 'المرافقات:'))->toBe(1);
         if ($route === 'print-protocol') {

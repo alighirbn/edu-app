@@ -119,7 +119,7 @@
                 @endif
             @endif
 
-            <div class="signatory{{ $isProtocol || $variant === 'promotion' ? ' sign-space' : '' }}">
+            <div class="signatory{{ $isAllowance ? '' : ' sign-space' }}">
                 <div class="name">{{ $cfg['signatory']['name'] }}</div>
                 <div class="sign-title">{{ $cfg['signatory']['title'] }}</div>
                 <div>{!! $dateHtml !!}</div>
