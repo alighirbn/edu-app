@@ -183,3 +183,21 @@ test('أزرار المراحل: المحضر ← إنشاء قرار ← إنش
     $show()->assertSee('طباعة الأمر الإداري')->assertSee('إصدار الأمر الإداري')
         ->assertSee(route('hr.administrative-orders.issue-administrative-order-form', $this->order->id));
 });
+
+test('أمر العلاوة: ديباجة بدون تكرار، مجال توقيع، وزر الطباعة والإصدار', function () {
+    $this->order->update(['order_type' => 'allowance']);
+
+    $html = $this->actingAs($this->user)->get(route('hr.administrative-orders.print', $this->order->id))
+        ->assertOk()
+        ->assertSeeInOrder(['أمر إداري', 'م/ العلاوات السنوية', 'موازنة عام 2024', '<div class="signatory sign-space">'], false)
+        ->getContent();
+    expect(substr_count($html, 'قانون محو الأمية رقم (23)'))->toBe(1);
+
+    $issue = route('hr.administrative-orders.issue-form', $this->order->id);
+    foreach (['draft' => true, 'pending' => true, 'issued' => false] as $status => $visible) {
+        $this->order->update(['status' => $status]);
+        $page = $this->get(route('hr.administrative-orders.show', $this->order->id))
+            ->assertOk()->assertSee('طباعة الأمر الإداري')->assertDontSee('طباعة القائمة');
+        $visible ? $page->assertSee($issue) : $page->assertDontSee($issue);
+    }
+});

@@ -127,7 +127,7 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 - Leave / Absence: `active → completed | cancelled`.
 - Penalty: `active → expired | cancelled` (`cancellation_reason`: administrative | appreciation).
 - AppreciationLetter: `draft → issued`.
-- AdministrativeOrder (علاوة): `draft → pending → issued → executed`.
+- AdministrativeOrder (علاوة): `draft → issued → executed`. `pending` مسار قديم بدون زر يوصل له، وزر "إصدار الأمر الإداري" يطلع للمسودة وللـ `pending`.
 - AdministrativeOrder (ترفيع) وAcademicPlacementOrder: `draft → pending_protocol → protocol → pending_decision → decision → pending_order → issued → executed`.
   - **أزرار صفحة عرض أمر الترفيع** (`show.blade.php`، قرار المستخدم 2026-12-15): كل مرحلة = طباعة وثيقتها + زر يطلب عدد وتاريخها:
     - مسودة: "طباعة المحضر" + **"إنشاء قرار"** (`create-protocol-form`: عدد وتاريخ **المحضر** ← `protocol`).
@@ -288,7 +288,7 @@ RecalculationLock · EmployeeImportLog ─ hasMany EmployeeImportSource · Emplo
 **طباعات الأمر الإداري (`print.blade.php`، شكليات الورد المعتمدة 2026-11-26)، حسب `$variant`:**
 | variant | المسار | الورد | الفرق |
 |---|---|---|---|
-| `allowance` | `administrative-orders/{id}/print` (`printList`) | "امر علاوة 2026" | "أمر إداري / م/ العلاوات السنوية"، المرفقات بـ السيد/السيدة، توقيع المدير العام |
+| `allowance` | `administrative-orders/{id}/print` (`printList`) | "امر علاوة 2026" | "أمر إداري / م/ العلاوات السنوية"، المرفقات بـ السيد/السيدة، توقيع المدير العام بمجال 3 سم. الديباجة منقّحة ومختصرة عن الورد (قرار المستخدم 2026-12-31) |
 | `promotion` | نفس المسار للترفيع | بدون ورد (قرار المستخدم 2026-12-31 بدل "امر ترفيع" اللي كان نصه محضر) | "أمر إداري / م/ ترفيع"، العدد والتاريخ = `administrative_order_number/date`، الديباجة "وإلحاقاً بقرار الترفيع المرقم" بـ `:decision` ("رقم في تاريخ"، فارغ للكتابة باليد قبله)، المرافقات ← المدير العام بس (`committee_signatures = false`) بمجال توقيع 3 سم (`.signatory.sign-space`)، نسخة منه 3 أسطر |
 | `protocol` | `administrative-orders/{id}/print-protocol` (`printProtocol`، ترفيع بس وإلا 404؛ زر "طباعة المحضر" بصفحة العرض) | "محضر ترفيع" | العدد والتاريخ = `protocol_number/date`، الديباجة مختصرة بدون أسماء اللجنة `:members` (قرار المستخدم 2026-12-31 خلاف الورد؛ الأسماء بالتواقيع بس)، المرافقات ← اللجنة ← المدير العام (المرافقات فوق التواقيع بكل الأنواع، قرار المستخدم 2026-12-28 خلاف الورد)، مجال التوقيع 2 سم فوق اللجنة و3 سم فوق المدير العام (`.sign-space`)، بدون إطار، نسخة منه 4 أسطر |
 | `decision` | `administrative-orders/{id}/print-decision` (`printDecision`، ترفيع بس) | ⚠️ **ما عندنا ورد** (مبدئي على نمط أمر الترفيع) | العدد والتاريخ = `decision_number/date`، الديباجة "وإلحاقاً بمحضر الترفيع المرقم" بـ `:protocol` ("رقم في تاريخ"، فارغ للكتابة باليد قبله)، بدون تواقيع اللجنة (`committee_signatures = false`)، مجال توقيع المدير العام 3 سم، مجموعة إعدادات "طباعة قرار الترقية والترفيع" |

@@ -319,10 +319,10 @@
                                 {{-- ========== مراحل العلاوات (مبسط) ========== --}}
                                 <a href="{{ route('hr.administrative-orders.print', $order->id) }}" target="_blank"
                                     class="{{ $btn }} bg-blue-600 hover:bg-blue-700">
-                                    طباعة القائمة
+                                    طباعة الأمر الإداري
                                 </a>
-                                {{-- إصدار الأمر مباشرة --}}
-                                @if ($order->isDraft())
+                                {{-- إصدار الأمر مباشرة (pending = أوامر قديمة على المسار السابق) --}}
+                                @if ($order->isDraft() || $order->isPending())
                                     <a href="{{ route('hr.administrative-orders.issue-form', $order->id) }}"
                                         class="flex items-center justify-center px-4 py-3 bg-sky-600 hover:bg-sky-700 text-white rounded-md font-semibold transition">
                                         <i class="fas fa-stamp ml-2"></i>
