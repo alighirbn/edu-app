@@ -108,7 +108,7 @@
 
                 {{-- تواقيع اللجنة: أول عضو بالديباجة (مدير القسم) يطلع يسار الصف. القرار والأمر الإداري: بدون (committee_signatures = false) --}}
                 @if ($type['committee_signatures'] ?? true)
-                <div class="committee">
+                <div class="committee{{ $isProtocol ? ' sign-space' : '' }}">
                     @foreach (array_reverse($cfg['committee'] ?? []) as $member)
                         <div>
                             <div class="name">{{ $member['sign_name'] }}</div>
@@ -119,7 +119,7 @@
                 @endif
             @endif
 
-            <div class="signatory{{ $variant === 'promotion' ? ' sign-space' : '' }}">
+            <div class="signatory{{ $isProtocol || $variant === 'promotion' ? ' sign-space' : '' }}">
                 <div class="name">{{ $cfg['signatory']['name'] }}</div>
                 <div class="sign-title">{{ $cfg['signatory']['title'] }}</div>
                 <div>{!! $dateHtml !!}</div>

@@ -198,7 +198,7 @@
                 line-height: 1.35;
             }
 
-            /* مجال للتوقيع والختم فوق اسم المدير العام (أمر الترفيع) */
+            /* مجال للتوقيع والختم فوق اسم المدير العام (أمر الترفيع والمحضر) */
             .signatory.sign-space {
                 margin-top: 3cm;
             }
@@ -251,6 +251,11 @@
                 margin: 44px 0 0;
                 text-align: center;
                 line-height: 1.35;
+            }
+
+            /* مجال لتواقيع اللجنة فوق أسمائهم (المحضر) */
+            .committee.sign-space {
+                margin-top: 2cm;
             }
 
             .committee .name {

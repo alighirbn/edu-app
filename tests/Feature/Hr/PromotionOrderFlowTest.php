@@ -106,7 +106,7 @@ test('المرافقات فوق التواقيع وسطر المدير العا�
 
         expect(substr_count($response->getContent(), 'المرافقات:'))->toBe(1);
         if ($route === 'print-protocol') {
-            $response->assertSeeInOrder(['المرافقات:', '<div class="committee">', '<div class="signatory">'], false);
+            $response->assertSeeInOrder(['المرافقات:', '<div class="committee sign-space">', '<div class="signatory sign-space">'], false);
         }
     }
 });
@@ -125,6 +125,14 @@ test('المنفّذ: الدورة من بداية الدرجة القديمة �
         ->assertSee('PC-11');
 });
 
+test('طباعة المحضر: ديباجة مختصرة بدون أسماء اللجنة، والأسماء بالتواقيع', function () {
+    $member = config('hr.print.order.committee.1');
+    $this->actingAs($this->user)->get(route('hr.administrative-orders.print-protocol', $this->order->id))
+        ->assertOk()
+        ->assertSeeInOrder(['محضر ترقية وترفيع', 'اجتمعت اللجنة الفرعية', 'لسنة 2024 أو توفر', '<div class="committee sign-space">', $member['sign_name']], false)
+        ->assertDontSee($member['role']);
+});
+
 test('طباعة القرار: عدد وتاريخ القرار، والديباجة تذكر المحضر، بدون تواقيع اللجنة', function () {
     $this->order->update([
         'status' => 'decision', 'protocol_number' => 'P-77', 'protocol_date' => '2024-05-10',
@@ -136,7 +144,7 @@ test('طباعة القرار: عدد وتاريخ القرار، والديبا
         ->assertOk()
         ->assertSee('قرار ترقية وترفيع')
         ->assertSee('D-88')
-        ->assertSee('P-77 في 2024/05/10', false)
+        ->assertSee('وإلحاقاً بمحضر الترفيع المرقم (P-77 في 2024/05/10)', false)
         ->assertSee('PC-11')
         ->assertDontSee($committeeSigner);
 });
@@ -152,7 +160,7 @@ test('طباعة الأمر الإداري للترفيع: م/ ترفيع، يذ
         ->assertOk()
         ->assertSeeInOrder(['A-99', 'أمر إداري', 'م/ ترفيع', 'وإلحاقاً بقرار الترفيع المرقم (D-88 في 2024/05/20)', 'تقرر ترفيع السادة', 'signatory sign-space'], false)
         ->assertDontSee('اجتمعت اللجنة')
-        ->assertDontSee('<div class="committee">', false)
+        ->assertDontSee('<div class="committee', false)
         ->assertDontSee(':decision')
         ->assertDontSee(config('hr.print.order.committee.1.sign_title'));
 });
